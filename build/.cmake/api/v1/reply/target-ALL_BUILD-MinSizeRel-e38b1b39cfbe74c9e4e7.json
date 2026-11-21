@@ -1,0 +1,66 @@
+{
+	"backtrace" : 0,
+	"backtraceGraph" : 
+	{
+		"commands" : [],
+		"files" : 
+		[
+			"CMakeLists.txt"
+		],
+		"nodes" : 
+		[
+			{
+				"file" : 0
+			}
+		]
+	},
+	"dependencies" : 
+	[
+		{
+			"id" : "ZKRibbon::@ae6e5e34aba032821e45"
+		},
+		{
+			"id" : "ZKGeom::@df2215046801c7d277bd"
+		},
+		{
+			"id" : "ZKBase::@8a09fbb56230c9f92403"
+		},
+		{
+			"id" : "ZKRes::@62e6e42ce1e2391f4b8c"
+		},
+		{
+			"id" : "ZKI18n::@d56e947213ea473fea43"
+		},
+		{
+			"id" : "ZKUIControls::@235b0be7c439495a9f73"
+		},
+		{
+			"id" : "ZKGui::@409736d679d7fdbe3ee8"
+		},
+		{
+			"id" : "ZKApp::@24917b92c92f7fbc77ce"
+		},
+		{
+			"id" : "ZKFrame::@eae06c3d934f441f6c57"
+		},
+		{
+			"id" : "ZKRender::@681a33055f487fb8a8d5"
+		},
+		{
+			"id" : "ZKPlugin::@7c5da5b5bfd38e8f05a2"
+		},
+		{
+			"id" : "ZERO_CHECK::@6890427a1f51a3e7e1df"
+		}
+	],
+	"id" : "ALL_BUILD::@6890427a1f51a3e7e1df",
+	"isGeneratorProvided" : true,
+	"name" : "ALL_BUILD",
+	"paths" : 
+	{
+		"build" : ".",
+		"source" : "."
+	},
+	"sources" : [],
+	"type" : "UTILITY"
+}

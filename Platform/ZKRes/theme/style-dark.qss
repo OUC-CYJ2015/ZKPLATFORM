@@ -1,0 +1,145 @@
+QWidget {
+    background-color: #1e222a;
+    color: #d5d9e0;
+}
+
+QMainWindow, QMdiArea {
+    background-color: #171b22;
+}
+
+QMdiArea::viewport {
+    background-color: #171b22;
+}
+
+QMenuBar {
+    background-color: #141820;
+    color: #d5d9e0;
+    border-bottom: 1px solid #2f3642;
+}
+
+QMenuBar::item {
+    background: transparent;
+    padding: 4px 10px;
+}
+
+QMenuBar::item:selected {
+    background-color: #2a3140;
+}
+
+QMenu {
+    background-color: #1b2029;
+    color: #d5d9e0;
+    border: 1px solid #2f3642;
+}
+
+QMenu::item:selected {
+    background-color: #2a3140;
+}
+
+QStatusBar {
+    background-color: #141820;
+    color: #d5d9e0;
+    border-top: 1px solid #2f3642;
+}
+
+QLabel {
+    color: #d5d9e0;
+}
+
+QMdiSubWindow {
+    background-color: #242a34;
+    border: 1px solid #2f3642;
+}
+
+QMdiSubWindow::title {
+    background-color: #1a1f28;
+    color: #d5d9e0;
+    padding: 4px 8px;
+}
+
+QMdiSubWindow::title:active {
+    background-color: #222a36;
+    color: #edf2fb;
+}
+
+QMdiSubWindow::title:inactive {
+    background-color: #171c24;
+    color: #9da5b3;
+}
+
+QMdiArea QTabBar {
+    background-color: #3e485a;
+}
+
+QMdiArea QTabBar::tab {
+    background-color: #3e485a;
+    color: #cfd6e4;
+    border: 1px solid #5a6478;
+    border-bottom: none;
+    border-top-left-radius: 4px;
+    border-top-right-radius: 4px;
+    min-width: 88px;
+    max-width: 180px;
+    min-height: 22px;
+    padding: 2px 8px;
+    margin-right: 2px;
+}
+
+QMdiArea QTabBar::tab:selected {
+    background-color: #4a556b;
+    color: #ffffff;
+    border-color: #7ea0d6;
+    margin-top: 0px;
+}
+
+QMdiArea QTabBar::tab:!selected {
+    background-color: #3a4354;
+    color: #aeb8c9;
+    margin-top: 2px;
+}
+
+QMdiArea QTabBar::close-button {
+    subcontrol-position: right;
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    width: 14px;
+    height: 14px;
+    margin-left: 6px;
+}
+
+QMdiArea QTabBar::close-button:hover {
+    background-color: #c94b4b;
+    border-color: #e06f6f;
+}
+
+QMdiArea QTabBar::close-button:pressed {
+    background-color: #9f3434;
+    border-color: #d15f5f;
+}
+
+QDockWidget {
+    titlebar-close-icon: none;
+    titlebar-normal-icon: none;
+}
+
+QDockWidget::title {
+    background-color: #1a1f28;
+    color: #d5d9e0;
+    border: 1px solid #2f3642;
+    padding: 4px 8px;
+}
+
+QTreeWidget, QTableWidget, QListWidget {
+    background-color: #1b2029;
+    color: #d5d9e0;
+    border: 1px solid #2f3642;
+    alternate-background-color: #202632;
+}
+
+QHeaderView::section {
+    background-color: #242b38;
+    color: #d5d9e0;
+    border: 1px solid #2f3642;
+    padding: 3px 6px;
+}

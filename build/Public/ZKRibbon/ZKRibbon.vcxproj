@@ -1,0 +1,542 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+  </PropertyGroup>
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="MinSizeRel|x64">
+      <Configuration>MinSizeRel</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="RelWithDebInfo|x64">
+      <Configuration>RelWithDebInfo</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{32BB2F57-6830-3AA8-9608-6CB344201D92}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <Platform>x64</Platform>
+    <ProjectName>ZKRibbon</ProjectName>
+    <VCProjectUpgraderObjectName>NoUpgrade</VCProjectUpgraderObjectName>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <_ProjectFileVersion>10.0.20506.1</_ProjectFileVersion>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">D:\Code\ZKPLATFORM\build\lib\Debug\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">ZKRibbon.dir\Debug\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">ZKRibbon</TargetName>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">.lib</TargetExt>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">D:\Code\ZKPLATFORM\build\lib\Release\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">ZKRibbon.dir\Release\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">ZKRibbon</TargetName>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Release|x64'">.lib</TargetExt>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">D:\Code\ZKPLATFORM\build\lib\MinSizeRel\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">ZKRibbon.dir\MinSizeRel\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">ZKRibbon</TargetName>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">.lib</TargetExt>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">D:\Code\ZKPLATFORM\build\lib\RelWithDebInfo\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">ZKRibbon.dir\RelWithDebInfo\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">ZKRibbon</TargetName>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">.lib</TargetExt>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\include_Debug;D:\Code\ZKPLATFORM\Public\ZKRibbon;D:\Code\ZKPLATFORM\SDK\Include\ZKRibbon;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtCore" /external:I "D:/Qt/6.8.3/msvc2022_64/include" /external:I "D:/Qt/6.8.3/msvc2022_64/mkspecs/win32-msvc" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtGui" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtWidgets" /utf-8 -Zc:__cplusplus -utf-8</AdditionalOptions>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <ConformanceMode>true</ConformanceMode>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <InlineFunctionExpansion>Disabled</InlineFunctionExpansion>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <MinimalRebuild></MinimalRebuild>
+      <Optimization>Disabled</Optimization>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <SupportJustMyCode></SupportJustMyCode>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;ZKRIBBON_LIB;ZKRIBBON_USE_3RDPARTY_FRAMELESSHELPER=0;ZKRIBBON_ENABLE_SNAP_LAYOUT=0;BUILD_STATIC;QT_CORE_LIB;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR="Debug"</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_DEBUG;_WINDOWS;ZKRIBBON_LIB;ZKRIBBON_USE_3RDPARTY_FRAMELESSHELPER=0;ZKRIBBON_ENABLE_SNAP_LAYOUT=0;BUILD_STATIC;QT_CORE_LIB;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR=\"Debug\"</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\include_Debug;D:\Code\ZKPLATFORM\Public\ZKRibbon;D:\Code\ZKPLATFORM\SDK\Include\ZKRibbon;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Midl>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\include_Debug;D:\Code\ZKPLATFORM\Public\ZKRibbon;D:\Code\ZKPLATFORM\SDK\Include\ZKRibbon;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
+      <HeaderFileName>%(Filename).h</HeaderFileName>
+      <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
+      <InterfaceIdentifierFileName>%(Filename)_i.c</InterfaceIdentifierFileName>
+      <ProxyFileName>%(Filename)_p.c</ProxyFileName>
+    </Midl>
+    <PreBuildEvent>
+      <UseUtf8Encoding>Always</UseUtf8Encoding>
+      <Message>Automatic MOC and UIC for target ZKRibbon</Message>
+      <Command>setlocal
+cd D:\Code\ZKPLATFORM\build\Public\ZKRibbon
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autogen D:/Code/ZKPLATFORM/build/Public/ZKRibbon/CMakeFiles/ZKRibbon_autogen.dir/AutogenInfo.json Debug
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+    </PreBuildEvent>
+    <Lib>
+      <AdditionalOptions>%(AdditionalOptions) /machine:x64</AdditionalOptions>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\include_Release;D:\Code\ZKPLATFORM\Public\ZKRibbon;D:\Code\ZKPLATFORM\SDK\Include\ZKRibbon;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtCore" /external:I "D:/Qt/6.8.3/msvc2022_64/include" /external:I "D:/Qt/6.8.3/msvc2022_64/mkspecs/win32-msvc" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtGui" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtWidgets" /utf-8 -Zc:__cplusplus -utf-8</AdditionalOptions>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <ConformanceMode>true</ConformanceMode>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <MinimalRebuild></MinimalRebuild>
+      <Optimization>MaxSpeed</Optimization>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <SupportJustMyCode></SupportJustMyCode>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;ZKRIBBON_LIB;ZKRIBBON_USE_3RDPARTY_FRAMELESSHELPER=0;ZKRIBBON_ENABLE_SNAP_LAYOUT=0;BUILD_STATIC;QT_CORE_LIB;QT_NO_DEBUG;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR="Release"</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <DebugInformationFormat>
+      </DebugInformationFormat>
+      <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;ZKRIBBON_LIB;ZKRIBBON_USE_3RDPARTY_FRAMELESSHELPER=0;ZKRIBBON_ENABLE_SNAP_LAYOUT=0;BUILD_STATIC;QT_CORE_LIB;QT_NO_DEBUG;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR=\"Release\"</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\include_Release;D:\Code\ZKPLATFORM\Public\ZKRibbon;D:\Code\ZKPLATFORM\SDK\Include\ZKRibbon;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Midl>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\include_Release;D:\Code\ZKPLATFORM\Public\ZKRibbon;D:\Code\ZKPLATFORM\SDK\Include\ZKRibbon;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
+      <HeaderFileName>%(Filename).h</HeaderFileName>
+      <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
+      <InterfaceIdentifierFileName>%(Filename)_i.c</InterfaceIdentifierFileName>
+      <ProxyFileName>%(Filename)_p.c</ProxyFileName>
+    </Midl>
+    <PreBuildEvent>
+      <UseUtf8Encoding>Always</UseUtf8Encoding>
+      <Message>Automatic MOC and UIC for target ZKRibbon</Message>
+      <Command>setlocal
+cd D:\Code\ZKPLATFORM\build\Public\ZKRibbon
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autogen D:/Code/ZKPLATFORM/build/Public/ZKRibbon/CMakeFiles/ZKRibbon_autogen.dir/AutogenInfo.json Release
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+    </PreBuildEvent>
+    <Lib>
+      <AdditionalOptions>%(AdditionalOptions) /machine:x64</AdditionalOptions>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\include_MinSizeRel;D:\Code\ZKPLATFORM\Public\ZKRibbon;D:\Code\ZKPLATFORM\SDK\Include\ZKRibbon;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtCore" /external:I "D:/Qt/6.8.3/msvc2022_64/include" /external:I "D:/Qt/6.8.3/msvc2022_64/mkspecs/win32-msvc" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtGui" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtWidgets" /utf-8 -Zc:__cplusplus -utf-8</AdditionalOptions>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <ConformanceMode>true</ConformanceMode>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <MinimalRebuild></MinimalRebuild>
+      <Optimization>MinSpace</Optimization>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <SupportJustMyCode></SupportJustMyCode>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;ZKRIBBON_LIB;ZKRIBBON_USE_3RDPARTY_FRAMELESSHELPER=0;ZKRIBBON_ENABLE_SNAP_LAYOUT=0;BUILD_STATIC;QT_CORE_LIB;QT_NO_DEBUG;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR="MinSizeRel"</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <DebugInformationFormat>
+      </DebugInformationFormat>
+      <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;ZKRIBBON_LIB;ZKRIBBON_USE_3RDPARTY_FRAMELESSHELPER=0;ZKRIBBON_ENABLE_SNAP_LAYOUT=0;BUILD_STATIC;QT_CORE_LIB;QT_NO_DEBUG;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR=\"MinSizeRel\"</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\include_MinSizeRel;D:\Code\ZKPLATFORM\Public\ZKRibbon;D:\Code\ZKPLATFORM\SDK\Include\ZKRibbon;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Midl>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\include_MinSizeRel;D:\Code\ZKPLATFORM\Public\ZKRibbon;D:\Code\ZKPLATFORM\SDK\Include\ZKRibbon;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
+      <HeaderFileName>%(Filename).h</HeaderFileName>
+      <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
+      <InterfaceIdentifierFileName>%(Filename)_i.c</InterfaceIdentifierFileName>
+      <ProxyFileName>%(Filename)_p.c</ProxyFileName>
+    </Midl>
+    <PreBuildEvent>
+      <UseUtf8Encoding>Always</UseUtf8Encoding>
+      <Message>Automatic MOC and UIC for target ZKRibbon</Message>
+      <Command>setlocal
+cd D:\Code\ZKPLATFORM\build\Public\ZKRibbon
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autogen D:/Code/ZKPLATFORM/build/Public/ZKRibbon/CMakeFiles/ZKRibbon_autogen.dir/AutogenInfo.json MinSizeRel
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+    </PreBuildEvent>
+    <Lib>
+      <AdditionalOptions>%(AdditionalOptions) /machine:x64</AdditionalOptions>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\include_RelWithDebInfo;D:\Code\ZKPLATFORM\Public\ZKRibbon;D:\Code\ZKPLATFORM\SDK\Include\ZKRibbon;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtCore" /external:I "D:/Qt/6.8.3/msvc2022_64/include" /external:I "D:/Qt/6.8.3/msvc2022_64/mkspecs/win32-msvc" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtGui" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtWidgets" /utf-8 -Zc:__cplusplus -utf-8</AdditionalOptions>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <ConformanceMode>true</ConformanceMode>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <MinimalRebuild></MinimalRebuild>
+      <Optimization>MaxSpeed</Optimization>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <SupportJustMyCode></SupportJustMyCode>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;ZKRIBBON_LIB;ZKRIBBON_USE_3RDPARTY_FRAMELESSHELPER=0;ZKRIBBON_ENABLE_SNAP_LAYOUT=0;BUILD_STATIC;QT_CORE_LIB;QT_NO_DEBUG;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR="RelWithDebInfo"</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;ZKRIBBON_LIB;ZKRIBBON_USE_3RDPARTY_FRAMELESSHELPER=0;ZKRIBBON_ENABLE_SNAP_LAYOUT=0;BUILD_STATIC;QT_CORE_LIB;QT_NO_DEBUG;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR=\"RelWithDebInfo\"</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\include_RelWithDebInfo;D:\Code\ZKPLATFORM\Public\ZKRibbon;D:\Code\ZKPLATFORM\SDK\Include\ZKRibbon;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Midl>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\include_RelWithDebInfo;D:\Code\ZKPLATFORM\Public\ZKRibbon;D:\Code\ZKPLATFORM\SDK\Include\ZKRibbon;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
+      <HeaderFileName>%(Filename).h</HeaderFileName>
+      <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
+      <InterfaceIdentifierFileName>%(Filename)_i.c</InterfaceIdentifierFileName>
+      <ProxyFileName>%(Filename)_p.c</ProxyFileName>
+    </Midl>
+    <PreBuildEvent>
+      <UseUtf8Encoding>Always</UseUtf8Encoding>
+      <Message>Automatic MOC and UIC for target ZKRibbon</Message>
+      <Command>setlocal
+cd D:\Code\ZKPLATFORM\build\Public\ZKRibbon
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autogen D:/Code/ZKPLATFORM/build/Public/ZKRibbon/CMakeFiles/ZKRibbon_autogen.dir/AutogenInfo.json RelWithDebInfo
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+    </PreBuildEvent>
+    <Lib>
+      <AdditionalOptions>%(AdditionalOptions) /machine:x64</AdditionalOptions>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <CustomBuild Include="D:\Code\ZKPLATFORM\build\CMakeFiles\11f951d2283c11f95dc0953049f4a6eb\qrc_ZKRibbonResource.cpp.rule">
+      <UseUtf8Encoding>Always</UseUtf8Encoding>
+      <BuildInParallel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</BuildInParallel>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Automatic RCC for ZKRibbonResource.qrc</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">setlocal
+cd D:\Code\ZKPLATFORM\build\Public\ZKRibbon
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autorcc D:/Code/ZKPLATFORM/build/Public/ZKRibbon/CMakeFiles/ZKRibbon_autogen.dir/AutoRcc_ZKRibbonResource_EWIEGA46WW_Info.json Debug
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonResource.qrc;D:\Code\ZKPLATFORM\build\Public\ZKRibbon\CMakeFiles\ZKRibbon_autogen.dir\AutoRcc_ZKRibbonResource_EWIEGA46WW_Info.json;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-dark2.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-office2016-blue.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-win7.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-dark.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-office2013.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-office2021-blue.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ArrowMore.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ArrowUp.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Normal.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ArrowDown.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Shade.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\define-color.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Min_Hover.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Unshade.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Close_Hover.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ribbonPanelOptionButton.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Max.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Min.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Normal_Hover.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Close.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Max_Hover.svg;D:\Qt\6.8.3\msvc2022_64\bin\rcc.exe;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\EWIEGA46WW_Debug\qrc_ZKRibbonResource.cpp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</LinkObjects>
+      <BuildInParallel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</BuildInParallel>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Automatic RCC for ZKRibbonResource.qrc</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">setlocal
+cd D:\Code\ZKPLATFORM\build\Public\ZKRibbon
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autorcc D:/Code/ZKPLATFORM/build/Public/ZKRibbon/CMakeFiles/ZKRibbon_autogen.dir/AutoRcc_ZKRibbonResource_EWIEGA46WW_Info.json Release
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonResource.qrc;D:\Code\ZKPLATFORM\build\Public\ZKRibbon\CMakeFiles\ZKRibbon_autogen.dir\AutoRcc_ZKRibbonResource_EWIEGA46WW_Info.json;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-dark2.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-office2016-blue.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-win7.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-dark.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-office2013.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-office2021-blue.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ArrowMore.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ArrowUp.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Normal.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ArrowDown.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Shade.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\define-color.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Min_Hover.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Unshade.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Close_Hover.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ribbonPanelOptionButton.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Max.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Min.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Normal_Hover.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Close.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Max_Hover.svg;D:\Qt\6.8.3\msvc2022_64\bin\rcc.exe;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\EWIEGA46WW_Release\qrc_ZKRibbonResource.cpp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</LinkObjects>
+      <BuildInParallel Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</BuildInParallel>
+      <Message Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">Automatic RCC for ZKRibbonResource.qrc</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">setlocal
+cd D:\Code\ZKPLATFORM\build\Public\ZKRibbon
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autorcc D:/Code/ZKPLATFORM/build/Public/ZKRibbon/CMakeFiles/ZKRibbon_autogen.dir/AutoRcc_ZKRibbonResource_EWIEGA46WW_Info.json MinSizeRel
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonResource.qrc;D:\Code\ZKPLATFORM\build\Public\ZKRibbon\CMakeFiles\ZKRibbon_autogen.dir\AutoRcc_ZKRibbonResource_EWIEGA46WW_Info.json;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-dark2.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-office2016-blue.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-win7.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-dark.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-office2013.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-office2021-blue.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ArrowMore.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ArrowUp.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Normal.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ArrowDown.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Shade.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\define-color.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Min_Hover.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Unshade.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Close_Hover.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ribbonPanelOptionButton.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Max.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Min.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Normal_Hover.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Close.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Max_Hover.svg;D:\Qt\6.8.3\msvc2022_64\bin\rcc.exe;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\EWIEGA46WW_MinSizeRel\qrc_ZKRibbonResource.cpp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">false</LinkObjects>
+      <BuildInParallel Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</BuildInParallel>
+      <Message Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">Automatic RCC for ZKRibbonResource.qrc</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">setlocal
+cd D:\Code\ZKPLATFORM\build\Public\ZKRibbon
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autorcc D:/Code/ZKPLATFORM/build/Public/ZKRibbon/CMakeFiles/ZKRibbon_autogen.dir/AutoRcc_ZKRibbonResource_EWIEGA46WW_Info.json RelWithDebInfo
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonResource.qrc;D:\Code\ZKPLATFORM\build\Public\ZKRibbon\CMakeFiles\ZKRibbon_autogen.dir\AutoRcc_ZKRibbonResource_EWIEGA46WW_Info.json;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-dark2.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-office2016-blue.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-win7.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-dark.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-office2013.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\theme-office2021-blue.qss;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ArrowMore.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ArrowUp.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Normal.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ArrowDown.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Shade.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\define-color.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Min_Hover.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Unshade.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Close_Hover.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\ribbonPanelOptionButton.png;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Max.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Min.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Normal_Hover.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Close.svg;D:\Code\ZKPLATFORM\Public\ZKRibbon\resource\Titlebar_Max_Hover.svg;D:\Qt\6.8.3\msvc2022_64\bin\rcc.exe;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\EWIEGA46WW_RelWithDebInfo\qrc_ZKRibbonResource.cpp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">false</LinkObjects>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\CMakeLists.txt">
+      <UseUtf8Encoding>Always</UseUtf8Encoding>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Building Custom Rule D:/Code/ZKPLATFORM/Public/ZKRibbon/CMakeLists.txt</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">setlocal
+D:\Qt\Tools\CMake_64\bin\cmake.exe -SD:/Code/ZKPLATFORM -BD:/Code/ZKPLATFORM/build --check-stamp-file D:/Code/ZKPLATFORM/build/Public/ZKRibbon/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonResource.qrc;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">D:\Code\ZKPLATFORM\build\Public\ZKRibbon\CMakeFiles\generate.stamp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</LinkObjects>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Building Custom Rule D:/Code/ZKPLATFORM/Public/ZKRibbon/CMakeLists.txt</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">setlocal
+D:\Qt\Tools\CMake_64\bin\cmake.exe -SD:/Code/ZKPLATFORM -BD:/Code/ZKPLATFORM/build --check-stamp-file D:/Code/ZKPLATFORM/build/Public/ZKRibbon/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonResource.qrc;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">D:\Code\ZKPLATFORM\build\Public\ZKRibbon\CMakeFiles\generate.stamp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</LinkObjects>
+      <Message Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">Building Custom Rule D:/Code/ZKPLATFORM/Public/ZKRibbon/CMakeLists.txt</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">setlocal
+D:\Qt\Tools\CMake_64\bin\cmake.exe -SD:/Code/ZKPLATFORM -BD:/Code/ZKPLATFORM/build --check-stamp-file D:/Code/ZKPLATFORM/build/Public/ZKRibbon/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonResource.qrc;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">D:\Code\ZKPLATFORM\build\Public\ZKRibbon\CMakeFiles\generate.stamp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">false</LinkObjects>
+      <Message Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">Building Custom Rule D:/Code/ZKPLATFORM/Public/ZKRibbon/CMakeLists.txt</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">setlocal
+D:\Qt\Tools\CMake_64\bin\cmake.exe -SD:/Code/ZKPLATFORM -BD:/Code/ZKPLATFORM/build --check-stamp-file D:/Code/ZKPLATFORM/build/Public/ZKRibbon/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonResource.qrc;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">D:\Code\ZKPLATFORM\build\Public\ZKRibbon\CMakeFiles\generate.stamp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">false</LinkObjects>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\mocs_compilation_Debug.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKFramelessHelper.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonActionsManager.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonApplicationButton.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonApplicationWidget.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonBar.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonBarLayout.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonButtonGroupWidget.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonCategory.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonCategoryLayout.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonColorToolButton.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonContextCategory.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonCtrlContainer.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonCustomizeData.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonCustomizeDialog.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonCustomizeWidget.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonElementFactory.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonElementManager.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonGallery.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonGalleryGroup.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonGalleryItem.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonLineWidgetContainer.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonMainWindow.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonMenu.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonPanel.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonPanelItem.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonPanelLayout.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonPanelOptionButton.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonQuickAccessBar.cpp" />
+    <None Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonResource.qrc">
+    </None>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonSeparatorWidget.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonStackedWidget.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonSystemButtonBar.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonTabBar.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonTitleIconWidget.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonToolButton.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonUtil.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonWidget.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\colorWidgets\ZKColorGridWidget.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\colorWidgets\ZKColorMenu.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\colorWidgets\ZKColorPaletteGridWidget.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\colorWidgets\ZKColorToolButton.cpp" />
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\EWIEGA46WW_Debug\qrc_ZKRibbonResource.cpp">
+      <ObjectFileName>$(IntDir)/ZKRibbon_autogen/EWIEGA46WW_Debug/qrc_ZKRibbonResource.cpp.obj</ObjectFileName>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\mocs_compilation_Release.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\EWIEGA46WW_Release\qrc_ZKRibbonResource.cpp">
+      <ObjectFileName>$(IntDir)/ZKRibbon_autogen/EWIEGA46WW_Release/qrc_ZKRibbonResource.cpp.obj</ObjectFileName>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\mocs_compilation_MinSizeRel.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\EWIEGA46WW_MinSizeRel\qrc_ZKRibbonResource.cpp">
+      <ObjectFileName>$(IntDir)/ZKRibbon_autogen/EWIEGA46WW_MinSizeRel/qrc_ZKRibbonResource.cpp.obj</ObjectFileName>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\mocs_compilation_RelWithDebInfo.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\EWIEGA46WW_RelWithDebInfo\qrc_ZKRibbonResource.cpp">
+      <ObjectFileName>$(IntDir)/ZKRibbon_autogen/EWIEGA46WW_RelWithDebInfo/qrc_ZKRibbonResource.cpp.obj</ObjectFileName>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="D:\Code\ZKPLATFORM\build\ZERO_CHECK.vcxproj">
+      <Project>{029EB31B-B871-3062-82EE-E1B0407BE9CC}</Project>
+      <Name>ZERO_CHECK</Name>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

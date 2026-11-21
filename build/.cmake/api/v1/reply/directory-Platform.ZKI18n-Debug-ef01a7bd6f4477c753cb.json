@@ -1,0 +1,98 @@
+{
+	"backtraceGraph" : 
+	{
+		"commands" : 
+		[
+			"install"
+		],
+		"files" : 
+		[
+			"Platform/ZKI18n/CMakeLists.txt"
+		],
+		"nodes" : 
+		[
+			{
+				"file" : 0
+			},
+			{
+				"command" : 0,
+				"file" : 0,
+				"line" : 55,
+				"parent" : 0
+			},
+			{
+				"command" : 0,
+				"file" : 0,
+				"line" : 63,
+				"parent" : 0
+			},
+			{
+				"command" : 0,
+				"file" : 0,
+				"line" : 71,
+				"parent" : 0
+			},
+			{
+				"command" : 0,
+				"file" : 0,
+				"line" : 76,
+				"parent" : 0
+			}
+		]
+	},
+	"installers" : 
+	[
+		{
+			"backtrace" : 1,
+			"component" : "Unspecified",
+			"destination" : "lib",
+			"paths" : 
+			[
+				"lib/Debug/ZKI18n.lib"
+			],
+			"targetId" : "ZKI18n::@d56e947213ea473fea43",
+			"targetIndex" : 7,
+			"type" : "target"
+		},
+		{
+			"backtrace" : 2,
+			"component" : "Unspecified",
+			"destination" : "include/ZKI18n",
+			"paths" : 
+			[
+				{
+					"from" : "Platform/ZKI18n",
+					"to" : "."
+				}
+			],
+			"type" : "directory"
+		},
+		{
+			"backtrace" : 3,
+			"component" : "Unspecified",
+			"destination" : "share/zkplatform/translations",
+			"paths" : 
+			[
+				"build/Platform/ZKI18n/zkplatform_zh_CN.qm",
+				"build/Platform/ZKI18n/zkplatform_en_US.qm"
+			],
+			"type" : "file"
+		},
+		{
+			"backtrace" : 4,
+			"component" : "Unspecified",
+			"destination" : "bin/translations",
+			"paths" : 
+			[
+				"build/Platform/ZKI18n/zkplatform_zh_CN.qm",
+				"build/Platform/ZKI18n/zkplatform_en_US.qm"
+			],
+			"type" : "file"
+		}
+	],
+	"paths" : 
+	{
+		"build" : "Platform/ZKI18n",
+		"source" : "Platform/ZKI18n"
+	}
+}

@@ -1,0 +1,14 @@
+<RCC>
+    <qresource prefix="/image">
+        <file>theme/style-light.qss</file>
+        <file>theme/style-dark.qss</file>
+        <file>resource/Images/AICivil-logo.png</file>
+        <file>resource/Images/AICivil-logo.svg</file>
+        <file>resource/Images/home.png</file>
+    </qresource>
+    <qresource prefix="/assets">
+        <file alias="i18n/zh-CN/viewcube.json">assets/i18n/zh-CN/viewcube.json</file>
+        <file alias="i18n/en/viewcube.json">assets/i18n/en/viewcube.json</file>
+        <file alias="ui/viewcube/config/viewcube.default.json">assets/ui/viewcube/config/viewcube.default.json</file>
+    </qresource>
+</RCC>

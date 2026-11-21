@@ -1,0 +1,26 @@
+{
+  "viewcube": {
+    "enabled": true,
+    "size": 88,
+    "renderer": {
+      "mode": "text",
+      "fallbackMode": "text"
+    },
+    "inactiveOpacity": 0.45,
+    "compass": {
+      "enabled": true
+    },
+    "interaction": {
+      "dragEnabled": true
+    },
+    "locale": "zh-CN",
+    "font": {
+      "family": "Microsoft YaHei UI",
+      "pixelSize": 11
+    },
+    "animation": {
+      "enabled": true,
+      "durationMs": 300
+    }
+  }
+}

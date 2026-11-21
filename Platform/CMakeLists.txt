@@ -1,0 +1,12 @@
+add_subdirectory(ZKBase)
+add_subdirectory(ZKGeom)
+add_subdirectory(ZKRes)
+add_subdirectory(ZKI18n)
+add_subdirectory(ZKRender)
+
+if(ZK_BUILD_APPLICATION)
+    add_subdirectory(ZKApp)
+    add_subdirectory(ZKGui)
+    add_subdirectory(ZKPlugin)
+    add_subdirectory(ZKFrame)
+endif()

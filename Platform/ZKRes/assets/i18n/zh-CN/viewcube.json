@@ -1,0 +1,9 @@
+{
+  "viewcube.front": "前视",
+  "viewcube.back": "后视",
+  "viewcube.left": "左视",
+  "viewcube.right": "右视",
+  "viewcube.top": "顶视",
+  "viewcube.bottom": "底视",
+  "viewcube.reset": "复位视角"
+}

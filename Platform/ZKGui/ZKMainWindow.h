@@ -1,0 +1,143 @@
+﻿#pragma once
+
+#include <QString>
+#include <QHash>
+#include <QByteArray>
+#include <QPointer>
+#include <zkapp_global.h>
+#include <ZKRibbonMainWindow.h>
+#include <IRenderViewService.h>
+#include "ZKViewportManager.h"
+class QLabel;
+class QMdiArea;
+class QAction;
+class QMdiSubWindow;
+class QDockWidget;
+class QTreeWidget;
+class QTableWidget;
+class QCloseEvent;
+class QEvent;
+class QMenu;
+class QTabBar;
+class QActionGroup;
+struct ViewCubeSettingsData;
+class RenderViewWidget;
+
+namespace ZKApp
+{
+	class CommandService;
+	class ProjectDocumentService;
+	class ZKDocument;
+}
+class IRenderViewService;
+
+class ZKGUI_EXPORT ZKMainWindow
+	: public ZKRibbonMainWindow
+{
+public:
+	explicit ZKMainWindow(QWidget* parent = nullptr);
+	~ZKMainWindow() override;
+
+	void setProjectName(const QString& projectName);
+	void setStatusText(const QString& text);
+
+	ZKApp::ProjectDocumentService* projectDocumentService() const { return m_projectDocuments; }
+	ZKApp::CommandService* commandService() const { return m_commandService; }
+
+private:
+	void setupRibbonUi();
+	void setupRibbonFilePage();
+	void setupRibbonViewPage();
+	void setupWindowMenu();
+	void setupLanguageMenu(QMenu* viewMenu);
+	void retranslateUi();
+	void applyUiLanguage(const QString& languageTag, bool persist);
+	void setupConnections();
+	void refreshCommandState();
+	void refreshDocumentContextUi();
+	void bindDocumentSignals(ZKApp::ZKDocument* doc);
+	void createViewport(ZKViewportManager::ViewportType type);
+	void closeCurrentViewport();
+	void closeAllViewports();
+	void createDockWidgets();
+	void restoreLayoutState();
+	void resetLayoutToDefault();
+	void persistLayoutState() const;
+	void applyFrameTheme(bool darkMode);
+	void applyActiveViewportBackgroundPreset(RenderBackgroundPreset preset);
+	void applyActiveViewportAtmosphereEnabled(bool enabled);
+	void applyActiveViewportCloudEnabled(bool enabled);
+	void applyActiveViewportQualityPreset(RenderQualityPreset preset);
+	void openViewCubeSettingsDialog();
+	void applyViewCubeSettingsToAllRenderViews();
+	void applyViewCubeSettingsToRenderView(RenderViewWidget* view);
+	ViewCubeSettingsData loadViewCubeSettings() const;
+	void saveViewCubeSettings(const ViewCubeSettingsData& settings) const;
+	void updateDocumentPanelForProject(const QString& projectName, const QString& projectId);
+	void showDocumentPanelPlaceholder();
+	void highlightActiveViewportInDocumentTree(QMdiSubWindow* subWindow);
+	void configureWorkspaceTabBar();
+	/** 背景预设应用目标：优先当前激活且含渲染的 MDI 子窗，否则最近一次的渲染子窗，否则任意一个。 */
+	QMdiSubWindow* targetSubWindowForRenderBackground() const;
+protected:
+	void changeEvent(QEvent* event) override;
+	void closeEvent(QCloseEvent* event) override;
+
+private:
+	QMdiArea* m_workspace;
+	QLabel* m_projectLabel;
+	QLabel* m_modeLabel;
+	QLabel* m_statusLabel;
+	ZKApp::ProjectDocumentService* m_projectDocuments;
+	ZKApp::CommandService* m_commandService;
+	QMetaObject::Connection m_documentChangeConn;
+	QAction* m_actionNew;
+	QAction* m_actionClose;
+	QAction* m_actionExit;
+	QAction* m_actionNewPlanViewport;
+	QAction* m_actionNewSectionViewport;
+	QAction* m_actionNew3DViewport;
+	QAction* m_actionCloseViewport;
+	QAction* m_actionTileViewports;
+	QAction* m_actionCascadeViewports;
+	QAction* m_actionSyncCameraPlaceholder;
+	QAction* m_actionThemeLight;
+	QAction* m_actionThemeDark;
+	QAction* m_actionBackgroundBlack;
+	QAction* m_actionBackgroundWhite;
+	QAction* m_actionBackgroundDeepBlueGray;
+	QActionGroup* m_viewportBackgroundGroup;
+	QAction* m_actionAtmosphereToggle;
+	QAction* m_actionCloudToggle;
+	QAction* m_actionQualityPerformance;
+	QAction* m_actionQualityBalanced;
+	QAction* m_actionQualityQuality;
+	QActionGroup* m_qualityPresetGroup;
+	QAction* m_actionToggleDocumentDock;
+	QAction* m_actionResetLayout;
+	QAction* m_actionViewCubeLocaleZh;
+	QAction* m_actionViewCubeLocaleEn;
+	QAction* m_actionViewCubeModeText;
+	QAction* m_actionViewCubeModeMaterial;
+	QAction* m_actionViewCubeSettings;
+	QMenu* m_languageMenu;
+	QAction* m_actionUiLangChinese;
+	QAction* m_actionUiLangEnglish;
+	QString m_cachedProjectName;
+	ZKViewportManager m_viewportManager;
+	IRenderViewService* m_renderViewService;
+	QHash<QMdiSubWindow*, QString> m_renderViewIds;
+	/** 最近一次激活过的、且带 OSG 渲染的 MDI 子窗（Ribbon 点击后 activeSubWindow 可能为空，用于回退）。 */
+	QPointer<QMdiSubWindow> m_lastRenderSubWindow;
+	QDockWidget* m_documentDock;
+	QDockWidget* m_sideDock;
+	QTreeWidget* m_documentTree;
+	QTableWidget* m_documentPropertyTable;
+	bool m_layoutRestored;
+	QByteArray m_defaultMainWindowState;
+	/** 新建/替换工程后即将异步创建默认三维视口；为 true 时与 documentActivated 的默认状态栏句合并。 */
+	bool m_default3DViewportPending = false;
+	/** 析构阶段标记：避免在对象树拆解中继续刷新 UI 状态。 */
+	bool m_isShuttingDown = false;
+};
+

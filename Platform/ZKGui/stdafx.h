@@ -1,0 +1,16 @@
+﻿#pragma once
+#include "zkgui_global.h"
+#include <QAction>
+#include <QHash>
+#include <QLabel>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMdiArea>
+#include <QMdiSubWindow>
+#include <QStatusBar>
+#include <QVBoxLayout>
+#include <QWidget>
+#include <ZKRibbonBar.h>
+#include <ZKRibbonCategory.h>
+#include <ZKRibbonMainWindow.h>
+#include <ZKRibbonPanel.h>

@@ -1,0 +1,1344 @@
+#include "stdafx.h"
+#include "ZKMainWindow.h"
+#include "CommandService.h"
+#include "ProjectDocumentService.h"
+#include "ZKDocument.h"
+#include "ZKApp.h"
+#include "ZKRes.h"
+#include "ZKRender.h"
+#include "RenderViewWidget.h"
+#include "ViewCubeSettingsDialog.h"
+#include "ZKI18n.h"
+#include <ZKRibbonCategory.h>
+#include <ZKRibbonPanel.h>
+#include <QApplication>
+#include <QPointer>
+#include <QTimer>
+#include <QMenuBar>
+#include <QDockWidget>
+#include <QSplitter>
+#include <QTreeWidget>
+#include <QTableWidget>
+#include <QHeaderView>
+#include <QListWidget>
+#include <QSettings>
+#include <QCloseEvent>
+#include <QColor>
+#include <QBrush>
+#include <QTabBar>
+#include <QActionGroup>
+#include <ZKRibbonSystemButtonBar.h>
+
+ZKMainWindow::ZKMainWindow(QWidget* parent)
+	: ZKRibbonMainWindow(parent)
+	, m_workspace(new QMdiArea(this))
+	, m_projectLabel(new QLabel(tr("工程: 未创建"), this))
+	, m_modeLabel(new QLabel(tr("模式: 无工程"), this))
+	, m_statusLabel(new QLabel(tr("状态: 就绪"), this))
+	, m_projectDocuments(new ZKApp::ProjectDocumentService(this))
+	, m_commandService(new ZKApp::CommandService(this))
+	, m_actionNew(nullptr)
+	, m_actionClose(nullptr)
+	, m_actionExit(nullptr)
+	, m_actionNewPlanViewport(nullptr)
+	, m_actionNewSectionViewport(nullptr)
+	, m_actionNew3DViewport(nullptr)
+	, m_actionCloseViewport(nullptr)
+	, m_actionTileViewports(nullptr)
+	, m_actionCascadeViewports(nullptr)
+	, m_actionSyncCameraPlaceholder(nullptr)
+	, m_actionThemeLight(nullptr)
+	, m_actionThemeDark(nullptr)
+	, m_actionBackgroundBlack(nullptr)
+	, m_actionBackgroundWhite(nullptr)
+	, m_actionBackgroundDeepBlueGray(nullptr)
+	, m_viewportBackgroundGroup(nullptr)
+	, m_actionAtmosphereToggle(nullptr)
+	, m_actionCloudToggle(nullptr)
+	, m_actionQualityPerformance(nullptr)
+	, m_actionQualityBalanced(nullptr)
+	, m_actionQualityQuality(nullptr)
+	, m_qualityPresetGroup(nullptr)
+	, m_actionToggleDocumentDock(nullptr)
+	, m_actionResetLayout(nullptr)
+	, m_actionViewCubeLocaleZh(nullptr)
+	, m_actionViewCubeLocaleEn(nullptr)
+	, m_actionViewCubeModeText(nullptr)
+	, m_actionViewCubeModeMaterial(nullptr)
+	, m_actionViewCubeSettings(nullptr)
+	, m_languageMenu(nullptr)
+	, m_actionUiLangChinese(nullptr)
+	, m_actionUiLangEnglish(nullptr)
+	, m_cachedProjectName(tr("未创建"))
+	, m_renderViewService(ZKRender::createRenderViewService())
+	, m_documentDock(nullptr)
+	, m_sideDock(nullptr)
+	, m_documentTree(nullptr)
+	, m_documentPropertyTable(nullptr)
+	, m_layoutRestored(false)
+{
+	setWindowTitle(tr("zCloud Plateform"));
+	resize(1280, 800);
+    setWindowIcon(QIcon(":/image/resource/Images/AICivil-logo.png"));	
+	m_workspace->setObjectName("zk_workspace");
+	m_workspace->setViewMode(QMdiArea::TabbedView);
+	m_workspace->setTabsClosable(true);
+	m_workspace->setTabsMovable(true);
+	m_workspace->setDocumentMode(true);
+	m_workspace->setBackground(QBrush(QColor(QStringLiteral("#171b22"))));
+	setCentralWidget(m_workspace);
+	configureWorkspaceTabBar();
+	createDockWidgets();
+	setupWindowMenu();
+	m_defaultMainWindowState = saveState();
+	restoreLayoutState();
+
+	statusBar()->addWidget(m_projectLabel);
+	statusBar()->addWidget(m_modeLabel);
+	statusBar()->addPermanentWidget(m_statusLabel, 1);
+
+	setupRibbonUi();
+	setupConnections();
+	if (ZKRes::applyTheme(ZKRes::ThemeMode::Dark)) 
+	{
+		setRibbonTheme(ZKRibbonTheme::RibbonThemeDark2);
+		applyFrameTheme(true);
+		setStatusText(tr("暗黑主题已启用"));
+	}
+	refreshCommandState();
+}
+
+ZKMainWindow::~ZKMainWindow()
+{
+	m_isShuttingDown = true;
+	// 在成员 m_renderViewIds 等析构之前先关闭子窗，使 connected 的 destroyed 槽在合法状态下跑完
+	if (m_workspace) {
+		m_workspace->closeAllSubWindows();
+	}
+	if (m_renderViewService) {
+		// 不在此处对仍由 MDI 子窗持有生命周期的 view 再 dispose 一遍；子窗 destroyed 槽会 dispose，或 delete RenderViewService 时全量释放
+		m_renderViewIds.clear();
+		delete m_renderViewService;
+		m_renderViewService = nullptr;
+	}
+}
+
+void ZKMainWindow::setProjectName(const QString& projectName)
+{
+	m_cachedProjectName = projectName;
+	m_projectLabel->setText(tr("工程: %1").arg(projectName));
+}
+
+void ZKMainWindow::setStatusText(const QString& text)
+{
+	m_statusLabel->setText(tr("状态: %1").arg(text));
+}
+
+void ZKMainWindow::setupRibbonUi()
+{
+	setContentsMargins(1, 0, 1, 0);
+	ribbonBar()->setContentsMargins(4, 0, 4, 0);
+	setupRibbonFilePage();
+	setupRibbonViewPage();
+}
+
+void ZKMainWindow::setupRibbonFilePage()
+{
+	ZKRibbonCategory* pageFile = ribbonBar()->addCategoryPage(tr("文件"));
+	pageFile->setObjectName(QStringLiteral("zk.ribbon.file"));
+
+	ZKRibbonPanel* panelProject = pageFile->addPanel(tr("工程"));
+	panelProject->setObjectName(QStringLiteral("zk.ribbon.file.project"));
+	panelProject->setObjectName(QStringLiteral("zk.file.project"));
+
+	m_actionNew = new QAction(tr("新建工程"), this);
+	m_actionNew->setObjectName(QStringLiteral("zk.action.new_project"));
+	panelProject->addLargeAction(m_actionNew);
+
+	m_actionClose = new QAction(tr("关闭工程"), this);
+	m_actionClose->setObjectName(QStringLiteral("zk.action.close_project"));
+	panelProject->addLargeAction(m_actionClose);
+
+	m_actionExit = new QAction(tr("退出"), this);
+	m_actionExit->setObjectName(QStringLiteral("zk.action.exit"));
+	panelProject->addLargeAction(m_actionExit);
+}
+
+void ZKMainWindow::setupRibbonViewPage()
+{
+	ZKRibbonCategory* pageView = ribbonBar()->addCategoryPage(tr("视图"));
+	pageView->setObjectName(QStringLiteral("zk.ribbon.view"));
+
+	ZKRibbonPanel* panelViewport = pageView->addPanel(tr("视口"));
+	panelViewport->setObjectName(QStringLiteral("zk.view.viewport"));
+
+	m_actionNewPlanViewport = new QAction(tr("平面视口"), this);
+	m_actionNewPlanViewport->setObjectName(QStringLiteral("zk.action.new_plan_viewport"));
+	panelViewport->addLargeAction(m_actionNewPlanViewport);
+
+	m_actionNewSectionViewport = new QAction(tr("剖面视口"), this);
+	m_actionNewSectionViewport->setObjectName(QStringLiteral("zk.action.new_section_viewport"));
+	panelViewport->addLargeAction(m_actionNewSectionViewport);
+
+	m_actionNew3DViewport = new QAction(tr("三维视口"), this);
+	m_actionNew3DViewport->setObjectName(QStringLiteral("zk.action.new_3d_viewport"));
+	panelViewport->addLargeAction(m_actionNew3DViewport);
+
+	m_actionCloseViewport = new QAction(tr("关闭当前视口"), this);
+	m_actionCloseViewport->setObjectName(QStringLiteral("zk.action.close_viewport"));
+	panelViewport->addLargeAction(m_actionCloseViewport);
+
+	ZKRibbonPanel* panelLayout = pageView->addPanel(tr("布局"));
+	panelLayout->setObjectName(QStringLiteral("zk.view.layout"));
+
+	m_actionTileViewports = new QAction(tr("平铺视口"), this);
+	m_actionTileViewports->setObjectName(QStringLiteral("zk.action.tile_viewports"));
+	panelLayout->addLargeAction(m_actionTileViewports);
+
+	m_actionCascadeViewports = new QAction(tr("层叠视口"), this);
+	m_actionCascadeViewports->setObjectName(QStringLiteral("zk.action.cascade_viewports"));
+	panelLayout->addLargeAction(m_actionCascadeViewports);
+
+	m_actionSyncCameraPlaceholder = new QAction(tr("同步视图(预留)"), this);
+	m_actionSyncCameraPlaceholder->setObjectName(QStringLiteral("zk.action.sync_camera_placeholder"));
+	panelLayout->addLargeAction(m_actionSyncCameraPlaceholder);
+
+	ZKRibbonPanel* panelTheme = pageView->addPanel(tr("主题"));
+	panelTheme->setObjectName(QStringLiteral("zk.view.theme"));
+
+	m_actionThemeLight = new QAction(tr("明亮主题"), this);
+	m_actionThemeLight->setObjectName(QStringLiteral("zk.action.theme_light"));
+	panelTheme->addLargeAction(m_actionThemeLight);
+
+	m_actionThemeDark = new QAction(tr("暗黑主题"), this);
+	m_actionThemeDark->setObjectName(QStringLiteral("zk.action.theme_dark"));
+	panelTheme->addLargeAction(m_actionThemeDark);
+
+	m_actionBackgroundBlack = new QAction(tr("视口背景-黑色"), this);
+	m_actionBackgroundBlack->setObjectName(QStringLiteral("zk.action.viewport_bg_black"));
+	m_actionBackgroundBlack->setCheckable(true);
+	panelTheme->addSmallAction(m_actionBackgroundBlack);
+
+	m_actionBackgroundWhite = new QAction(tr("视口背景-白色"), this);
+	m_actionBackgroundWhite->setObjectName(QStringLiteral("zk.action.viewport_bg_white"));
+	m_actionBackgroundWhite->setCheckable(true);
+	panelTheme->addSmallAction(m_actionBackgroundWhite);
+
+	m_actionBackgroundDeepBlueGray = new QAction(tr("视口背景-深蓝灰"), this);
+	m_actionBackgroundDeepBlueGray->setObjectName(QStringLiteral("zk.action.viewport_bg_deep_blue_gray"));
+	m_actionBackgroundDeepBlueGray->setCheckable(true);
+	panelTheme->addSmallAction(m_actionBackgroundDeepBlueGray);
+
+	m_viewportBackgroundGroup = new QActionGroup(this);
+	m_viewportBackgroundGroup->setExclusive(true);
+	m_viewportBackgroundGroup->addAction(m_actionBackgroundBlack);
+	m_viewportBackgroundGroup->addAction(m_actionBackgroundWhite);
+	m_viewportBackgroundGroup->addAction(m_actionBackgroundDeepBlueGray);
+	m_actionBackgroundBlack->setChecked(true);
+
+	ZKRibbonPanel* panelSky = pageView->addPanel(tr("天空与云"));
+	panelSky->setObjectName(QStringLiteral("zk.view.skycloud"));
+	m_actionAtmosphereToggle = new QAction(tr("大气光照"), this);
+	m_actionAtmosphereToggle->setObjectName(QStringLiteral("zk.action.atmosphere_toggle"));
+	m_actionAtmosphereToggle->setCheckable(true);
+	m_actionAtmosphereToggle->setChecked(true);
+	panelSky->addSmallAction(m_actionAtmosphereToggle);
+	m_actionCloudToggle = new QAction(tr("体积云"), this);
+	m_actionCloudToggle->setObjectName(QStringLiteral("zk.action.cloud_toggle"));
+	m_actionCloudToggle->setCheckable(true);
+	m_actionCloudToggle->setChecked(true);
+	panelSky->addSmallAction(m_actionCloudToggle);
+	m_actionQualityPerformance = new QAction(tr("质量: 性能"), this);
+	m_actionQualityPerformance->setObjectName(QStringLiteral("zk.action.quality_performance"));
+	m_actionQualityPerformance->setCheckable(true);
+	panelSky->addSmallAction(m_actionQualityPerformance);
+	m_actionQualityBalanced = new QAction(tr("质量: 平衡"), this);
+	m_actionQualityBalanced->setObjectName(QStringLiteral("zk.action.quality_balanced"));
+	m_actionQualityBalanced->setCheckable(true);
+	panelSky->addSmallAction(m_actionQualityBalanced);
+	m_actionQualityQuality = new QAction(tr("质量: 画质"), this);
+	m_actionQualityQuality->setObjectName(QStringLiteral("zk.action.quality_quality"));
+	m_actionQualityQuality->setCheckable(true);
+	panelSky->addSmallAction(m_actionQualityQuality);
+	m_qualityPresetGroup = new QActionGroup(this);
+	m_qualityPresetGroup->setExclusive(true);
+	m_qualityPresetGroup->addAction(m_actionQualityPerformance);
+	m_qualityPresetGroup->addAction(m_actionQualityBalanced);
+	m_qualityPresetGroup->addAction(m_actionQualityQuality);
+	m_actionQualityPerformance->setChecked(true);
+}
+
+void ZKMainWindow::setupWindowMenu()
+{
+	QMenu* viewMenu = menuBar()->addMenu(tr("视图(&V)"));
+	viewMenu->setObjectName(QStringLiteral("zk.menu.view"));
+
+	if (!m_actionToggleDocumentDock) {
+		m_actionToggleDocumentDock = m_documentDock ? m_documentDock->toggleViewAction() : nullptr;
+	}
+	if (m_actionToggleDocumentDock) {
+		m_actionToggleDocumentDock->setText(tr("文档窗口"));
+		m_actionToggleDocumentDock->setObjectName(QStringLiteral("zk.action.toggle_document_dock"));
+		viewMenu->addAction(m_actionToggleDocumentDock);
+	}
+	if (m_sideDock) {
+		QAction* sideAction = m_sideDock->toggleViewAction();
+		sideAction->setText(tr("侧边窗口"));
+		sideAction->setObjectName(QStringLiteral("zk.action.toggle_side_dock"));
+		viewMenu->addAction(sideAction);
+	}
+	viewMenu->addSeparator();
+	m_actionResetLayout = new QAction(tr("重置默认布局"), this);
+	m_actionResetLayout->setObjectName(QStringLiteral("zk.action.reset_layout"));
+	viewMenu->addAction(m_actionResetLayout);
+
+	QMenu* viewCubeMenu = viewMenu->addMenu(tr("ViewCube"));
+	viewCubeMenu->setObjectName(QStringLiteral("zk.menu.viewcube"));
+	m_actionViewCubeLocaleZh = new QAction(tr("语言: 中文"), this);
+	m_actionViewCubeLocaleZh->setObjectName(QStringLiteral("zk.action.viewcube_locale_zh"));
+	m_actionViewCubeLocaleEn = new QAction(tr("语言: English"), this);
+	m_actionViewCubeLocaleEn->setObjectName(QStringLiteral("zk.action.viewcube_locale_en"));
+	m_actionViewCubeModeText = new QAction(tr("渲染: 文字"), this);
+	m_actionViewCubeModeText->setObjectName(QStringLiteral("zk.action.viewcube_mode_text"));
+	m_actionViewCubeModeMaterial = new QAction(tr("渲染: 材质(预留)"), this);
+	m_actionViewCubeModeMaterial->setObjectName(QStringLiteral("zk.action.viewcube_mode_material"));
+	m_actionViewCubeSettings = new QAction(tr("设置..."), this);
+	m_actionViewCubeSettings->setObjectName(QStringLiteral("zk.action.viewcube_settings"));
+	viewCubeMenu->addAction(m_actionViewCubeLocaleZh);
+	viewCubeMenu->addAction(m_actionViewCubeLocaleEn);
+	viewCubeMenu->addSeparator();
+	viewCubeMenu->addAction(m_actionViewCubeModeText);
+	viewCubeMenu->addAction(m_actionViewCubeModeMaterial);
+	viewCubeMenu->addSeparator();
+	viewCubeMenu->addAction(m_actionViewCubeSettings);
+
+	setupLanguageMenu(viewMenu);
+}
+
+void ZKMainWindow::setupLanguageMenu(QMenu* viewMenu)
+{
+	if (!viewMenu) {
+		return;
+	}
+	m_languageMenu = viewMenu->addMenu(tr("界面语言"));
+	m_languageMenu->setObjectName(QStringLiteral("zk.menu.language"));
+	m_actionUiLangChinese = m_languageMenu->addAction(tr("中文"));
+	m_actionUiLangChinese->setObjectName(QStringLiteral("zk.action.ui_lang_zh"));
+	m_actionUiLangEnglish = m_languageMenu->addAction(tr("English"));
+	m_actionUiLangEnglish->setObjectName(QStringLiteral("zk.action.ui_lang_en"));
+}
+
+void ZKMainWindow::changeEvent(QEvent* event)
+{
+	ZKRibbonMainWindow::changeEvent(event);
+	if (event->type() == QEvent::LanguageChange) {
+		retranslateUi();
+	}
+}
+
+void ZKMainWindow::retranslateUi()
+{
+	setWindowTitle(tr("zCloud Plateform"));
+	setProjectName(m_cachedProjectName);
+
+	if (auto* pageFile = findChild<ZKRibbonCategory*>(QStringLiteral("zk.ribbon.file"))) {
+		pageFile->setCategoryName(tr("文件"));
+	}
+	if (auto* panelProject = findChild<ZKRibbonPanel*>(QStringLiteral("zk.ribbon.file.project"))) {
+		panelProject->setPanelName(tr("工程"));
+	}
+	if (auto* pageView = findChild<ZKRibbonCategory*>(QStringLiteral("zk.ribbon.view"))) {
+		pageView->setCategoryName(tr("视图"));
+	}
+	if (auto* panelViewport = findChild<ZKRibbonPanel*>(QStringLiteral("zk.view.viewport"))) {
+		panelViewport->setPanelName(tr("视口"));
+	}
+	if (auto* panelLayout = findChild<ZKRibbonPanel*>(QStringLiteral("zk.view.layout"))) {
+		panelLayout->setPanelName(tr("布局"));
+	}
+	if (auto* panelTheme = findChild<ZKRibbonPanel*>(QStringLiteral("zk.view.theme"))) {
+		panelTheme->setPanelName(tr("主题"));
+	}
+	if (auto* panelSky = findChild<ZKRibbonPanel*>(QStringLiteral("zk.view.skycloud"))) {
+		panelSky->setPanelName(tr("天空与云"));
+	}
+
+	if (m_actionNew) m_actionNew->setText(tr("新建工程"));
+	if (m_actionClose) m_actionClose->setText(tr("关闭工程"));
+	if (m_actionExit) m_actionExit->setText(tr("退出"));
+	if (m_actionNewPlanViewport) m_actionNewPlanViewport->setText(tr("平面视口"));
+	if (m_actionNewSectionViewport) m_actionNewSectionViewport->setText(tr("剖面视口"));
+	if (m_actionNew3DViewport) m_actionNew3DViewport->setText(tr("三维视口"));
+	if (m_actionCloseViewport) m_actionCloseViewport->setText(tr("关闭当前视口"));
+	if (m_actionTileViewports) m_actionTileViewports->setText(tr("平铺视口"));
+	if (m_actionCascadeViewports) m_actionCascadeViewports->setText(tr("层叠视口"));
+	if (m_actionSyncCameraPlaceholder) m_actionSyncCameraPlaceholder->setText(tr("同步视图(预留)"));
+	if (m_actionThemeLight) m_actionThemeLight->setText(tr("明亮主题"));
+	if (m_actionThemeDark) m_actionThemeDark->setText(tr("暗黑主题"));
+	if (m_actionBackgroundBlack) m_actionBackgroundBlack->setText(tr("视口背景-黑色"));
+	if (m_actionBackgroundWhite) m_actionBackgroundWhite->setText(tr("视口背景-白色"));
+	if (m_actionBackgroundDeepBlueGray) m_actionBackgroundDeepBlueGray->setText(tr("视口背景-深蓝灰"));
+	if (m_actionAtmosphereToggle) m_actionAtmosphereToggle->setText(tr("大气光照"));
+	if (m_actionCloudToggle) m_actionCloudToggle->setText(tr("体积云"));
+	if (m_actionQualityPerformance) m_actionQualityPerformance->setText(tr("质量: 性能"));
+	if (m_actionQualityBalanced) m_actionQualityBalanced->setText(tr("质量: 平衡"));
+	if (m_actionQualityQuality) m_actionQualityQuality->setText(tr("质量: 画质"));
+	if (m_actionToggleDocumentDock) m_actionToggleDocumentDock->setText(tr("文档窗口"));
+	if (m_actionResetLayout) m_actionResetLayout->setText(tr("重置默认布局"));
+	if (m_actionViewCubeLocaleZh) m_actionViewCubeLocaleZh->setText(tr("语言: 中文"));
+	if (m_actionViewCubeLocaleEn) m_actionViewCubeLocaleEn->setText(tr("语言: English"));
+	if (m_actionViewCubeModeText) m_actionViewCubeModeText->setText(tr("渲染: 文字"));
+	if (m_actionViewCubeModeMaterial) m_actionViewCubeModeMaterial->setText(tr("渲染: 材质(预留)"));
+	if (m_actionViewCubeSettings) m_actionViewCubeSettings->setText(tr("设置..."));
+	if (m_actionUiLangChinese) m_actionUiLangChinese->setText(tr("中文"));
+	if (m_actionUiLangEnglish) m_actionUiLangEnglish->setText(tr("English"));
+
+	if (auto* viewMenu = findChild<QMenu*>(QStringLiteral("zk.menu.view"))) {
+		viewMenu->setTitle(tr("视图(&V)"));
+	}
+	if (m_languageMenu) {
+		m_languageMenu->setTitle(tr("界面语言"));
+	}
+	if (auto* viewCubeMenu = findChild<QMenu*>(QStringLiteral("zk.menu.viewcube"))) {
+		viewCubeMenu->setTitle(tr("ViewCube"));
+	}
+	if (m_sideDock) {
+		if (QAction* sideAction = m_sideDock->toggleViewAction()) {
+			sideAction->setText(tr("侧边窗口"));
+		}
+		m_sideDock->setWindowTitle(tr("侧边窗口"));
+		if (auto* sideList = m_sideDock->findChild<QListWidget*>(QStringLiteral("zk.side.list"))) {
+			if (sideList->count() >= 3) {
+				sideList->item(0)->setText(tr("项目结构"));
+				sideList->item(1)->setText(tr("图层管理"));
+				sideList->item(2)->setText(tr("资源浏览"));
+			}
+		}
+	}
+	if (m_documentDock) {
+		m_documentDock->setWindowTitle(tr("文档窗口"));
+	}
+	if (m_documentTree) {
+		m_documentTree->setHeaderLabel(tr("文档结构"));
+	}
+	if (m_documentPropertyTable) {
+		m_documentPropertyTable->setHorizontalHeaderLabels(QStringList() << tr("属性") << tr("值"));
+	}
+
+	refreshDocumentContextUi();
+}
+
+void ZKMainWindow::applyUiLanguage(const QString& languageTag, bool persist)
+{
+	const QString normalized = ZKI18n::normalizeLanguageTag(languageTag);
+	if (!ZKI18n::switchLanguage(normalized)) {
+		setStatusText(tr("界面语言切换失败"));
+		return;
+	}
+	if (persist) {
+		QSettings settings(QStringLiteral("AiRoad"), QStringLiteral("zCloud_V2026"));
+		settings.setValue(QStringLiteral("language"), normalized);
+		settings.sync();
+	}
+	setStatusText(normalized.startsWith(QStringLiteral("en"))
+		? tr("界面语言已切换为 English")
+		: tr("界面语言已切换为中文"));
+}
+
+void ZKMainWindow::createDockWidgets()
+{
+	m_documentDock = new QDockWidget(tr("文档窗口"), this);
+	m_documentDock->setObjectName(QStringLiteral("zk.document.dock"));
+	m_documentDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea | Qt::BottomDockWidgetArea);
+	m_documentDock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+	m_documentDock->setMinimumSize(280, 220);
+	QSplitter* documentPanel = new QSplitter(Qt::Vertical, m_documentDock);
+	documentPanel->setObjectName(QStringLiteral("zk.document.panel"));
+	m_documentTree = new QTreeWidget(documentPanel);
+	m_documentTree->setObjectName(QStringLiteral("zk.document.tree"));
+	m_documentTree->setHeaderLabel(tr("文档结构"));
+	QTreeWidgetItem* placeholderItem = new QTreeWidgetItem(QStringList() << tr("当前暂无文档"));
+	m_documentTree->addTopLevelItem(placeholderItem);
+	m_documentTree->setMinimumHeight(140);
+
+	m_documentPropertyTable = new QTableWidget(0, 2, documentPanel);
+	m_documentPropertyTable->setObjectName(QStringLiteral("zk.document.property_table"));
+	m_documentPropertyTable->setHorizontalHeaderLabels(QStringList() << tr("属性") << tr("值"));
+	m_documentPropertyTable->horizontalHeader()->setStretchLastSection(true);
+	m_documentPropertyTable->verticalHeader()->setVisible(false);
+	m_documentPropertyTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	m_documentPropertyTable->setSelectionMode(QAbstractItemView::NoSelection);
+	m_documentPropertyTable->setFocusPolicy(Qt::NoFocus);
+	m_documentPropertyTable->setMinimumHeight(80);
+	documentPanel->setStretchFactor(0, 2);
+	documentPanel->setStretchFactor(1, 1);
+	m_documentDock->setWidget(documentPanel);
+	addDockWidget(Qt::RightDockWidgetArea, m_documentDock);
+
+	m_sideDock = new QDockWidget(tr("侧边窗口"), this);
+	m_sideDock->setObjectName(QStringLiteral("zk.side.dock"));
+	m_sideDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+	m_sideDock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable);
+	QListWidget* sideList = new QListWidget(m_sideDock);
+	sideList->setObjectName(QStringLiteral("zk.side.list"));
+	sideList->addItem(tr("项目结构"));
+	sideList->addItem(tr("图层管理"));
+	sideList->addItem(tr("资源浏览"));
+	m_sideDock->setWidget(sideList);
+	addDockWidget(Qt::LeftDockWidgetArea, m_sideDock);
+}
+
+void ZKMainWindow::restoreLayoutState()
+{
+	if (m_layoutRestored) 
+	{
+		return;
+	}
+
+	QSettings settings(QStringLiteral("AiRoad"), QStringLiteral("zCloud_V2026"));
+	const QByteArray geometry = settings.value(QStringLiteral("mainWindow/geometry")).toByteArray();
+	const QByteArray state = settings.value(QStringLiteral("mainWindow/state")).toByteArray();
+	const bool restoredGeometry = !geometry.isEmpty() && restoreGeometry(geometry);
+	bool restoredState = false;
+
+	if (!state.isEmpty()) 
+	{
+		restoredState = restoreState(state);
+	}
+
+	if (!restoredState && !m_defaultMainWindowState.isEmpty()) 
+	{
+		restoreState(m_defaultMainWindowState);
+	}
+
+	m_layoutRestored = true;
+	if (restoredGeometry || restoredState) 
+	{
+		setStatusText(tr("已恢复窗口布局"));
+	}
+	else 
+	{
+		setStatusText(tr("已使用默认窗口布局"));
+	}
+}
+
+void ZKMainWindow::resetLayoutToDefault()
+{
+	if (!m_defaultMainWindowState.isEmpty()) 
+	{
+		restoreState(m_defaultMainWindowState);
+	}
+	showDocumentPanelPlaceholder();
+	setStatusText(tr("已重置为默认布局"));
+}
+
+void ZKMainWindow::persistLayoutState() const
+{
+	QSettings settings(QStringLiteral("AiRoad"), QStringLiteral("zCloud_V2026"));
+	settings.setValue(QStringLiteral("mainWindow/geometry"), saveGeometry());
+	settings.setValue(QStringLiteral("mainWindow/state"), saveState());
+	settings.sync();
+}
+
+void ZKMainWindow::applyFrameTheme(bool darkMode)
+{
+	if (!ribbonBar()) 
+	{
+		return;
+	}
+
+	if (darkMode)
+	{
+		ribbonBar()->setWindowTitleTextColor(QColor(QStringLiteral("#e6eaf0")));
+		ribbonBar()->setWindowTitleBackgroundBrush(QBrush(QColor(QStringLiteral("#141820"))));
+	}
+	else 
+	{
+		ribbonBar()->setWindowTitleTextColor(QColor(QStringLiteral("#1f2329")));
+		ribbonBar()->setWindowTitleBackgroundBrush(QBrush(QColor(QStringLiteral("#e8edf5"))));
+	}
+	ribbonBar()->update();
+	if (windowButtonBar()) 
+	{
+		windowButtonBar()->update();
+	}
+}
+
+void ZKMainWindow::setupConnections()
+{
+	connect(m_actionNew, &QAction::triggered, this, [this]() {
+		m_commandService->execute(QStringLiteral("new_project"));
+	});
+
+	connect(m_actionClose, &QAction::triggered, this, [this]() {
+		m_commandService->execute(QStringLiteral("close_project"));
+	});
+
+	connect(m_actionExit, &QAction::triggered, this, [this]() {
+		close();
+	});
+
+	connect(m_actionNewPlanViewport, &QAction::triggered, this, [this]() {
+		createViewport(ZKViewportManager::ViewportType::Plan);
+	});
+
+	connect(m_actionNewSectionViewport, &QAction::triggered, this, [this]() {
+		createViewport(ZKViewportManager::ViewportType::Section);
+	});
+
+	connect(m_actionNew3DViewport, &QAction::triggered, this, [this]() {
+		createViewport(ZKViewportManager::ViewportType::View3D);
+	});
+
+	connect(m_actionCloseViewport, &QAction::triggered, this, [this]() {
+		closeCurrentViewport();
+	});
+
+	connect(m_actionTileViewports, &QAction::triggered, this, [this]() {
+		m_workspace->tileSubWindows();
+		setStatusText(tr("已平铺全部视口"));
+	});
+
+	connect(m_actionCascadeViewports, &QAction::triggered, this, [this]() {
+		m_workspace->cascadeSubWindows();
+		setStatusText(tr("已层叠全部视口"));
+	});
+
+	connect(m_actionSyncCameraPlaceholder, &QAction::triggered, this, [this]() {
+		setStatusText(tr("同步视图能力预留，后续接入渲染相机联动"));
+		ZKApp::zkLog(QStringLiteral("sync viewport placeholder triggered"), QStringLiteral("M1.5"), QtInfoMsg, true);
+	});
+
+	connect(m_actionThemeLight, &QAction::triggered, this, [this]() {
+		if (ZKRes::applyTheme(ZKRes::ThemeMode::Light)) {
+			setRibbonTheme(ZKRibbonTheme::RibbonThemeOffice2021Blue);
+			applyFrameTheme(false);
+			m_workspace->setBackground(QBrush(QColor(QStringLiteral("#eef2f8"))));
+			setStatusText(tr("已切换到明亮主题"));
+		}
+		else {
+			setStatusText(tr("明亮主题切换失败"));
+		}
+	});
+
+	connect(m_actionThemeDark, &QAction::triggered, this, [this]() {
+		const bool ok = ZKRes::applyTheme(ZKRes::ThemeMode::Dark);
+		if (ok) {
+			setRibbonTheme(ZKRibbonTheme::RibbonThemeDark2);
+			applyFrameTheme(true);
+			m_workspace->setBackground(QBrush(QColor(QStringLiteral("#171b22"))));
+			setStatusText(tr("已切换到暗黑主题"));
+		}
+		else {
+			setStatusText(tr("暗黑主题切换失败"));
+		}
+	});
+	connect(m_actionBackgroundBlack, &QAction::triggered, this, [this]() {
+		applyActiveViewportBackgroundPreset(RenderBackgroundPreset::Black);
+	});
+	connect(m_actionBackgroundWhite, &QAction::triggered, this, [this]() {
+		applyActiveViewportBackgroundPreset(RenderBackgroundPreset::White);
+	});
+	connect(m_actionBackgroundDeepBlueGray, &QAction::triggered, this, [this]() {
+		applyActiveViewportBackgroundPreset(RenderBackgroundPreset::DeepBlueGray);
+	});
+	if (m_actionAtmosphereToggle) {
+		connect(m_actionAtmosphereToggle, &QAction::toggled, this, [this](bool checked) {
+			applyActiveViewportAtmosphereEnabled(checked);
+		});
+	}
+	if (m_actionCloudToggle) {
+		connect(m_actionCloudToggle, &QAction::toggled, this, [this](bool checked) {
+			applyActiveViewportCloudEnabled(checked);
+		});
+	}
+	if (m_actionQualityPerformance) {
+		connect(m_actionQualityPerformance, &QAction::triggered, this, [this]() {
+			applyActiveViewportQualityPreset(RenderQualityPreset::Performance);
+		});
+	}
+	if (m_actionQualityBalanced) {
+		connect(m_actionQualityBalanced, &QAction::triggered, this, [this]() {
+			applyActiveViewportQualityPreset(RenderQualityPreset::Balanced);
+		});
+	}
+	if (m_actionQualityQuality) {
+		connect(m_actionQualityQuality, &QAction::triggered, this, [this]() {
+			applyActiveViewportQualityPreset(RenderQualityPreset::Quality);
+		});
+	}
+	if (m_actionResetLayout) {
+		connect(m_actionResetLayout, &QAction::triggered, this, [this]() {
+			resetLayoutToDefault();
+		});
+	}
+	if (m_actionViewCubeLocaleZh) {
+		connect(m_actionViewCubeLocaleZh, &QAction::triggered, this, [this]() {
+			ViewCubeSettingsData settings = loadViewCubeSettings();
+			settings.locale = QStringLiteral("zh-CN");
+			saveViewCubeSettings(settings);
+			int okCount = 0;
+			for (auto it = m_renderViewIds.constBegin(); it != m_renderViewIds.constEnd(); ++it) {
+				if (m_renderViewService && m_renderViewService->setViewCubeLocale(it.value(), QStringLiteral("zh-CN"))) {
+					++okCount;
+				}
+			}
+			setStatusText(okCount > 0 ? tr("ViewCube 已切换为中文") : tr("当前无可切换的 ViewCube"));
+		});
+	}
+	if (m_actionViewCubeLocaleEn) {
+		connect(m_actionViewCubeLocaleEn, &QAction::triggered, this, [this]() {
+			ViewCubeSettingsData settings = loadViewCubeSettings();
+			settings.locale = QStringLiteral("en");
+			saveViewCubeSettings(settings);
+			int okCount = 0;
+			for (auto it = m_renderViewIds.constBegin(); it != m_renderViewIds.constEnd(); ++it) {
+				if (m_renderViewService && m_renderViewService->setViewCubeLocale(it.value(), QStringLiteral("en"))) {
+					++okCount;
+				}
+			}
+			setStatusText(okCount > 0 ? tr("ViewCube has switched to English") : tr("当前无可切换的 ViewCube"));
+		});
+	}
+	if (m_actionViewCubeModeText) {
+		connect(m_actionViewCubeModeText, &QAction::triggered, this, [this]() {
+			ViewCubeSettingsData settings = loadViewCubeSettings();
+			settings.renderMode = QStringLiteral("text");
+			saveViewCubeSettings(settings);
+			int okCount = 0;
+			for (auto it = m_renderViewIds.constBegin(); it != m_renderViewIds.constEnd(); ++it) {
+				if (m_renderViewService && m_renderViewService->setViewCubeRenderMode(it.value(), QStringLiteral("text"))) {
+					++okCount;
+				}
+			}
+			setStatusText(okCount > 0 ? tr("ViewCube 已切换为文字渲染") : tr("当前无可切换的 ViewCube"));
+		});
+	}
+	if (m_actionViewCubeModeMaterial) {
+		connect(m_actionViewCubeModeMaterial, &QAction::triggered, this, [this]() {
+			ViewCubeSettingsData settings = loadViewCubeSettings();
+			settings.renderMode = QStringLiteral("material");
+			saveViewCubeSettings(settings);
+			int okCount = 0;
+			for (auto it = m_renderViewIds.constBegin(); it != m_renderViewIds.constEnd(); ++it) {
+				if (m_renderViewService && m_renderViewService->setViewCubeRenderMode(it.value(), QStringLiteral("material"))) {
+					++okCount;
+				}
+			}
+			setStatusText(okCount > 0 ? tr("ViewCube 已切换为材质渲染") : tr("ViewCube 材质渲染未就绪，已回退文字模式"));
+		});
+	}
+	if (m_actionViewCubeSettings) {
+		connect(m_actionViewCubeSettings, &QAction::triggered, this, [this]() {
+			openViewCubeSettingsDialog();
+		});
+	}
+	if (m_actionUiLangChinese) {
+		connect(m_actionUiLangChinese, &QAction::triggered, this, [this]() {
+			applyUiLanguage(QStringLiteral("zh-CN"), true);
+		});
+	}
+	if (m_actionUiLangEnglish) {
+		connect(m_actionUiLangEnglish, &QAction::triggered, this, [this]() {
+			applyUiLanguage(QStringLiteral("en-US"), true);
+		});
+	}
+
+	if (m_documentDock) {
+		connect(m_documentDock, &QDockWidget::visibilityChanged, this, [this](bool visible) {
+			setStatusText(visible ? tr("文档窗口已显示") : tr("文档窗口已隐藏"));
+		});
+		connect(m_documentDock, &QDockWidget::topLevelChanged, this, [this](bool floating) {
+			setStatusText(floating ? tr("文档窗口已切换为浮动") : tr("文档窗口已停靠"));
+		});
+	}
+
+	connect(m_projectDocuments, &ZKApp::DocumentManager::documentCreated, this, [this](ZKApp::ZKDocument* doc) {
+		// 不在这里再 close：替换工程时 documentClosed 已关光视口，避免二次清空造成长时间“中央区全空 + 无反馈”。
+		m_default3DViewportPending = true;
+		setProjectName(doc->name());
+		setStatusText(tr("已创建工程，正在初始化三维视口…"));
+		updateDocumentPanelForProject(doc->name(), doc->id());
+		bindDocumentSignals(doc);
+		refreshCommandState();
+		// 推迟到下一事件循环再创建：先让本帧完成 Ribbon/状态栏/MDI 布局刷新，再卡 OpenGL 首建。
+		const QPointer<ZKMainWindow> me(this);
+		QTimer::singleShot(0, this, [this, me]() {
+			if (!me) {
+				return;
+			}
+			m_default3DViewportPending = false;
+			if (!m_projectDocuments->hasActiveProject()) {
+				return;
+			}
+			QApplication::setOverrideCursor(Qt::WaitCursor);
+			struct WaitCursorGuard {
+				~WaitCursorGuard()
+				{
+					QApplication::restoreOverrideCursor();
+				}
+			} cursorGuard;
+			(void)cursorGuard;
+			createViewport(ZKViewportManager::ViewportType::View3D);
+		});
+	});
+
+	connect(m_projectDocuments, &ZKApp::DocumentManager::documentActivated, this, [this](ZKApp::ZKDocument* doc) {
+		if (!doc) {
+			m_default3DViewportPending = false;
+			setProjectName(tr("未创建"));
+			setStatusText(tr("无激活工程"));
+			showDocumentPanelPlaceholder();
+			bindDocumentSignals(nullptr);
+			refreshCommandState();
+			return;
+		}
+		setProjectName(doc->name());
+		updateDocumentPanelForProject(doc->name(), doc->id());
+		bindDocumentSignals(doc);
+		if (m_default3DViewportPending) {
+			// 与 newDocument 同一拍内发出时，用合并文案，避免把“正在初始化视口”刷成“当前工程”后用户无任何加载提示
+			setStatusText(tr("当前工程: %1 — 正在打开默认三维视口…").arg(doc->id()));
+		} else {
+			setStatusText(tr("当前工程: %1").arg(doc->id()));
+		}
+		refreshCommandState();
+	});
+
+	connect(m_projectDocuments, &ZKApp::DocumentManager::documentClosed, this, [this](const QString& docId) {
+		closeAllViewports();
+		bindDocumentSignals(nullptr);
+		setStatusText(tr("工程已关闭: %1").arg(docId));
+		showDocumentPanelPlaceholder();
+		refreshCommandState();
+	});
+
+	connect(m_workspace, &QMdiArea::subWindowActivated, this, [this](QMdiSubWindow* sub) {
+		configureWorkspaceTabBar();
+		if (sub && m_renderViewIds.contains(sub)) {
+			m_lastRenderSubWindow = sub;
+		}
+		if (sub) {
+			const ZKViewportManager::ViewportInfo info = m_viewportManager.viewportInfo(sub);
+			if (!info.id.isEmpty()) {
+				setStatusText(tr("当前视口: %1 (%2)").arg(info.name, info.id));
+			}
+		}
+		highlightActiveViewportInDocumentTree(sub);
+		refreshCommandState();
+	});
+
+	bindDocumentSignals(nullptr);
+}
+
+void ZKMainWindow::configureWorkspaceTabBar()
+{
+	if (!m_workspace) {
+		return;
+	}
+	QTabBar* tabBar = m_workspace->findChild<QTabBar*>();
+	if (!tabBar) {
+		return;
+	}
+	tabBar->setExpanding(false);
+	tabBar->setUsesScrollButtons(true);
+	tabBar->setElideMode(Qt::ElideRight);
+	tabBar->setMovable(true);
+	tabBar->setTabsClosable(true);
+}
+
+void ZKMainWindow::refreshDocumentContextUi()
+{
+	if (!m_modeLabel) {
+		return;
+	}
+	ZKApp::ZKDocument* d = m_projectDocuments->currentProject();
+	if (!d) {
+		m_modeLabel->setText(tr("模式: 无工程"));
+		return;
+	}
+	m_modeLabel->setText(d->isDirty() ? tr("模式: 已修改") : tr("模式: 编辑"));
+}
+
+void ZKMainWindow::bindDocumentSignals(ZKApp::ZKDocument* doc)
+{
+	if (m_documentChangeConn) {
+		disconnect(m_documentChangeConn);
+		m_documentChangeConn = {};
+	}
+	if (!doc) {
+		refreshDocumentContextUi();
+		return;
+	}
+	m_documentChangeConn = connect(doc, &ZKApp::ZKDocument::changed, this, &ZKMainWindow::refreshDocumentContextUi);
+	refreshDocumentContextUi();
+}
+
+void ZKMainWindow::refreshCommandState()
+{
+	if (m_isShuttingDown) {
+		return;
+	}
+	const bool hasDoc = m_projectDocuments->hasActiveProject();
+	const bool hasAnyViewport = m_viewportManager.hasViewport();
+	const bool hasActiveViewport = m_viewportManager.hasActiveViewport(m_workspace->activeSubWindow());
+	if (m_actionClose) {
+		m_actionClose->setEnabled(hasDoc);
+	}
+	if (m_actionNewPlanViewport) {
+		m_actionNewPlanViewport->setEnabled(hasDoc);
+	}
+	if (m_actionNewSectionViewport) {
+		m_actionNewSectionViewport->setEnabled(hasDoc);
+	}
+	if (m_actionNew3DViewport) {
+		m_actionNew3DViewport->setEnabled(hasDoc);
+	}
+	if (m_actionCloseViewport) {
+		m_actionCloseViewport->setEnabled(hasDoc && hasActiveViewport);
+	}
+	if (m_actionTileViewports) {
+		m_actionTileViewports->setEnabled(hasDoc && hasAnyViewport);
+	}
+	if (m_actionCascadeViewports) {
+		m_actionCascadeViewports->setEnabled(hasDoc && hasAnyViewport);
+	}
+	if (m_actionSyncCameraPlaceholder) {
+		m_actionSyncCameraPlaceholder->setEnabled(hasDoc && hasAnyViewport);
+	}
+	const bool hasAnyRenderViewport = !m_renderViewIds.isEmpty();
+	if (m_actionBackgroundBlack) {
+		m_actionBackgroundBlack->setEnabled(hasAnyRenderViewport);
+	}
+	if (m_actionBackgroundWhite) {
+		m_actionBackgroundWhite->setEnabled(hasAnyRenderViewport);
+	}
+	if (m_actionBackgroundDeepBlueGray) {
+		m_actionBackgroundDeepBlueGray->setEnabled(hasAnyRenderViewport);
+	}
+	if (m_actionAtmosphereToggle) {
+		m_actionAtmosphereToggle->setEnabled(hasAnyRenderViewport);
+	}
+	if (m_actionCloudToggle) {
+		m_actionCloudToggle->setEnabled(hasAnyRenderViewport);
+	}
+	if (m_actionQualityPerformance) {
+		m_actionQualityPerformance->setEnabled(hasAnyRenderViewport);
+	}
+	if (m_actionQualityBalanced) {
+		m_actionQualityBalanced->setEnabled(hasAnyRenderViewport);
+	}
+	if (m_actionQualityQuality) {
+		m_actionQualityQuality->setEnabled(hasAnyRenderViewport);
+	}
+}
+
+QMdiSubWindow* ZKMainWindow::targetSubWindowForRenderBackground() const
+{
+	if (!m_workspace || m_renderViewIds.isEmpty()) {
+		return nullptr;
+	}
+	QMdiSubWindow* active = m_workspace->activeSubWindow();
+	if (active && m_renderViewIds.contains(active)) {
+		return active;
+	}
+	if (m_lastRenderSubWindow && m_renderViewIds.contains(m_lastRenderSubWindow.data())) {
+		return m_lastRenderSubWindow.data();
+	}
+	return m_renderViewIds.constBegin().key();
+}
+
+void ZKMainWindow::applyActiveViewportBackgroundPreset(RenderBackgroundPreset preset)
+{
+	if (!m_workspace || !m_renderViewService) {
+		return;
+	}
+	QMdiSubWindow* target = targetSubWindowForRenderBackground();
+	if (!target) {
+		setStatusText(tr("当前视口不支持背景预设"));
+		return;
+	}
+	const QString renderViewId = m_renderViewIds.value(target);
+	if (m_renderViewService->setBackgroundPreset(renderViewId, preset)) {
+		if (m_actionBackgroundBlack && m_actionBackgroundWhite && m_actionBackgroundDeepBlueGray) {
+			switch (preset) {
+			case RenderBackgroundPreset::White:
+				m_actionBackgroundWhite->setChecked(true);
+				break;
+			case RenderBackgroundPreset::DeepBlueGray:
+				m_actionBackgroundDeepBlueGray->setChecked(true);
+				break;
+			case RenderBackgroundPreset::Black:
+			default:
+				m_actionBackgroundBlack->setChecked(true);
+				break;
+			}
+		}
+		switch (preset) {
+		case RenderBackgroundPreset::White:
+			setStatusText(tr("已设置视口背景: 白色"));
+			break;
+		case RenderBackgroundPreset::DeepBlueGray:
+			setStatusText(tr("已设置视口背景: 深蓝灰"));
+			break;
+		case RenderBackgroundPreset::Black:
+		default:
+			setStatusText(tr("已设置视口背景: 黑色"));
+			break;
+		}
+	}
+	else {
+		setStatusText(tr("视口背景设置失败"));
+	}
+}
+
+void ZKMainWindow::applyActiveViewportAtmosphereEnabled(bool enabled)
+{
+	if (!m_workspace || !m_renderViewService) {
+		return;
+	}
+	QMdiSubWindow* target = targetSubWindowForRenderBackground();
+	if (!target) {
+		setStatusText(tr("当前视口不支持大气光照"));
+		return;
+	}
+	const QString renderViewId = m_renderViewIds.value(target);
+	if (m_renderViewService->setAtmosphereEnabled(renderViewId, enabled)) {
+		setStatusText(enabled ? tr("已开启大气光照") : tr("已关闭大气光照"));
+	}
+	else {
+		setStatusText(tr("大气光照设置失败"));
+	}
+}
+
+void ZKMainWindow::applyActiveViewportCloudEnabled(bool enabled)
+{
+	if (!m_workspace || !m_renderViewService) {
+		return;
+	}
+	QMdiSubWindow* target = targetSubWindowForRenderBackground();
+	if (!target) {
+		setStatusText(tr("当前视口不支持体积云"));
+		return;
+	}
+	const QString renderViewId = m_renderViewIds.value(target);
+	if (m_renderViewService->setCloudEnabled(renderViewId, enabled)) {
+		setStatusText(enabled ? tr("已开启体积云") : tr("已关闭体积云"));
+	}
+	else {
+		setStatusText(tr("体积云设置失败"));
+	}
+}
+
+void ZKMainWindow::applyActiveViewportQualityPreset(RenderQualityPreset preset)
+{
+	if (!m_workspace || !m_renderViewService) {
+		return;
+	}
+	QMdiSubWindow* target = targetSubWindowForRenderBackground();
+	if (!target) {
+		setStatusText(tr("当前视口不支持质量档"));
+		return;
+	}
+	const QString renderViewId = m_renderViewIds.value(target);
+	if (m_renderViewService->setRenderQualityPreset(renderViewId, preset)) {
+		switch (preset) {
+		case RenderQualityPreset::Quality:
+			setStatusText(tr("渲染质量: 画质优先"));
+			break;
+		case RenderQualityPreset::Balanced:
+			setStatusText(tr("渲染质量: 平衡"));
+			break;
+		case RenderQualityPreset::Performance:
+		default:
+			setStatusText(tr("渲染质量: 性能优先"));
+			break;
+		}
+	}
+	else {
+		setStatusText(tr("质量档设置失败"));
+	}
+}
+
+void ZKMainWindow::openViewCubeSettingsDialog()
+{
+	ViewCubeSettingsDialog dialog(this);
+	dialog.setSettings(loadViewCubeSettings());
+	if (dialog.exec() != QDialog::Accepted) {
+		return;
+	}
+	const ViewCubeSettingsData settings = dialog.settings();
+	saveViewCubeSettings(settings);
+	applyViewCubeSettingsToAllRenderViews();
+	setStatusText(tr("ViewCube 设置已应用"));
+}
+
+void ZKMainWindow::applyViewCubeSettingsToAllRenderViews()
+{
+	if (!m_renderViewService) {
+		return;
+	}
+	for (auto it = m_renderViewIds.constBegin(); it != m_renderViewIds.constEnd(); ++it) {
+		QWidget* widget = m_renderViewService->widget(it.value());
+		RenderViewWidget* renderView = qobject_cast<RenderViewWidget*>(widget);
+		if (renderView) {
+			applyViewCubeSettingsToRenderView(renderView);
+		}
+	}
+}
+
+void ZKMainWindow::applyViewCubeSettingsToRenderView(RenderViewWidget* view)
+{
+    if (!view) {
+		return;
+	}
+	const ViewCubeSettingsData settings = loadViewCubeSettings();
+    (void)view->setViewCubeLocale(settings.locale);
+    (void)view->setViewCubeRenderMode(settings.renderMode);
+}
+
+ViewCubeSettingsData ZKMainWindow::loadViewCubeSettings() const
+{
+	QSettings settingsStore(QStringLiteral("AiRoad"), QStringLiteral("zCloud_V2026"));
+	ViewCubeSettingsData settings;
+	settings.screenPosition = settingsStore.value(QStringLiteral("viewcube/screenPosition"), settings.screenPosition).toString();
+	settings.sizeAuto = settingsStore.value(QStringLiteral("viewcube/sizeAuto"), settings.sizeAuto).toBool();
+	settings.sizePercent = settingsStore.value(QStringLiteral("viewcube/sizePercent"), settings.sizePercent).toInt();
+	settings.inactiveOpacity = settingsStore.value(QStringLiteral("viewcube/inactiveOpacity"), settings.inactiveOpacity).toFloat();
+	settings.showUcsMenu = settingsStore.value(QStringLiteral("viewcube/showUcsMenu"), settings.showUcsMenu).toBool();
+	settings.dragCaptureNearest = settingsStore.value(QStringLiteral("viewcube/dragCaptureNearest"), settings.dragCaptureNearest).toBool();
+	settings.clickZoomToFit = settingsStore.value(QStringLiteral("viewcube/clickZoomToFit"), settings.clickZoomToFit).toBool();
+	settings.clickUseViewportContext = settingsStore.value(QStringLiteral("viewcube/clickUseViewportContext"), settings.clickUseViewportContext).toBool();
+	settings.clickAlignUcs = settingsStore.value(QStringLiteral("viewcube/clickAlignUcs"), settings.clickAlignUcs).toBool();
+	settings.keepSceneUpright = settingsStore.value(QStringLiteral("viewcube/keepSceneUpright"), settings.keepSceneUpright).toBool();
+	settings.showCompassBelow = settingsStore.value(QStringLiteral("viewcube/showCompassBelow"), settings.showCompassBelow).toBool();
+    settings.locale = settingsStore.value(QStringLiteral("viewcube/locale"), settings.locale).toString();
+    settings.renderMode = settingsStore.value(QStringLiteral("viewcube/renderMode"), settings.renderMode).toString();
+	return settings;
+}
+
+void ZKMainWindow::saveViewCubeSettings(const ViewCubeSettingsData& settings) const
+{
+	QSettings settingsStore(QStringLiteral("AiRoad"), QStringLiteral("zCloud_V2026"));
+	settingsStore.setValue(QStringLiteral("viewcube/screenPosition"), settings.screenPosition);
+	settingsStore.setValue(QStringLiteral("viewcube/sizeAuto"), settings.sizeAuto);
+	settingsStore.setValue(QStringLiteral("viewcube/sizePercent"), settings.sizePercent);
+	settingsStore.setValue(QStringLiteral("viewcube/inactiveOpacity"), settings.inactiveOpacity);
+	settingsStore.setValue(QStringLiteral("viewcube/showUcsMenu"), settings.showUcsMenu);
+	settingsStore.setValue(QStringLiteral("viewcube/dragCaptureNearest"), settings.dragCaptureNearest);
+	settingsStore.setValue(QStringLiteral("viewcube/clickZoomToFit"), settings.clickZoomToFit);
+	settingsStore.setValue(QStringLiteral("viewcube/clickUseViewportContext"), settings.clickUseViewportContext);
+	settingsStore.setValue(QStringLiteral("viewcube/clickAlignUcs"), settings.clickAlignUcs);
+	settingsStore.setValue(QStringLiteral("viewcube/keepSceneUpright"), settings.keepSceneUpright);
+	settingsStore.setValue(QStringLiteral("viewcube/showCompassBelow"), settings.showCompassBelow);
+    settingsStore.setValue(QStringLiteral("viewcube/locale"), settings.locale);
+    settingsStore.setValue(QStringLiteral("viewcube/renderMode"), settings.renderMode);
+	settingsStore.sync();
+}
+
+void ZKMainWindow::createViewport(ZKViewportManager::ViewportType type)
+{
+	if (!m_projectDocuments->hasActiveProject()) {
+		setStatusText(tr("请先新建工程，再创建视口"));
+		return;
+	}
+
+	QWidget* page = new QWidget();
+	const QString viewportName = QStringLiteral("%1视口").arg(ZKViewportManager::typeName(type));
+	QString renderViewId;
+	if (m_renderViewService && type == ZKViewportManager::ViewportType::View3D) {
+		renderViewId = m_renderViewService->create();
+		QWidget* viewWidget = m_renderViewService->widget(renderViewId);
+		if (viewWidget) {
+			page = viewWidget;
+		}
+	}
+	page->setAttribute(Qt::WA_DeleteOnClose);
+	if (type != ZKViewportManager::ViewportType::View3D) {
+		page->setStyleSheet(QStringLiteral("background-color:#1f1f1f;"));
+	}
+
+	if (type != ZKViewportManager::ViewportType::View3D) {
+		QVBoxLayout* layout = new QVBoxLayout(page);
+		QLabel* title = new QLabel(tr("M2 视口占位"), page);
+		title->setStyleSheet("color:#f0f0f0;font-size:16px;");
+		QLabel* viewportLabel = new QLabel(tr("Viewport Type: %1").arg(ZKViewportManager::typeName(type)), page);
+		viewportLabel->setStyleSheet("color:#8fd3ff;font-size:12px;");
+		layout->addStretch();
+		layout->addWidget(title, 0, Qt::AlignCenter);
+		layout->addWidget(viewportLabel, 0, Qt::AlignCenter);
+		layout->addStretch();
+	}
+
+	QMdiSubWindow* subWindow = m_workspace->addSubWindow(page);
+	const ZKViewportManager::ViewportInfo info = m_viewportManager.registerViewport(subWindow, type, viewportName);
+	subWindow->setWindowTitle(QStringLiteral("%1-%2").arg(info.name, info.id));
+	subWindow->resize(960, 600);
+	subWindow->showMaximized();
+	if (!renderViewId.isEmpty()) {
+		m_renderViewIds.insert(subWindow, renderViewId);
+		m_lastRenderSubWindow = subWindow;
+		m_renderViewService->resize(renderViewId, subWindow->size());
+		if (RenderViewWidget* renderViewWidget = qobject_cast<RenderViewWidget*>(page)) {
+			applyViewCubeSettingsToRenderView(renderViewWidget);
+		}
+	}
+	connect(subWindow, &QObject::destroyed, this, [this, subWindow, viewportId = info.id]() {
+		if (m_lastRenderSubWindow == subWindow) {
+			m_lastRenderSubWindow = nullptr;
+		}
+		if (m_renderViewIds.contains(subWindow) && m_renderViewService) {
+			const QString renderViewId = m_renderViewIds.take(subWindow);
+			m_renderViewService->dispose(renderViewId);
+		}
+		if (m_documentTree) {
+			for (int i = 0; i < m_documentTree->topLevelItemCount(); ++i) {
+				QTreeWidgetItem* root = m_documentTree->topLevelItem(i);
+				if (!root) {
+					continue;
+				}
+				QList<QTreeWidgetItem*> stack;
+				stack.append(root);
+				while (!stack.isEmpty()) {
+					QTreeWidgetItem* item = stack.takeLast();
+					for (int childIndex = item->childCount() - 1; childIndex >= 0; --childIndex) {
+						QTreeWidgetItem* child = item->child(childIndex);
+						if (child && child->data(0, Qt::UserRole).toString() == viewportId) {
+							delete item->takeChild(childIndex);
+						}
+						else if (child) {
+							stack.append(child);
+						}
+					}
+				}
+			}
+		}
+		m_viewportManager.unregisterViewport(subWindow);
+		if (m_isShuttingDown) {
+			return;
+		}
+		refreshCommandState();
+	});
+	page->show();
+	if (!renderViewId.isEmpty() && m_renderViewService) {
+		m_renderViewService->show(renderViewId);
+	}
+	m_workspace->setActiveSubWindow(subWindow);
+	if (m_documentTree) {
+		QTreeWidgetItem* viewportRoot = nullptr;
+		for (int i = 0; i < m_documentTree->topLevelItemCount() && !viewportRoot; ++i) {
+			QTreeWidgetItem* root = m_documentTree->topLevelItem(i);
+			if (!root) {
+				continue;
+			}
+			for (int childIndex = 0; childIndex < root->childCount(); ++childIndex) {
+				QTreeWidgetItem* child = root->child(childIndex);
+				if (child && child->text(0) == tr("视口列表")) {
+					viewportRoot = child;
+					break;
+				}
+			}
+		}
+		if (viewportRoot) {
+			for (int childIndex = viewportRoot->childCount() - 1; childIndex >= 0; --childIndex) {
+				QTreeWidgetItem* child = viewportRoot->child(childIndex);
+				if (child && child->data(0, Qt::UserRole).toString().isEmpty() && child->text(0) == tr("暂无视口")) {
+					delete viewportRoot->takeChild(childIndex);
+				}
+			}
+			QTreeWidgetItem* item = new QTreeWidgetItem(QStringList() << QStringLiteral("%1 (%2)").arg(info.name, info.id));
+			item->setData(0, Qt::UserRole, info.id);
+			viewportRoot->addChild(item);
+			viewportRoot->setExpanded(true);
+			m_documentTree->setCurrentItem(item);
+		}
+	}
+	setStatusText(tr("已创建%1(%2)").arg(info.name, info.id));
+}
+
+void ZKMainWindow::closeCurrentViewport()
+{
+	if (QMdiSubWindow* sub = m_workspace->activeSubWindow()) {
+		sub->close();
+		setStatusText(tr("当前视口已关闭"));
+	}
+	else {
+		setStatusText(tr("当前无可关闭视口"));
+	}
+}
+
+void ZKMainWindow::closeAllViewports()
+{
+	m_lastRenderSubWindow = nullptr;
+	m_workspace->closeAllSubWindows();
+	m_viewportManager.clear();
+}
+
+void ZKMainWindow::updateDocumentPanelForProject(const QString& projectName, const QString& projectId)
+{
+	if (m_documentTree) {
+		m_documentTree->clear();
+		QTreeWidgetItem* root = new QTreeWidgetItem(QStringList() << QStringLiteral("%1 (%2)").arg(projectName, projectId));
+		QTreeWidgetItem* viewportRoot = new QTreeWidgetItem(QStringList() << tr("视口列表"));
+		root->addChild(viewportRoot);
+		viewportRoot->addChild(new QTreeWidgetItem(QStringList() << tr("暂无视口")));
+		root->addChild(new QTreeWidgetItem(QStringList() << tr("工程资源")));
+		root->setExpanded(true);
+		viewportRoot->setExpanded(true);
+		m_documentTree->addTopLevelItem(root);
+	}
+	if (m_documentPropertyTable) {
+		m_documentPropertyTable->setRowCount(2);
+		m_documentPropertyTable->setItem(0, 0, new QTableWidgetItem(tr("工程名")));
+		m_documentPropertyTable->setItem(0, 1, new QTableWidgetItem(projectName));
+		m_documentPropertyTable->setItem(1, 0, new QTableWidgetItem(tr("工程ID")));
+		m_documentPropertyTable->setItem(1, 1, new QTableWidgetItem(projectId));
+	}
+}
+
+void ZKMainWindow::showDocumentPanelPlaceholder()
+{
+	if (m_documentTree) {
+		m_documentTree->clear();
+		m_documentTree->addTopLevelItem(new QTreeWidgetItem(QStringList() << tr("当前暂无文档")));
+	}
+	if (m_documentPropertyTable) {
+		m_documentPropertyTable->clearContents();
+		m_documentPropertyTable->setRowCount(0);
+	}
+}
+
+void ZKMainWindow::highlightActiveViewportInDocumentTree(QMdiSubWindow* subWindow)
+{
+	if (!m_documentTree || !subWindow) {
+		return;
+	}
+	const ZKViewportManager::ViewportInfo info = m_viewportManager.viewportInfo(subWindow);
+	if (info.id.isEmpty()) {
+		return;
+	}
+	for (int i = 0; i < m_documentTree->topLevelItemCount(); ++i) {
+		QTreeWidgetItem* root = m_documentTree->topLevelItem(i);
+		if (!root) {
+			continue;
+		}
+		QList<QTreeWidgetItem*> stack;
+		stack.append(root);
+		while (!stack.isEmpty()) {
+			QTreeWidgetItem* item = stack.takeLast();
+			if (item->data(0, Qt::UserRole).toString() == info.id) {
+				m_documentTree->setCurrentItem(item);
+				return;
+			}
+			for (int childIndex = 0; childIndex < item->childCount(); ++childIndex) {
+				stack.append(item->child(childIndex));
+			}
+		}
+	}
+}
+
+void ZKMainWindow::closeEvent(QCloseEvent* event)
+{
+	persistLayoutState();
+	ZKRibbonMainWindow::closeEvent(event);
+}

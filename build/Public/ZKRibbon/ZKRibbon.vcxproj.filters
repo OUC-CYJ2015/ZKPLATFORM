@@ -1,0 +1,166 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\mocs_compilation_Debug.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKFramelessHelper.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonActionsManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonApplicationButton.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonApplicationWidget.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonBar.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonBarLayout.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonButtonGroupWidget.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonCategory.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonCategoryLayout.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonColorToolButton.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonContextCategory.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonCtrlContainer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonCustomizeData.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonCustomizeDialog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonCustomizeWidget.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonElementFactory.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonElementManager.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonGallery.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonGalleryGroup.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonGalleryItem.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonLineWidgetContainer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonMainWindow.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonMenu.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonPanel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonPanelItem.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonPanelLayout.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonPanelOptionButton.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonQuickAccessBar.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonSeparatorWidget.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonStackedWidget.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonSystemButtonBar.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonTabBar.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonTitleIconWidget.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonToolButton.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonUtil.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonWidget.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\colorWidgets\ZKColorGridWidget.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\colorWidgets\ZKColorMenu.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\colorWidgets\ZKColorPaletteGridWidget.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\colorWidgets\ZKColorToolButton.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\EWIEGA46WW_Debug\qrc_ZKRibbonResource.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\mocs_compilation_Release.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\EWIEGA46WW_Release\qrc_ZKRibbonResource.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\mocs_compilation_MinSizeRel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\EWIEGA46WW_MinSizeRel\qrc_ZKRibbonResource.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\mocs_compilation_RelWithDebInfo.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Public\ZKRibbon\ZKRibbon_autogen\EWIEGA46WW_RelWithDebInfo\qrc_ZKRibbonResource.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="D:\Code\ZKPLATFORM\build\CMakeFiles\11f951d2283c11f95dc0953049f4a6eb\qrc_ZKRibbonResource.cpp.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="D:\Code\ZKPLATFORM\Public\ZKRibbon\ZKRibbonResource.qrc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{AD3E2EFE-F772-32DE-8053-3D16F77BF5F8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{C90830D7-F50E-30E1-89D8-EA24135FA1AB}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

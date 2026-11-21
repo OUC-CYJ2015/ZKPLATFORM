@@ -1,0 +1,503 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+  </PropertyGroup>
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="MinSizeRel|x64">
+      <Configuration>MinSizeRel</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="RelWithDebInfo|x64">
+      <Configuration>RelWithDebInfo</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{50727007-E3F6-361F-B608-82B53D8311CD}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
+    <Platform>x64</Platform>
+    <ProjectName>ZKRes</ProjectName>
+    <VCProjectUpgraderObjectName>NoUpgrade</VCProjectUpgraderObjectName>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'" Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <_ProjectFileVersion>10.0.20506.1</_ProjectFileVersion>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">D:\Code\ZKPLATFORM\build\lib\Debug\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">ZKRes.dir\Debug\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">ZKRes</TargetName>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">.lib</TargetExt>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">D:\Code\ZKPLATFORM\build\lib\Release\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">ZKRes.dir\Release\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">ZKRes</TargetName>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='Release|x64'">.lib</TargetExt>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">D:\Code\ZKPLATFORM\build\lib\MinSizeRel\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">ZKRes.dir\MinSizeRel\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">ZKRes</TargetName>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">.lib</TargetExt>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">D:\Code\ZKPLATFORM\build\lib\RelWithDebInfo\</OutDir>
+    <IntDir Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">ZKRes.dir\RelWithDebInfo\</IntDir>
+    <TargetName Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">ZKRes</TargetName>
+    <TargetExt Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">.lib</TargetExt>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\include_Debug;D:\Code\ZKPLATFORM\Platform\ZKRes;D:\Code\ZKPLATFORM\SDK\Include\ZKRes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtCore" /external:I "D:/Qt/6.8.3/msvc2022_64/include" /external:I "D:/Qt/6.8.3/msvc2022_64/mkspecs/win32-msvc" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtGui" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtWidgets" /utf-8 -Zc:__cplusplus -utf-8</AdditionalOptions>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
+      <ConformanceMode>true</ConformanceMode>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <InlineFunctionExpansion>Disabled</InlineFunctionExpansion>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <MinimalRebuild></MinimalRebuild>
+      <Optimization>Disabled</Optimization>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <SupportJustMyCode></SupportJustMyCode>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;ZKRES_LIB;BUILD_STATIC;QT_CORE_LIB;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR="Debug"</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_DEBUG;_WINDOWS;ZKRES_LIB;BUILD_STATIC;QT_CORE_LIB;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR=\"Debug\"</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\include_Debug;D:\Code\ZKPLATFORM\Platform\ZKRes;D:\Code\ZKPLATFORM\SDK\Include\ZKRes;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Midl>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\include_Debug;D:\Code\ZKPLATFORM\Platform\ZKRes;D:\Code\ZKPLATFORM\SDK\Include\ZKRes;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
+      <HeaderFileName>%(Filename).h</HeaderFileName>
+      <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
+      <InterfaceIdentifierFileName>%(Filename)_i.c</InterfaceIdentifierFileName>
+      <ProxyFileName>%(Filename)_p.c</ProxyFileName>
+    </Midl>
+    <PreBuildEvent>
+      <UseUtf8Encoding>Always</UseUtf8Encoding>
+      <Message>Automatic MOC and UIC for target ZKRes</Message>
+      <Command>setlocal
+cd D:\Code\ZKPLATFORM\build\Platform\ZKRes
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autogen D:/Code/ZKPLATFORM/build/Platform/ZKRes/CMakeFiles/ZKRes_autogen.dir/AutogenInfo.json Debug
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+    </PreBuildEvent>
+    <Lib>
+      <AdditionalOptions>%(AdditionalOptions) /machine:x64</AdditionalOptions>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\include_Release;D:\Code\ZKPLATFORM\Platform\ZKRes;D:\Code\ZKPLATFORM\SDK\Include\ZKRes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtCore" /external:I "D:/Qt/6.8.3/msvc2022_64/include" /external:I "D:/Qt/6.8.3/msvc2022_64/mkspecs/win32-msvc" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtGui" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtWidgets" /utf-8 -Zc:__cplusplus -utf-8</AdditionalOptions>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <ConformanceMode>true</ConformanceMode>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <InlineFunctionExpansion>AnySuitable</InlineFunctionExpansion>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <MinimalRebuild></MinimalRebuild>
+      <Optimization>MaxSpeed</Optimization>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <SupportJustMyCode></SupportJustMyCode>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;ZKRES_LIB;BUILD_STATIC;QT_CORE_LIB;QT_NO_DEBUG;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR="Release"</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <DebugInformationFormat>
+      </DebugInformationFormat>
+      <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;ZKRES_LIB;BUILD_STATIC;QT_CORE_LIB;QT_NO_DEBUG;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR=\"Release\"</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\include_Release;D:\Code\ZKPLATFORM\Platform\ZKRes;D:\Code\ZKPLATFORM\SDK\Include\ZKRes;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Midl>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\include_Release;D:\Code\ZKPLATFORM\Platform\ZKRes;D:\Code\ZKPLATFORM\SDK\Include\ZKRes;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
+      <HeaderFileName>%(Filename).h</HeaderFileName>
+      <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
+      <InterfaceIdentifierFileName>%(Filename)_i.c</InterfaceIdentifierFileName>
+      <ProxyFileName>%(Filename)_p.c</ProxyFileName>
+    </Midl>
+    <PreBuildEvent>
+      <UseUtf8Encoding>Always</UseUtf8Encoding>
+      <Message>Automatic MOC and UIC for target ZKRes</Message>
+      <Command>setlocal
+cd D:\Code\ZKPLATFORM\build\Platform\ZKRes
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autogen D:/Code/ZKPLATFORM/build/Platform/ZKRes/CMakeFiles/ZKRes_autogen.dir/AutogenInfo.json Release
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+    </PreBuildEvent>
+    <Lib>
+      <AdditionalOptions>%(AdditionalOptions) /machine:x64</AdditionalOptions>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\include_MinSizeRel;D:\Code\ZKPLATFORM\Platform\ZKRes;D:\Code\ZKPLATFORM\SDK\Include\ZKRes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtCore" /external:I "D:/Qt/6.8.3/msvc2022_64/include" /external:I "D:/Qt/6.8.3/msvc2022_64/mkspecs/win32-msvc" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtGui" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtWidgets" /utf-8 -Zc:__cplusplus -utf-8</AdditionalOptions>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <ConformanceMode>true</ConformanceMode>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <MinimalRebuild></MinimalRebuild>
+      <Optimization>MinSpace</Optimization>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <SupportJustMyCode></SupportJustMyCode>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;ZKRES_LIB;BUILD_STATIC;QT_CORE_LIB;QT_NO_DEBUG;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR="MinSizeRel"</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <DebugInformationFormat>
+      </DebugInformationFormat>
+      <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;ZKRES_LIB;BUILD_STATIC;QT_CORE_LIB;QT_NO_DEBUG;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR=\"MinSizeRel\"</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\include_MinSizeRel;D:\Code\ZKPLATFORM\Platform\ZKRes;D:\Code\ZKPLATFORM\SDK\Include\ZKRes;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Midl>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\include_MinSizeRel;D:\Code\ZKPLATFORM\Platform\ZKRes;D:\Code\ZKPLATFORM\SDK\Include\ZKRes;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
+      <HeaderFileName>%(Filename).h</HeaderFileName>
+      <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
+      <InterfaceIdentifierFileName>%(Filename)_i.c</InterfaceIdentifierFileName>
+      <ProxyFileName>%(Filename)_p.c</ProxyFileName>
+    </Midl>
+    <PreBuildEvent>
+      <UseUtf8Encoding>Always</UseUtf8Encoding>
+      <Message>Automatic MOC and UIC for target ZKRes</Message>
+      <Command>setlocal
+cd D:\Code\ZKPLATFORM\build\Platform\ZKRes
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autogen D:/Code/ZKPLATFORM/build/Platform/ZKRes/CMakeFiles/ZKRes_autogen.dir/AutogenInfo.json MinSizeRel
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+    </PreBuildEvent>
+    <Lib>
+      <AdditionalOptions>%(AdditionalOptions) /machine:x64</AdditionalOptions>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\include_RelWithDebInfo;D:\Code\ZKPLATFORM\Platform\ZKRes;D:\Code\ZKPLATFORM\SDK\Include\ZKRes;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>%(AdditionalOptions) /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtCore" /external:I "D:/Qt/6.8.3/msvc2022_64/include" /external:I "D:/Qt/6.8.3/msvc2022_64/mkspecs/win32-msvc" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtGui" /external:I "D:/Qt/6.8.3/msvc2022_64/include/QtWidgets" /utf-8 -Zc:__cplusplus -utf-8</AdditionalOptions>
+      <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
+      <BasicRuntimeChecks>Default</BasicRuntimeChecks>
+      <ConformanceMode>true</ConformanceMode>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <ExceptionHandling>Sync</ExceptionHandling>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <InlineFunctionExpansion>OnlyExplicitInline</InlineFunctionExpansion>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <MinimalRebuild></MinimalRebuild>
+      <Optimization>MaxSpeed</Optimization>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <SupportJustMyCode></SupportJustMyCode>
+      <UseFullPaths>false</UseFullPaths>
+      <WarningLevel>Level3</WarningLevel>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;ZKRES_LIB;BUILD_STATIC;QT_CORE_LIB;QT_NO_DEBUG;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR="RelWithDebInfo"</PreprocessorDefinitions>
+      <ObjectFileName>$(IntDir)</ObjectFileName>
+      <ScanSourceForModuleDependencies>false</ScanSourceForModuleDependencies>
+    </ClCompile>
+    <ResourceCompile>
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;ZKRES_LIB;BUILD_STATIC;QT_CORE_LIB;QT_NO_DEBUG;_ENABLE_EXTENDED_ALIGNED_STORAGE;WIN64;_WIN64;UNICODE;_UNICODE;QT_GUI_LIB;QT_WIDGETS_LIB;CMAKE_INTDIR=\"RelWithDebInfo\"</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\include_RelWithDebInfo;D:\Code\ZKPLATFORM\Platform\ZKRes;D:\Code\ZKPLATFORM\SDK\Include\ZKRes;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Midl>
+      <AdditionalIncludeDirectories>D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\include_RelWithDebInfo;D:\Code\ZKPLATFORM\Platform\ZKRes;D:\Code\ZKPLATFORM\SDK\Include\ZKRes;D:\Qt\6.8.3\msvc2022_64\include\QtCore;D:\Qt\6.8.3\msvc2022_64\include;D:\Qt\6.8.3\msvc2022_64\mkspecs\win32-msvc;D:\Qt\6.8.3\msvc2022_64\include\QtGui;D:\Qt\6.8.3\msvc2022_64\include\QtWidgets;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
+      <HeaderFileName>%(Filename).h</HeaderFileName>
+      <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
+      <InterfaceIdentifierFileName>%(Filename)_i.c</InterfaceIdentifierFileName>
+      <ProxyFileName>%(Filename)_p.c</ProxyFileName>
+    </Midl>
+    <PreBuildEvent>
+      <UseUtf8Encoding>Always</UseUtf8Encoding>
+      <Message>Automatic MOC and UIC for target ZKRes</Message>
+      <Command>setlocal
+cd D:\Code\ZKPLATFORM\build\Platform\ZKRes
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autogen D:/Code/ZKPLATFORM/build/Platform/ZKRes/CMakeFiles/ZKRes_autogen.dir/AutogenInfo.json RelWithDebInfo
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+    </PreBuildEvent>
+    <Lib>
+      <AdditionalOptions>%(AdditionalOptions) /machine:x64</AdditionalOptions>
+    </Lib>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <CustomBuild Include="D:\Code\ZKPLATFORM\build\CMakeFiles\b68be033938b18741865e81a148fb509\qrc_ZKRes.cpp.rule">
+      <UseUtf8Encoding>Always</UseUtf8Encoding>
+      <BuildInParallel Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</BuildInParallel>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Automatic RCC for ZKRes.qrc</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">setlocal
+cd D:\Code\ZKPLATFORM\build\Platform\ZKRes
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autorcc D:/Code/ZKPLATFORM/build/Platform/ZKRes/CMakeFiles/ZKRes_autogen.dir/AutoRcc_ZKRes_EWIEGA46WW_Info.json Debug
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">D:\Code\ZKPLATFORM\Platform\ZKRes\ZKRes.qrc;D:\Code\ZKPLATFORM\build\Platform\ZKRes\CMakeFiles\ZKRes_autogen.dir\AutoRcc_ZKRes_EWIEGA46WW_Info.json;D:\Code\ZKPLATFORM\Platform\ZKRes\resource\Images\AICivil-logo.png;D:\Code\ZKPLATFORM\Platform\ZKRes\resource\Images\AICivil-logo.svg;D:\Code\ZKPLATFORM\Platform\ZKRes\resource\Images\home.png;D:\Code\ZKPLATFORM\Platform\ZKRes\theme\style-light.qss;D:\Code\ZKPLATFORM\Platform\ZKRes\theme\style-dark.qss;D:\Code\ZKPLATFORM\Platform\ZKRes\assets\ui\viewcube\config\viewcube.default.json;D:\Code\ZKPLATFORM\Platform\ZKRes\assets\i18n\en\viewcube.json;D:\Code\ZKPLATFORM\Platform\ZKRes\assets\i18n\zh-CN\viewcube.json;D:\Qt\6.8.3\msvc2022_64\bin\rcc.exe;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\EWIEGA46WW_Debug\qrc_ZKRes.cpp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</LinkObjects>
+      <BuildInParallel Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</BuildInParallel>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Automatic RCC for ZKRes.qrc</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">setlocal
+cd D:\Code\ZKPLATFORM\build\Platform\ZKRes
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autorcc D:/Code/ZKPLATFORM/build/Platform/ZKRes/CMakeFiles/ZKRes_autogen.dir/AutoRcc_ZKRes_EWIEGA46WW_Info.json Release
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">D:\Code\ZKPLATFORM\Platform\ZKRes\ZKRes.qrc;D:\Code\ZKPLATFORM\build\Platform\ZKRes\CMakeFiles\ZKRes_autogen.dir\AutoRcc_ZKRes_EWIEGA46WW_Info.json;D:\Code\ZKPLATFORM\Platform\ZKRes\resource\Images\AICivil-logo.png;D:\Code\ZKPLATFORM\Platform\ZKRes\resource\Images\AICivil-logo.svg;D:\Code\ZKPLATFORM\Platform\ZKRes\resource\Images\home.png;D:\Code\ZKPLATFORM\Platform\ZKRes\theme\style-light.qss;D:\Code\ZKPLATFORM\Platform\ZKRes\theme\style-dark.qss;D:\Code\ZKPLATFORM\Platform\ZKRes\assets\ui\viewcube\config\viewcube.default.json;D:\Code\ZKPLATFORM\Platform\ZKRes\assets\i18n\en\viewcube.json;D:\Code\ZKPLATFORM\Platform\ZKRes\assets\i18n\zh-CN\viewcube.json;D:\Qt\6.8.3\msvc2022_64\bin\rcc.exe;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\EWIEGA46WW_Release\qrc_ZKRes.cpp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</LinkObjects>
+      <BuildInParallel Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</BuildInParallel>
+      <Message Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">Automatic RCC for ZKRes.qrc</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">setlocal
+cd D:\Code\ZKPLATFORM\build\Platform\ZKRes
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autorcc D:/Code/ZKPLATFORM/build/Platform/ZKRes/CMakeFiles/ZKRes_autogen.dir/AutoRcc_ZKRes_EWIEGA46WW_Info.json MinSizeRel
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">D:\Code\ZKPLATFORM\Platform\ZKRes\ZKRes.qrc;D:\Code\ZKPLATFORM\build\Platform\ZKRes\CMakeFiles\ZKRes_autogen.dir\AutoRcc_ZKRes_EWIEGA46WW_Info.json;D:\Code\ZKPLATFORM\Platform\ZKRes\resource\Images\AICivil-logo.png;D:\Code\ZKPLATFORM\Platform\ZKRes\resource\Images\AICivil-logo.svg;D:\Code\ZKPLATFORM\Platform\ZKRes\resource\Images\home.png;D:\Code\ZKPLATFORM\Platform\ZKRes\theme\style-light.qss;D:\Code\ZKPLATFORM\Platform\ZKRes\theme\style-dark.qss;D:\Code\ZKPLATFORM\Platform\ZKRes\assets\ui\viewcube\config\viewcube.default.json;D:\Code\ZKPLATFORM\Platform\ZKRes\assets\i18n\en\viewcube.json;D:\Code\ZKPLATFORM\Platform\ZKRes\assets\i18n\zh-CN\viewcube.json;D:\Qt\6.8.3\msvc2022_64\bin\rcc.exe;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\EWIEGA46WW_MinSizeRel\qrc_ZKRes.cpp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">false</LinkObjects>
+      <BuildInParallel Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</BuildInParallel>
+      <Message Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">Automatic RCC for ZKRes.qrc</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">setlocal
+cd D:\Code\ZKPLATFORM\build\Platform\ZKRes
+if %errorlevel% neq 0 goto :cmEnd
+D:
+if %errorlevel% neq 0 goto :cmEnd
+D:\Qt\Tools\CMake_64\bin\cmake.exe -E cmake_autorcc D:/Code/ZKPLATFORM/build/Platform/ZKRes/CMakeFiles/ZKRes_autogen.dir/AutoRcc_ZKRes_EWIEGA46WW_Info.json RelWithDebInfo
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">D:\Code\ZKPLATFORM\Platform\ZKRes\ZKRes.qrc;D:\Code\ZKPLATFORM\build\Platform\ZKRes\CMakeFiles\ZKRes_autogen.dir\AutoRcc_ZKRes_EWIEGA46WW_Info.json;D:\Code\ZKPLATFORM\Platform\ZKRes\resource\Images\AICivil-logo.png;D:\Code\ZKPLATFORM\Platform\ZKRes\resource\Images\AICivil-logo.svg;D:\Code\ZKPLATFORM\Platform\ZKRes\resource\Images\home.png;D:\Code\ZKPLATFORM\Platform\ZKRes\theme\style-light.qss;D:\Code\ZKPLATFORM\Platform\ZKRes\theme\style-dark.qss;D:\Code\ZKPLATFORM\Platform\ZKRes\assets\ui\viewcube\config\viewcube.default.json;D:\Code\ZKPLATFORM\Platform\ZKRes\assets\i18n\en\viewcube.json;D:\Code\ZKPLATFORM\Platform\ZKRes\assets\i18n\zh-CN\viewcube.json;D:\Qt\6.8.3\msvc2022_64\bin\rcc.exe;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\EWIEGA46WW_RelWithDebInfo\qrc_ZKRes.cpp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">false</LinkObjects>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="D:\Code\ZKPLATFORM\Platform\ZKRes\CMakeLists.txt">
+      <UseUtf8Encoding>Always</UseUtf8Encoding>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Building Custom Rule D:/Code/ZKPLATFORM/Platform/ZKRes/CMakeLists.txt</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">setlocal
+D:\Qt\Tools\CMake_64\bin\cmake.exe -SD:/Code/ZKPLATFORM -BD:/Code/ZKPLATFORM/build --check-stamp-file D:/Code/ZKPLATFORM/build/Platform/ZKRes/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">D:\Code\ZKPLATFORM\Platform\ZKRes\ZKRes.qrc;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">D:\Code\ZKPLATFORM\build\Platform\ZKRes\CMakeFiles\generate.stamp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</LinkObjects>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Building Custom Rule D:/Code/ZKPLATFORM/Platform/ZKRes/CMakeLists.txt</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">setlocal
+D:\Qt\Tools\CMake_64\bin\cmake.exe -SD:/Code/ZKPLATFORM -BD:/Code/ZKPLATFORM/build --check-stamp-file D:/Code/ZKPLATFORM/build/Platform/ZKRes/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">D:\Code\ZKPLATFORM\Platform\ZKRes\ZKRes.qrc;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">D:\Code\ZKPLATFORM\build\Platform\ZKRes\CMakeFiles\generate.stamp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</LinkObjects>
+      <Message Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">Building Custom Rule D:/Code/ZKPLATFORM/Platform/ZKRes/CMakeLists.txt</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">setlocal
+D:\Qt\Tools\CMake_64\bin\cmake.exe -SD:/Code/ZKPLATFORM -BD:/Code/ZKPLATFORM/build --check-stamp-file D:/Code/ZKPLATFORM/build/Platform/ZKRes/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">D:\Code\ZKPLATFORM\Platform\ZKRes\ZKRes.qrc;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">D:\Code\ZKPLATFORM\build\Platform\ZKRes\CMakeFiles\generate.stamp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">false</LinkObjects>
+      <Message Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">Building Custom Rule D:/Code/ZKPLATFORM/Platform/ZKRes/CMakeLists.txt</Message>
+      <Command Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">setlocal
+D:\Qt\Tools\CMake_64\bin\cmake.exe -SD:/Code/ZKPLATFORM -BD:/Code/ZKPLATFORM/build --check-stamp-file D:/Code/ZKPLATFORM/build/Platform/ZKRes/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd</Command>
+      <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">D:\Code\ZKPLATFORM\Platform\ZKRes\ZKRes.qrc;%(AdditionalInputs)</AdditionalInputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">D:\Code\ZKPLATFORM\build\Platform\ZKRes\CMakeFiles\generate.stamp</Outputs>
+      <LinkObjects Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">false</LinkObjects>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\mocs_compilation_Debug.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\Platform\ZKRes\ZKRes.cpp" />
+    <None Include="D:\Code\ZKPLATFORM\Platform\ZKRes\ZKRes.qrc">
+    </None>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\EWIEGA46WW_Debug\qrc_ZKRes.cpp">
+      <ObjectFileName>$(IntDir)/ZKRes_autogen/EWIEGA46WW_Debug/qrc_ZKRes.cpp.obj</ObjectFileName>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\mocs_compilation_Release.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\EWIEGA46WW_Release\qrc_ZKRes.cpp">
+      <ObjectFileName>$(IntDir)/ZKRes_autogen/EWIEGA46WW_Release/qrc_ZKRes.cpp.obj</ObjectFileName>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\mocs_compilation_MinSizeRel.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\EWIEGA46WW_MinSizeRel\qrc_ZKRes.cpp">
+      <ObjectFileName>$(IntDir)/ZKRes_autogen/EWIEGA46WW_MinSizeRel/qrc_ZKRes.cpp.obj</ObjectFileName>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\mocs_compilation_RelWithDebInfo.cpp">
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="D:\Code\ZKPLATFORM\build\Platform\ZKRes\ZKRes_autogen\EWIEGA46WW_RelWithDebInfo\qrc_ZKRes.cpp">
+      <ObjectFileName>$(IntDir)/ZKRes_autogen/EWIEGA46WW_RelWithDebInfo/qrc_ZKRes.cpp.obj</ObjectFileName>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|x64'">true</ExcludedFromBuild>
+      <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">true</ExcludedFromBuild>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="D:\Code\ZKPLATFORM\build\ZERO_CHECK.vcxproj">
+      <Project>{029EB31B-B871-3062-82EE-E1B0407BE9CC}</Project>
+      <Name>ZERO_CHECK</Name>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

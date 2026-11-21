@@ -1,0 +1,48 @@
+---
+Language: Cpp
+BasedOnStyle: Qt
+
+# 缩进
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+IndentCaseLabels: true
+
+# ==============================
+# 核心：大括号 全 部 换 行
+# ==============================
+BreakBeforeBraces: AllMan
+BraceWrapping:
+  AfterClass: true
+  AfterControlStatement: true
+  AfterEnum: true
+  AfterFunction: true
+  AfterNamespace: true
+  AfterStruct: true
+  AfterUnion: true
+  AfterExternBlock: true
+  BeforeCatch: true
+  BeforeElse: true
+  SplitEmptyFunction: false
+  SplitEmptyRecord: false
+  SplitEmptyNamespace: false
+
+# 指针靠左（Qt 风格：int* 而不是 int *）
+PointerAlignment: Left
+ReferenceAlignment: Left
+
+# 空格
+SpaceAfterTemplateKeyword: true
+SpaceBeforeParens: ControlStatements
+SpaceInEmptyParentheses: false
+SpacesBeforeTrailingComments: 2
+
+# 换行宽度
+ColumnLimit: 120
+
+# 命名空间
+NamespaceIndentation: None
+FixNamespaceComments: true
+
+# 头文件排序
+SortIncludes: true

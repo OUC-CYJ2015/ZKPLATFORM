@@ -1,0 +1,422 @@
+/*
+start ribbon set
+office 2016 style theme
+*/
+
+/*ZKRibbonBar*/
+ZKRibbonBar {
+  background-color: #225497;/* {Ribbon.BKColor} */
+  border: solid #707070;
+  color:#b2b2b2;
+}
+
+/*ZKRibbonButtonGroupWidget,ZKRibbonSystemButtonBar和RightButtonGroup都是使用此控件，pannel里面的按钮组也是使用此控件*/
+ZKRibbonButtonGroupWidget {
+  background-color: transparent;
+}
+
+/* ZKRibbonButtonGroupWidget下按钮设置*/
+ZKRibbonButtonGroupWidget > QToolButton {
+    border: none;
+    color: #d2e4ff;
+    background-color: transparent;
+    padding: 0 2px;
+}
+/* hover 状态 */
+ZKRibbonButtonGroupWidget > QToolButton:hover {
+    background-color: #3e6db6;
+}
+ZKRibbonButtonGroupWidget > QToolButton:pressed{
+    border: 1px solid #d2e4ff;
+    background-color: #12427b;
+}
+ZKRibbonButtonGroupWidget > QToolButton:checked {
+    background-color: #12427b;
+}
+
+
+/* 有菜单的按钮 */
+/*MenuButtonPopup*/
+ZKRibbonButtonGroupWidget > QToolButton[popupMode="1"]{
+    padding-right: 12px;
+}
+/* hover 状态 - MenuButtonPopup 模式的菜单按钮部分 */
+ZKRibbonButtonGroupWidget > QToolButton[popupMode="1"]::menu-button:hover {
+    background-color: #12427b; /* 比主按钮hover状态更亮的颜色 */
+}
+/* pressed 状态 - MenuButtonPopup 模式的菜单按钮部分 */
+ZKRibbonButtonGroupWidget > QToolButton[popupMode="1"]::menu-button:pressed {
+    background-color: #12427b; /* 更深的黄色 */
+}
+/* 直接弹出菜单模式，偏移8px，让下拉按钮能看到 */
+ZKRibbonButtonGroupWidget > QToolButton[popupMode="2"] {
+    padding-right: 8px;
+}
+/* 无菜单的按钮保持小边距 */
+ZKRibbonButtonGroupWidget > QToolButton[popupMode="0"]{
+    padding: 0 2px;
+}
+
+/*ZKRibbonQuickAccessBar*/
+ZKRibbonQuickAccessBar {
+  background-color: transparent;
+}
+
+/*ZKRibbonCtrlContainer*/
+ZKRibbonCtrlContainer {
+  background-color: transparent;
+}
+
+
+/*
+ZKRibbonSeparatorWidget
+注意，ZKRibbonSeparatorWidget的背景颜色是使用color
+如果想给不同的部件下的分割线设置不同风格，可以使用如ZKRibbonCategory > ZKRibbonSeparatorWidget的方式，参考theme-dark2.qss
+*/
+ZKRibbonSeparatorWidget {
+  color: #bec0c2;
+}
+
+/*ZKRibbonCategory*/
+
+ZKRibbonCategory {
+  background-color: #f1f1f1;/* {Category.BKColor} */
+}
+ZKRibbonCategory:focus {
+  outline: none;
+}
+
+/*
+ZKRibbonCategory下的ZKRibbonSeparatorWidget
+注意，ZKRibbonSeparatorWidget的背景颜色是使用color
+*/
+ZKRibbonCategory > ZKRibbonSeparatorWidget {
+  color: #bec0c2;
+  margin-top:3px;
+  margin-bottom:3px;
+}
+
+/*ZKRibbonPanel*/
+
+ZKRibbonPanel {
+  background-color: #f1f1f1;
+  border: none;
+  color: #666666;
+}
+
+/*ZKRibbonPanelLabel Panel下标题栏*/
+
+ZKRibbonPanelLabel {
+    background-color: transparent;
+    color: #666666;
+}
+
+
+
+
+ZKRibbonPanel > ZKRibbonButtonGroupWidget {
+  border: 1px solid #c6c6c6;/* {PanelButtonGroup.BorderColor} */
+}
+
+
+/*ZKRibbonPanelOptionButton*/
+
+ZKRibbonPanelOptionButton {
+  background-color: transparent;/*{OptionButton.BKColor}*/
+  color: #333;/*{OptionButton.Color}*/
+}
+
+ZKRibbonPanelOptionButton:hover {
+  background-color: #c5c5c5;/*{OptionButton.BKColor:hover}*/
+  border: 0px;
+}
+
+/*ZKRibbonCategoryScrollButton*/
+
+ZKRibbonCategoryScrollButton {
+  border: 1px solid #c5c5c5;/*{CategoryScrollButton.BorderColor}*/
+  background-color: #f1f1f1;/*{CategoryScrollButton.BKColor}*/
+}
+
+ZKRibbonCategoryScrollButton[arrowType="3"] {
+  border-right-width: 1px;
+}
+
+ZKRibbonCategoryScrollButton[arrowType="4"] {
+  border-left-width: 1px;
+}
+
+ZKRibbonCategoryScrollButton:hover {
+  background-color: #c5c5c5;/*{CategoryScrollButton.BKColor:hover}*/
+}
+
+
+/*ZKRibbonStackedWidget*/
+ZKRibbonStackedWidget {
+  border: 1pt solid #f1f1f1;/* {Category.BorderColor} */
+  border-top-width: 0px;
+}
+
+ZKRibbonStackedWidget:focus {
+  outline: none;
+}
+
+/*ZKRibbonApplicationButton*/
+ZKRibbonApplicationButton {
+  color: white;
+  border:none;
+  background-color: #225497;/* {ApplicationButton.BKColor} */
+}
+
+ZKRibbonApplicationButton:hover {
+  background-color: #3e6db5;/* {ApplicationButton.BKColor:hover} */
+}
+
+ZKRibbonApplicationButton::pressed {
+  background-color: #225497;/* {ApplicationButton.BKColor:hover} */
+}
+
+ZKRibbonApplicationButton:focus {
+  outline: none;
+}
+
+ZKRibbonApplicationButton::menu-indicator {
+  /*subcontrol-position: right;*/
+  width:0px;
+}
+
+/*ZKRibbonTabBar*/
+ZKRibbonTabBar {
+  background-color: transparent;
+}
+
+
+ZKRibbonTabBar::tab {
+  color: #d2e4ff;/* {Tab.Color} */
+  border:1px solid transparent;
+  background: transparent;
+  margin-top: 0px;
+  margin-right: 0px;
+  margin-left: 5px;
+  margin-bottom: 0px;
+  min-width: 50px;
+  padding-left: 5px;
+  padding-right: 5px;
+}
+
+ZKRibbonTabBar::tab:selected {
+  color: #225497;/* {Tab.Color:selected} */
+  background: #f1f1f1;/* {Tab.BKColor:selected} */
+  border:1px solid #f1f1f1;
+}
+
+ZKRibbonTabBar::tab:hover:!selected {
+  border:1px solid #3e6db6;/* {Tab.BorderColor:hover:!selected} */
+  color:#d2e4ff;/* {Tab.Color:hover:!selected} */
+  background:#3e6db6;/* {Tab.BKColor:hover:!selected} */
+}
+
+
+/*ZKRibbonToolButton*/
+/* 
+ZKRibbonToolButton的背景颜色必须和panel或者category的颜色一致
+不能设置为transparent，否则在ActionMenu模式下，上下区分的按钮无法显示 
+*/
+ZKRibbonToolButton {
+  border: none;
+  color: #333;/* {ToolButton.Color} */
+  background-color: #f1f1f1;/* {ToolButton.BKColor} */
+}
+
+ZKRibbonToolButton:pressed {
+  color: #000;/* {ToolButton.Color:pressed} */
+  border: 1px solid #c5c3c6;/* {ToolButton.BorderColor:pressed} */
+  background-color: #c5c3c6;/* {ToolButton.BKColor:pressed} */
+}
+
+ZKRibbonToolButton:checked {
+  color: #333;/* {ToolButton.Color:checked} */
+  border: 1px solid #c6c6c6;/* {ToolButton.BorderColor:checked} */
+  background-color: #c6c6c6;/* {ToolButton.BKColor:checked} */
+}
+
+ZKRibbonToolButton:hover {
+  color: #000;/* {ToolButton.Color:hover} */
+  border: 1px solid #c5c5c5;/* {ToolButton.BorderColor:hover} */
+  background-color: #c5c5c5;/* {ToolButton.BKColor:hover} */
+}
+
+
+ZKRibbonGalleryButton {
+  border: 1px solid #f1f1f1;/*{GalleryButton.BorderColor}*/
+  background-color: #f1f1f1;/*{GalleryButton.BKColor}*/
+}
+ZKRibbonGalleryButton:hover {
+  border: 1px solid #c5c5c5;/*{GalleryButton.BorderColor:hover}*/
+  background-color: #c5c5c5;/*{GalleryButton.BKColor:hover}*/
+}
+
+
+
+/*ZKRibbonGallery*/
+
+ZKRibbonGallery {
+  border: 1px solid #c5c5c5;/*{Gallery.BorderColor}*/
+  background-color: transparent;/*{Gallery.BKColor}*/
+  color: #333;/*{Gallery.Color}*/
+}
+
+/*ZKRibbonGalleryGroup*/
+
+ZKRibbonGalleryGroup {
+  show-decoration-selected: 1;
+  background-color: transparent;/*{GalleryGroup.BKColor}*/
+  color: #333;
+  border: 1px solid #c5c5c5;/*{GalleryGroup.BorderColor}*/
+}
+
+ZKRibbonGalleryGroup::item:selected {
+  background-color: #c5c5c5;/*{GalleryGroup.BKColor:selected}*/
+  color: black;/*{GalleryGroup.Color:selected}*/
+}
+
+ZKRibbonGalleryGroup::item:hover {
+  border: 1px solid #c5c5c5;
+  background-color: #c5c5c5;
+}
+
+/*RibbonGalleryViewport*/
+
+ZKRibbonGalleryViewport {
+  background-color: #ffffff;
+}
+
+/*ZKRibbonMenu*/
+
+ZKRibbonMenu {
+  color: #333;/*{Menu.Color}*/
+  background-color: #f1f1f1;/*{Menu.BKColor}*/
+  border: 1px solid #FCFCFC;/*{Menu.BorderColor}*/
+}
+
+ZKRibbonMenu::item {
+  padding: 5px 5px 5px 5px;
+  background-color: transparent;
+}
+
+ZKRibbonMenu::item:selected {
+  background-color: #c6c6c6;/*{Menu.BKColor:selected}*/
+}
+
+ZKRibbonMenu::item:hover {
+  color: #000;
+  background-color: #c5c5c5;/*{Menu.BKColor:hover}*/
+  border: 1px solid #c5c5c5;/*{Menu.BorderColor:hover}*/
+}
+
+ZKRibbonMenu::icon {
+  margin-left: 1px;
+}
+
+
+/*Panel下QLineEdit的特化*/
+
+ZKRibbonPanel > QLineEdit {
+  border: 1px solid #C0C2C4;
+  background: #FFF;
+  selection-background-color: #9BBBF7;
+  selection-color: #000;
+}
+ZKRibbonPanel > QLineEdit:hover{
+    border: 1px solid #269bf4;
+}
+
+/*Panel下QCheckBox的特化*/
+ZKRibbonPanel > QCheckBox{
+    color:#333;
+    background-color:transparent;
+}
+
+/*Panel下QComboBox的特化*/
+ZKRibbonPanel > QComboBox {
+  border: 1px solid #c2d0df;
+  background-color: white;
+}
+ZKRibbonPanel > QComboBox:hover {
+  border: 1px solid #269bf4;
+  color: #000;
+}
+ZKRibbonPanel > QComboBox:editable {
+  color: #000;
+  background: white;
+  selection-background-color: #9BBBF7;
+  selection-color: #000;
+}
+ZKRibbonPanel > QComboBox::drop-down {
+  subcontrol-origin: padding;
+  subcontrol-position: top right;
+  width: 1em;
+  border: none;
+}
+ZKRibbonPanel > QComboBox::drop-down:hover {
+  border: 1px solid #FDEEB3;
+  background-color: #9ed2f9;
+}
+ZKRibbonPanel > QComboBox::down-arrow {
+  image: url(:/ZKRibbon/image/resource/ArrowDown.png);
+}
+
+/*ZKRibbonSeparatorWidget*/
+
+ZKRibbonSeparatorWidget {
+  /*background-color: transparent;*/
+  background-color: white;
+}
+
+/*ZKRibbonSystemToolButton*/
+
+ZKRibbonSystemToolButton {
+  background-color: transparent;
+  border:none;
+}
+
+ZKRibbonSystemToolButton:focus {
+  outline: none;
+}
+/* 深色模式的系统按钮设置 */
+/*Min*/
+ZKRibbonSystemToolButton#SAMinimizeWindowButton {
+  image: url(:/ZKRibbon/image/resource/Titlebar_Min_Hover.svg);
+  padding: 4px;
+}
+ZKRibbonSystemToolButton#SAMinimizeWindowButton:hover{
+  background-color: #b8b8b8;
+}
+ZKRibbonSystemToolButton#SAMinimizeWindowButton:pressed{
+  background-color: #cacacb;
+}
+/*Max*/
+ZKRibbonSystemToolButton#SAMaximizeWindowButton {
+    image: url(:/ZKRibbon/image/resource/Titlebar_Max_Hover.svg);
+    padding: 4px;
+}
+ZKRibbonSystemToolButton#SAMaximizeWindowButton:hover {
+    background-color: #b8b8b8;
+}
+ZKRibbonSystemToolButton#SAMaximizeWindowButton:checked {
+    image: url(:/ZKRibbon/image/resource/Titlebar_Normal_Hover.svg);
+}
+
+
+/*Close*/
+ZKRibbonSystemToolButton#SACloseWindowButton {
+    image: url(:/ZKRibbon/image/resource/Titlebar_Close_Hover.svg);
+    padding: 4px;
+}
+ZKRibbonSystemToolButton#SACloseWindowButton:hover {
+  background-color: #e81123;
+}
+ZKRibbonSystemToolButton#SACloseWindowButton:pressed {
+    background-color: #f1707a;
+}
+

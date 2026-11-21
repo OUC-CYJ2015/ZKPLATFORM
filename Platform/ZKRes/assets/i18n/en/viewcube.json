@@ -1,0 +1,9 @@
+{
+  "viewcube.front": "Front",
+  "viewcube.back": "Back",
+  "viewcube.left": "Left",
+  "viewcube.right": "Right",
+  "viewcube.top": "Top",
+  "viewcube.bottom": "Bottom",
+  "viewcube.reset": "Reset View"
+}
