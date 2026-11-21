@@ -1,0 +1,8 @@
+﻿  Automatic MOC and UIC for target ZKFrame
+  main.cpp
+  mocs_compilation_Release.cpp
+  正在生成代码...
+  ZKFrame.vcxproj -> D:\Code\ZKPLATFORM\build\bin\Release\ZKFrame.exe
+  'pwsh.exe' 不是内部或外部命令，也不是可运行的程序
+  或批处理文件。
+  Deploy translation zkplatform_zh_CN.qm	Deploy translation zkplatform_en_US.qm

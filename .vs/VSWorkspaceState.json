@@ -1,0 +1,15 @@
+{
+  "OutputFoldersPerTargetSystem": {
+    "Local Machine": [
+      "out\\build\\debug",
+      "out\\build\\release"
+    ]
+  },
+  "ExpandedNodes": [
+    "",
+    "\\build",
+    "\\build\\x64"
+  ],
+  "SelectedNode": "\\build\\ALL_BUILD.vcxproj",
+  "PreviewInSolutionExplorer": false
+}

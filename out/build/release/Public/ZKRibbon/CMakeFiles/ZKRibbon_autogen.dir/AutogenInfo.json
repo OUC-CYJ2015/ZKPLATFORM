@@ -1,0 +1,496 @@
+{
+	"AUTOGEN_COMMAND_LINE_LENGTH_MAX" : 32000,
+	"BUILD_DIR" : "D:/Code/ZKPLATFORM/out/build/release/Public/ZKRibbon/ZKRibbon_autogen",
+	"CMAKE_BINARY_DIR" : "D:/Code/ZKPLATFORM/out/build/release",
+	"CMAKE_CURRENT_BINARY_DIR" : "D:/Code/ZKPLATFORM/out/build/release/Public/ZKRibbon",
+	"CMAKE_CURRENT_SOURCE_DIR" : "D:/Code/ZKPLATFORM/Public/ZKRibbon",
+	"CMAKE_EXECUTABLE" : "C:/Program Files/Microsoft Visual Studio/2022/Professional/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe",
+	"CMAKE_LIST_FILES" : 
+	[
+		"D:/Code/ZKPLATFORM/Public/ZKRibbon/CMakeLists.txt",
+		"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonResource.qrc"
+	],
+	"CMAKE_SOURCE_DIR" : "D:/Code/ZKPLATFORM",
+	"CROSS_CONFIG" : false,
+	"DEP_FILE" : "D:/Code/ZKPLATFORM/out/build/release/Public/ZKRibbon/ZKRibbon_autogen/deps",
+	"DEP_FILE_RULE_NAME" : "ZKRibbon_autogen/timestamp",
+	"HEADERS" : 
+	[
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKFramelessHelper.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKFramelessHelper.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonActionsManager.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonActionsManager.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonApplicationButton.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonApplicationButton.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonApplicationWidget.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonApplicationWidget.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonBar.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonBar.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonBarLayout.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonBarLayout.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonButtonGroupWidget.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonButtonGroupWidget.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonCategory.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonCategory.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonCategoryLayout.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonCategoryLayout.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonColorToolButton.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonColorToolButton.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonContextCategory.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonContextCategory.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonCtrlContainer.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonCtrlContainer.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonCustomizeData.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonCustomizeData.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonCustomizeDialog.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonCustomizeDialog.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonCustomizeWidget.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonCustomizeWidget.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonElementFactory.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonElementFactory.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonElementManager.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonElementManager.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonGallery.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonGallery.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonGalleryGroup.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonGalleryGroup.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonGalleryItem.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonGalleryItem.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonLineWidgetContainer.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonLineWidgetContainer.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonMainWindow.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonMainWindow.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonMenu.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonMenu.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonPanel.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonPanel.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonPanelItem.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonPanelItem.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonPanelLayout.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonPanelLayout.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonPanelOptionButton.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonPanelOptionButton.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonQuickAccessBar.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonQuickAccessBar.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonSeparatorWidget.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonSeparatorWidget.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonStackedWidget.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonStackedWidget.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonSystemButtonBar.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonSystemButtonBar.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonTabBar.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonTabBar.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonTitleIconWidget.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonTitleIconWidget.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonToolButton.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonToolButton.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonUtil.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonUtil.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonWidget.h",
+			"MU",
+			"EWIEGA46WW/moc_ZKRibbonWidget.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/colorWidgets/ZKColorGridWidget.h",
+			"MU",
+			"6GGJV7J7W6/moc_ZKColorGridWidget.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/colorWidgets/ZKColorMenu.h",
+			"MU",
+			"6GGJV7J7W6/moc_ZKColorMenu.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/colorWidgets/ZKColorPaletteGridWidget.h",
+			"MU",
+			"6GGJV7J7W6/moc_ZKColorPaletteGridWidget.cpp",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/colorWidgets/ZKColorToolButton.h",
+			"MU",
+			"6GGJV7J7W6/moc_ZKColorToolButton.cpp",
+			null
+		]
+	],
+	"HEADER_EXTENSIONS" : [ "h", "hh", "h++", "hm", "hpp", "hxx", "in", "txx" ],
+	"INCLUDE_DIR" : "D:/Code/ZKPLATFORM/out/build/release/Public/ZKRibbon/ZKRibbon_autogen/include",
+	"MOC_COMPILATION_FILE" : "D:/Code/ZKPLATFORM/out/build/release/Public/ZKRibbon/ZKRibbon_autogen/mocs_compilation.cpp",
+	"MOC_DEFINITIONS" : 
+	[
+		"BUILD_STATIC",
+		"QT_CORE_LIB",
+		"QT_GUI_LIB",
+		"QT_NO_DEBUG",
+		"QT_WIDGETS_LIB",
+		"UNICODE",
+		"WIN32",
+		"WIN64",
+		"ZKRIBBON_ENABLE_SNAP_LAYOUT=0",
+		"ZKRIBBON_LIB",
+		"ZKRIBBON_USE_3RDPARTY_FRAMELESSHELPER=0",
+		"_ENABLE_EXTENDED_ALIGNED_STORAGE",
+		"_UNICODE",
+		"_WIN64"
+	],
+	"MOC_DEPEND_FILTERS" : 
+	[
+		[
+			"Q_PLUGIN_METADATA",
+			"[\n][ \t]*Q_PLUGIN_METADATA[ \t]*\\([^\\)]*FILE[ \t]*\"([^\"]+)\""
+		]
+	],
+	"MOC_INCLUDES" : 
+	[
+		"D:/Code/ZKPLATFORM/Public/ZKRibbon",
+		"D:/Code/ZKPLATFORM/SDK/Include/ZKRibbon",
+		"D:/Qt/6.5.3/msvc2019_64/include/QtCore",
+		"D:/Qt/6.5.3/msvc2019_64/include",
+		"D:/Qt/6.5.3/msvc2019_64/mkspecs/win32-msvc",
+		"D:/Qt/6.5.3/msvc2019_64/include/QtGui",
+		"D:/Qt/6.5.3/msvc2019_64/include/QtWidgets"
+	],
+	"MOC_MACRO_NAMES" : 
+	[
+		"Q_OBJECT",
+		"Q_GADGET",
+		"Q_NAMESPACE",
+		"Q_NAMESPACE_EXPORT",
+		"Q_GADGET_EXPORT"
+	],
+	"MOC_OPTIONS" : [],
+	"MOC_PATH_PREFIX" : false,
+	"MOC_PREDEFS_CMD" : [],
+	"MOC_PREDEFS_FILE" : "",
+	"MOC_RELAXED_MODE" : false,
+	"MOC_SKIP" : [],
+	"MULTI_CONFIG" : false,
+	"PARALLEL" : 8,
+	"PARSE_CACHE_FILE" : "D:/Code/ZKPLATFORM/out/build/release/Public/ZKRibbon/CMakeFiles/ZKRibbon_autogen.dir/ParseCache.txt",
+	"QT_MOC_EXECUTABLE" : "D:/Qt/6.5.3/msvc2019_64/./bin/moc.exe",
+	"QT_UIC_EXECUTABLE" : "D:/Qt/6.5.3/msvc2019_64/./bin/uic.exe",
+	"QT_VERSION_MAJOR" : 6,
+	"QT_VERSION_MINOR" : 5,
+	"SETTINGS_FILE" : "D:/Code/ZKPLATFORM/out/build/release/Public/ZKRibbon/CMakeFiles/ZKRibbon_autogen.dir/AutogenUsed.txt",
+	"SOURCES" : 
+	[
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKFramelessHelper.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonActionsManager.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonApplicationButton.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonApplicationWidget.cpp",
+			"MU",
+			null
+		],
+		[ "D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonBar.cpp", "MU", null ],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonBarLayout.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonButtonGroupWidget.cpp",
+			"MU",
+			null
+		],
+		[ "D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonCategory.cpp", "MU", null ],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonCategoryLayout.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonColorToolButton.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonContextCategory.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonCtrlContainer.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonCustomizeData.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonCustomizeDialog.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonCustomizeWidget.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonElementFactory.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonElementManager.cpp",
+			"MU",
+			null
+		],
+		[ "D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonGallery.cpp", "MU", null ],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonGalleryGroup.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonGalleryItem.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonLineWidgetContainer.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonMainWindow.cpp",
+			"MU",
+			null
+		],
+		[ "D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonMenu.cpp", "MU", null ],
+		[ "D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonPanel.cpp", "MU", null ],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonPanelItem.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonPanelLayout.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonPanelOptionButton.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonQuickAccessBar.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonSeparatorWidget.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonStackedWidget.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonSystemButtonBar.cpp",
+			"MU",
+			null
+		],
+		[ "D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonTabBar.cpp", "MU", null ],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonTitleIconWidget.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonToolButton.cpp",
+			"MU",
+			null
+		],
+		[ "D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonUtil.cpp", "MU", null ],
+		[ "D:/Code/ZKPLATFORM/Public/ZKRibbon/ZKRibbonWidget.cpp", "MU", null ],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/colorWidgets/ZKColorGridWidget.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/colorWidgets/ZKColorMenu.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/colorWidgets/ZKColorPaletteGridWidget.cpp",
+			"MU",
+			null
+		],
+		[
+			"D:/Code/ZKPLATFORM/Public/ZKRibbon/colorWidgets/ZKColorToolButton.cpp",
+			"MU",
+			null
+		]
+	],
+	"UIC_OPTIONS" : [],
+	"UIC_SEARCH_PATHS" : [],
+	"UIC_SKIP" : [],
+	"UIC_UI_FILES" : [],
+	"USE_BETTER_GRAPH" : false,
+	"VERBOSITY" : 0
+}

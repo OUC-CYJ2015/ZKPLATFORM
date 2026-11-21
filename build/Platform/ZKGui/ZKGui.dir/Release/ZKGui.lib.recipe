@@ -4,6 +4,9 @@
     <ProjectOutput>
       <FullPath>D:\Code\ZKPLATFORM\build\x64\Release\ZERO_CHECK</FullPath>
     </ProjectOutput>
+    <ProjectOutput>
+      <FullPath>D:\Code\ZKPLATFORM\build\x64\Release\zk_i18n_qm</FullPath>
+    </ProjectOutput>
   </ProjectOutputs>
   <ContentFiles />
   <SatelliteDlls />

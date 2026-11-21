@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+﻿cmake_minimum_required(VERSION 3.16)
 
 project(
     ZKPlatform
@@ -43,9 +43,6 @@ endif()
 add_subdirectory(Public)
 add_subdirectory(Platform)
 
-if(ZK_BUILD_EXAMPLES)
-    add_subdirectory(Examples)
-endif()
 
 if(ZK_BUILD_TESTS)
     enable_testing()
