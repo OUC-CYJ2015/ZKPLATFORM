@@ -96,6 +96,7 @@ ZKPlatform/
 
 - **图形 API（ZKRender 基线）**：Vulkan 1.2+（运行时最低 Vulkan 1.1）
 - **场景图 / 视口集成**：[VulkanSceneGraph](https://github.com/vsg-dev/VulkanSceneGraph) + [vsgQt](https://github.com/vsg-dev/vsgQt)
+- **几何约束求解器**：[SolveSpace](https://github.com/solvespace/solvespace) `slvs`
 - **数学库**：Eigen3
 
 
@@ -209,19 +210,34 @@ ZKPlatform/
 - C++17
 - Qt 6.5.3
 - LunarG Vulkan SDK + 支持 Vulkan 1.1+ 的 GPU 驱动
-- VulkanSceneGraph、vsgQt（版本须与文档基线一致）
-- vcpkg / Git（可选，用于 Eigen、GTest 等）
+- vcpkg（第三方依赖统一由根目录 `vcpkg.json` 清单管理）
+- VulkanSceneGraph（由 vcpkg 安装）与 vsgQt（对当前 Qt 构建，优先使用已安装包，否则自动拉取 v0.4.0 源码）
+- SolveSpace `slvs` 几何约束求解库（由项目 overlay port 安装，不含 SolveSpace GUI/CLI）
+- Git（vsgQt 源码获取需要）
 
 
 
 ### 安装依赖
 
-```bash
-# 使用 vcpkg 安装第三方依赖（推荐）
-vcpkg install eigen3 gtest
+第三方依赖采用 vcpkg 清单模式，根目录 [vcpkg.json](vcpkg.json) 声明了 `vulkan`、`vsg`（含 windowing 特性）与 `solvespace`。SolveSpace 使用 [ThirdParties/vcpkg-ports](ThirdParties/vcpkg-ports) 中的项目 overlay port，仅构建 `slvs` 求解库，并通过 `solvespace::slvs` 目标链接到 ZKGeom：
 
-# 或者通过 CMake FetchContent 自动下载（无需 vcpkg）
-# 在 cmake 配置时添加 -DZK_USE_FETCHCONTENT=ON
+```bash
+# 设置 vcpkg 根目录（按本机路径调整）
+export VCPKG_ROOT=/path/to/vcpkg          # Windows PowerShell: $env:VCPKG_ROOT = "D:/Code/vcpkg"
+
+# 可选：提前安装清单依赖；CMake 配置时也会自动安装到构建目录
+vcpkg install --triplet x64-windows
+```
+
+Qt 仍使用 Qt 官方安装包（基线 6.5.3），不纳入 vcpkg，以避免同一工程出现两套 Qt 运行库。vsgQt 与之配套构建。
+
+### 使用 vcpkg 预设构建
+
+```powershell
+$env:VCPKG_ROOT = "D:/Code/vcpkg"
+$env:QTDIR = "D:/Qt/6.5.3/msvc2019_64"
+cmake --preset vcpkg-release
+cmake --build out/build/vcpkg-release
 ```
 
 
@@ -480,8 +496,9 @@ vulkaninfo --summary
 | 依赖                    | 版本                         | 说明                                                               |
 | --------------------- | -------------------------- | ---------------------------------------------------------------- |
 | **Qt**                | **6.5.3**                  | Core、Gui、Widgets；Windows 使用 `msvc2019_64` / `msvc2022_64`，与编译器一致 |
-| **VulkanSceneGraph**  | 稳定 release tag（与 vsgQt 配套） | 禁止未记录的 `master` 漂移                                               |
-| **vsgQt**             | 与 VSG 同批次构建                | Qt 6 窗口集成                                                        |
+| **VulkanSceneGraph**  | 由 vcpkg 清单锁定（当前 `vsg 1.1.11`） | 场景图与 Vulkan 渲染核心，禁止未记录的 `master` 漂移                       |
+| **vsgQt**             | `v0.4.0`（固定 tag）            | Qt 6 窗口集成；与工程所用 Qt 一起构建                                          |
+| **SolveSpace**        | `v3.3`（项目 overlay port）     | ZKGeom 几何约束求解器，仅使用 `slvs`；许可证为 GPL-3.0-or-later              |
 | **LunarG Vulkan SDK** | 1.3.x                      | 开发机；提供 Loader、Validation、glslang                                 |
 | **Eigen3 / GTest**    | 见 vcpkg 或 FetchContent     | 测试与数学库                                                           |
 

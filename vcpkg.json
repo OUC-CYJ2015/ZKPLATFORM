@@ -1,0 +1,16 @@
+{
+  "name": "zkplatform",
+  "version-string": "0.1.0",
+  "description": "紫坤基础设施设计建模平台第三方依赖清单",
+  "builtin-baseline": "ff645ac59d2b06586b8ef4187cf66328da60c0fd",
+  "dependencies": [
+    "solvespace",
+    "vulkan",
+    {
+      "name": "vsg",
+      "features": [
+        "windowing"
+      ]
+    }
+  ]
+}

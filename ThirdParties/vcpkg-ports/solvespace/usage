@@ -1,0 +1,6 @@
+solvespace provides the slvs geometric constraint solver:
+
+  find_package(solvespace CONFIG REQUIRED)
+  target_link_libraries(main PRIVATE solvespace::slvs)
+
+The public C API is declared in <slvs.h>.

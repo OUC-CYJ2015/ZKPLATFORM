@@ -3,6 +3,7 @@
 #include "RenderViewWidget.h"
 #include "IShaderService.h"
 
+#include <QColor>
 #include <QHash>
 #include <QUuid>
 
@@ -16,7 +17,6 @@ public:
         const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         auto* view = new RenderViewWidget();
         view->setMinimumSize(320, 240);
-        view->setStyleSheet(QStringLiteral("background-color:#1a1a1a;"));
         m_views.insert(id, view);
         return id;
     }
@@ -48,24 +48,23 @@ public:
 
     bool setBackgroundPreset(const QString& renderViewId, RenderBackgroundPreset preset) override
     {
-        QWidget* view = widget(renderViewId);
+        auto* view = qobject_cast<RenderViewWidget*>(widget(renderViewId));
         if (!view) {
             return false;
         }
-        QString color = QStringLiteral("#1a1a1a");
+        QColor color(QStringLiteral("#1a1a1a"));
         switch (preset) {
         case RenderBackgroundPreset::White:
-            color = QStringLiteral("#ffffff");
+            color = QColor(QStringLiteral("#ffffff"));
             break;
         case RenderBackgroundPreset::DeepBlueGray:
-            color = QStringLiteral("#1e2a3a");
+            color = QColor(QStringLiteral("#1e2a3a"));
             break;
         case RenderBackgroundPreset::Black:
         default:
             break;
         }
-        view->setStyleSheet(QStringLiteral("background-color:%1;").arg(color));
-        return true;
+        return view->setBackgroundColor(color);
     }
 
     bool setAtmosphereEnabled(const QString&, bool) override { return true; }

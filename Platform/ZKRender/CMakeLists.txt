@@ -7,6 +7,7 @@ zk_configure_target(ZKRender)
 
 target_compile_definitions(ZKRender PRIVATE ZKRENDER_LIB)
 target_link_libraries(ZKRender PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets)
+target_link_libraries(ZKRender PRIVATE vsg::vsg vsgQt::vsgQt)
 
 target_include_directories(
     ZKRender

@@ -7,6 +7,7 @@ zk_configure_target(ZKGeom)
 
 target_compile_definitions(ZKGeom PRIVATE ZKGEOM_LIB)
 target_link_libraries(ZKGeom PUBLIC Qt6::Core ZKBase)
+target_link_libraries(ZKGeom PRIVATE solvespace::slvs)
 
 target_include_directories(
     ZKGeom
