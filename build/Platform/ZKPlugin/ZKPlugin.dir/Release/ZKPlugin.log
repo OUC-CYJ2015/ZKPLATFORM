@@ -1,7 +1,0 @@
-﻿  Automatic MOC and UIC for target ZKPlugin
-  Building Custom Rule D:/Code/ZKPLATFORM/Platform/ZKPlugin/CMakeLists.txt
-  ZKPlugin.cpp
-D:\Code\ZKPLATFORM\Platform\ZKPlugin\ZKPlugin.cpp(141,22): warning C4804: “<=”: 在操作中使用类型“bool”不安全
-  mocs_compilation_Release.cpp
-  正在生成代码...
-  ZKPlugin.vcxproj -> D:\Code\ZKPLATFORM\build\lib\Release\ZKPlugin.lib

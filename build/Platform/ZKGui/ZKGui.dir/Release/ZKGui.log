@@ -1,8 +1,0 @@
-﻿  Automatic MOC and UIC for target ZKGui
-  ViewCubeSettingsDialog.cpp
-  ZKGui.cpp
-  ZKMainWindow.cpp
-  ZKViewportManager.cpp
-  mocs_compilation_Release.cpp
-  正在生成代码...
-  ZKGui.vcxproj -> D:\Code\ZKPLATFORM\build\lib\Release\ZKGui.lib
