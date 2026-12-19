@@ -1,0 +1,88 @@
+# ===== 构建产物 =====
+build/
+out/
+bin/
+lib/
+dist/
+CMakeBuild/
+cmake-build-*/
+
+# ===== CMake 缓存与中间文件 =====
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+_deps/
+
+# ===== MSVC / Visual Studio =====
+.vs/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.dir/
+Debug/
+Release/
+x64/
+Win32/
+*.suo
+*.sdf
+*.opendb
+*.db
+
+# ===== 编译中间产物 =====
+*.obj
+*.o
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.out
+*.app
+*.ilk
+*.pdb
+*.exp
+*.idb
+*.iobj
+*.ipdb
+*.obj.bak
+
+# ===== 测试与覆盖率 =====
+Testing/
+Coverage/
+*.gcov
+*.gcda
+*.gcno
+coverage.xml
+
+# ===== vcpkg =====
+vcpkg_installed/
+.vcpkg/
+*.log
+
+# ===== 编辑器/IDE =====
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.cache/
+compile_flags.txt
+
+# ===== 系统文件 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 日志与临时文件 =====
+*.log
+*.tmp
+*.bak
+*.orig
+*.rej
