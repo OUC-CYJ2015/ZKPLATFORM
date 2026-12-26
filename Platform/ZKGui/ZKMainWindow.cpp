@@ -1143,7 +1143,7 @@ void ZKMainWindow::createViewport(ZKViewportManager::ViewportType type)
 		return;
 	}
 
-	QWidget* page = new QWidget();
+	QWidget* page = nullptr;
 	const QString viewportName = QStringLiteral("%1视口").arg(ZKViewportManager::typeName(type));
 	QString renderViewId;
 	if (m_renderViewService && type == ZKViewportManager::ViewportType::View3D) {
@@ -1153,6 +1153,7 @@ void ZKMainWindow::createViewport(ZKViewportManager::ViewportType type)
 			page = viewWidget;
 		}
 	}
+	if (!page) page = new QWidget();
 	page->setAttribute(Qt::WA_DeleteOnClose);
 	if (type != ZKViewportManager::ViewportType::View3D) {
 		page->setStyleSheet(QStringLiteral("background-color:#1f1f1f;"));

@@ -5,11 +5,12 @@
 
 #include <QColor>
 #include <QHash>
+#include <QPointer>
 #include <QUuid>
 
 namespace
 {
-class RenderViewServiceStub final : public IRenderViewService
+class RenderViewService final : public IRenderViewService
 {
 public:
     QString create() override
@@ -23,13 +24,12 @@ public:
 
     QWidget* widget(const QString& renderViewId) override
     {
-        return m_views.value(renderViewId, nullptr);
+        return m_views.value(renderViewId).data();
     }
 
     void dispose(const QString& renderViewId) override
     {
-        QWidget* view = m_views.take(renderViewId);
-        delete view;
+        delete m_views.take(renderViewId).data();
     }
 
     void resize(const QString& renderViewId, const QSize& size) override
@@ -67,9 +67,18 @@ public:
         return view->setBackgroundColor(color);
     }
 
-    bool setAtmosphereEnabled(const QString&, bool) override { return true; }
-    bool setCloudEnabled(const QString&, bool) override { return true; }
-    bool setRenderQualityPreset(const QString&, RenderQualityPreset) override { return true; }
+    bool setAtmosphereEnabled(const QString& id, bool enabled) override
+    {
+        return setEffectVisible(id, ZKRender::SceneLayer::Atmosphere, enabled);
+    }
+
+    bool setCloudEnabled(const QString& id, bool enabled) override
+    {
+        return setEffectVisible(id, ZKRender::SceneLayer::Clouds, enabled);
+    }
+
+    // No quality-dependent pipeline has been installed yet.
+    bool setRenderQualityPreset(const QString&, RenderQualityPreset) override { return false; }
 
     bool setViewCubeLocale(const QString& renderViewId, const QString& locale) override
     {
@@ -87,14 +96,19 @@ public:
         return false;
     }
 
-    ~RenderViewServiceStub() override
+    ~RenderViewService() override
     {
-        qDeleteAll(m_views);
-        m_views.clear();
+        while (!m_views.isEmpty()) dispose(m_views.constBegin().key());
     }
 
 private:
-    QHash<QString, RenderViewWidget*> m_views;
+    bool setEffectVisible(const QString& id, ZKRender::SceneLayer layer, bool enabled)
+    {
+        auto view = m_views.value(id);
+        return view && view->hasLayerContent(layer) && view->setLayerVisible(layer, enabled);
+    }
+
+    QHash<QString, QPointer<RenderViewWidget>> m_views;
 };
 
 class ShaderServiceStub final : public IShaderService
@@ -120,7 +134,7 @@ namespace ZKRender
 {
 IRenderViewService* createRenderViewService()
 {
-    return new RenderViewServiceStub();
+    return new RenderViewService();
 }
 
 IShaderService* createShaderService()
