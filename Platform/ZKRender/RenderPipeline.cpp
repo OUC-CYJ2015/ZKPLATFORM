@@ -1,4 +1,5 @@
 #include "RenderPipeline_p.h"
+#include "RenderTrace_p.h"
 
 #include <vsg/all.h>
 #include <QDebug>
@@ -13,11 +14,6 @@ vsg::ref_ptr<vsg::LookAt> homeView()
                                vsg::dvec3(0.0, 0.0, 0.0),
                                vsg::dvec3(0.0, 0.0, 1.0));
 }
-}
-
-RenderPipeline::~RenderPipeline()
-{
-    m_viewer->timer.stop();
 }
 
 void RenderPipeline::initialize(vsg::ref_ptr<vsg::Window> window)
@@ -46,8 +42,6 @@ void RenderPipeline::initialize(vsg::ref_ptr<vsg::Window> window)
 
     m_viewer->continuousUpdate = false;
     m_viewer->compile();
-    m_viewer->setInterval(16);
-    m_viewer->request();
 }
 
 bool RenderPipeline::ready() const
@@ -74,7 +68,11 @@ bool RenderPipeline::replace(SceneLayer layer, vsg::Node* node)
             vsg::updateViewer(viewer, result);
         }
         // Replacement is an infrequent edit, not a per-frame animation path.
-        if (m_layers.content(layer)) viewer.deviceWaitIdle();
+        if (m_layers.content(layer)) {
+            traceStage(viewer.viewId(), "layer.waitIdle.begin");
+            viewer.deviceWaitIdle();
+            traceStage(viewer.viewId(), "layer.waitIdle.end");
+        }
         if (!m_layers.replace(layer, next)) return false;
         viewer.request();
         return true;

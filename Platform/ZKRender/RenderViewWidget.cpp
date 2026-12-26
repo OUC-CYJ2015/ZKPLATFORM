@@ -1,5 +1,6 @@
 #include "RenderViewWidget.h"
 #include "RenderPipeline_p.h"
+#include "RenderTrace_p.h"
 #include "RenderDeviceContext_p.h"
 #include <vsg/core/Exception.h>
 #include <vsg/vk/PhysicalDevice.h>
@@ -17,13 +18,41 @@ namespace
 class ViewportWindow final : public vsgQt::Window
 {
 public:
-    using vsgQt::Window::Window;
+    ViewportWindow(vsg::ref_ptr<ZKRender::ScheduledViewer> scheduled, vsg::ref_ptr<vsg::WindowTraits> traits)
+        : vsgQt::Window(scheduled, traits), m_id(scheduled->viewId()) {}
+
 protected:
     bool event(QEvent* e) override
     {
         if (!windowAdapter && e->type() == QEvent::PlatformSurface) return QWindow::event(e);
-        return vsgQt::Window::event(e);
+        const auto type = e->type();
+        // Activate on user input, then let vsgQt translate the same press.
+        if (type == QEvent::MouseButtonPress) requestActivate();
+        const bool log = type == QEvent::Show || type == QEvent::Hide || type == QEvent::Expose ||
+                         type == QEvent::Resize || type == QEvent::PlatformSurface;
+        if (log) ZKRender::traceStage(m_id, "window.event.begin", 0, int(type));
+        const bool handled = vsgQt::Window::event(e);
+        if (log) ZKRender::traceStage(m_id, "window.event.end", 0, int(type));
+        return handled;
     }
+
+    void resizeEvent(QResizeEvent*) override
+    {
+        // The vsgQt base handler rebuilds the swapchain synchronously.
+        // Only enqueue work here, even if Qt delivers a resize during present.
+        ZKRender::traceStage(m_id, "window.resize.pending", 0, width(), height());
+        if (viewer) static_cast<ZKRender::ScheduledViewer*>(viewer.get())->deferResize();
+    }
+
+    void exposeEvent(QExposeEvent* event) override
+    {
+        ZKRender::traceStage(m_id, "window.expose.begin", 0, width(), height());
+        vsgQt::Window::exposeEvent(event);
+        if (viewer && isExposed()) static_cast<ZKRender::ScheduledViewer*>(viewer.get())->deferResize();
+        ZKRender::traceStage(m_id, "window.expose.end");
+    }
+private:
+    const unsigned m_id;
 };
 }
 
@@ -54,13 +83,18 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
     traits->windowTitle = "ZK RenderView";
     traits->width = 960;
     traits->height = 600;
+    const auto id = diagnosticId();
+    ZKRender::traceStage(id, "window.create.begin");
     auto* window = new ViewportWindow(m_impl->pipeline.viewer(), traits);
     QWidget* container = QWidget::createWindowContainer(window, this);
-    container->setFocusPolicy(Qt::StrongFocus);
+    // Avoid focus transfers between containers during simultaneous top-level shows.
+    container->setFocusPolicy(Qt::NoFocus);
     layout->addWidget(container);
 
     try {
+        ZKRender::traceStage(id, "window.initialize.begin");
         window->initializeWindow();
+        ZKRender::traceStage(id, "window.initialize.end");
         auto adapter = window->windowAdapter;
         if (!adapter) return;
         auto device = adapter->getOrCreateDevice();
@@ -76,13 +110,17 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
             return;
         }
 
+        ZKRender::traceStage(id, "pipeline.initialize.begin");
         m_impl->pipeline.initialize(adapter);
+        ZKRender::traceStage(id, "pipeline.initialize.end");
         if (!m_impl->pipeline.ready()) return;
         if (context && !context->accept(device)) {
             qWarning() << "ZKRender: viewport did not reuse the service device";
             return;
         }
         m_impl->device = device;
+        m_impl->pipeline.viewer()->attach(window);
+        ZKRender::traceStage(id, "window.create.end");
     } catch (const vsg::Exception& error) {
         qWarning() << "ZKRender: viewport initialization failed:" << error.result << error.message.c_str();
     }
@@ -93,6 +131,16 @@ RenderViewWidget::~RenderViewWidget() = default;
 bool RenderViewWidget::isReady() const
 {
     return m_impl->device && m_impl->pipeline.ready();
+}
+
+unsigned RenderViewWidget::diagnosticId() const
+{
+    return m_impl->pipeline.viewer()->viewId();
+}
+
+quint64 RenderViewWidget::completedFrames() const
+{
+    return m_impl->pipeline.viewer()->completedFrames();
 }
 
 bool RenderViewWidget::sharesDeviceWith(const RenderViewWidget& other) const

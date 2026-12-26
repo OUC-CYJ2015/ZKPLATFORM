@@ -19,6 +19,8 @@ public:
 
     // GUI thread only. Supply a ref-counted VSG subtree, or nullptr to clear.
     bool isReady() const;
+    unsigned diagnosticId() const;
+    quint64 completedFrames() const;
     bool sharesDeviceWith(const RenderViewWidget& other) const;
     bool setLayerContent(ZKRender::SceneLayer layer, vsg::Node* node);
     bool hasLayerContent(ZKRender::SceneLayer layer) const;
