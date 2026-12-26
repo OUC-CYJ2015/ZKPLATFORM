@@ -1,0 +1,13 @@
+diff --git a/include/vsg/app/Presentation.h b/include/vsg/app/Presentation.h
+--- a/include/vsg/app/Presentation.h
++++ b/include/vsg/app/Presentation.h
+@@ -18,7 +18,7 @@
+ namespace vsg
+ {
+ 
+     /// Presentation provides support for presenting swapchains associated with windows.
+-    class Presentation : public Inherit<Object, Presentation>
++    class VSG_DECLSPEC Presentation : public Inherit<Object, Presentation>
+     {
+     public:
+         VkResult present();
