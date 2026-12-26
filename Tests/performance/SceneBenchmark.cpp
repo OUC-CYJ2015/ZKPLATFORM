@@ -104,12 +104,18 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
     m.data["dpr"] = views.first()->devicePixelRatioF();
     m.data["logicalSize"] = "360x260";
     QVector<double> picks, cycles;
-    for (int i=0;i<samples;++i) {
+    m.data["expectedCenterId"] = "0";
+    for (int i=0;i<std::max(samples,n);++i) {
         auto* v = views[i%n];
         m.start();
-        const auto hit = v->objectAt(QPoint(v->width()/2,v->height()/2));
+        const auto hit = v->objectAt(QPointF(v->width()/2.0,v->height()/2.0));
         picks.append(m.elapsed());
-        require(!hit.isEmpty(),"center missed");
+        m.data["centerId"] = hit;
+        if (hit != "0") {
+            m.data["failedView"] = i%n+1;
+            m.data["failedSample"] = i+1;
+            throw std::runtime_error(hit.isEmpty() ? "center missed" : "wrong center ID");
+        }
     }
     m.samples("viewportPick",picks);
     auto edit = model->objects().value("0");

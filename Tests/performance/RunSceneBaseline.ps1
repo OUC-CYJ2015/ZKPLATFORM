@@ -39,6 +39,9 @@ foreach ($n in $Counts) {
     $arguments = "--pattern $pattern --count $n --views $v --frames $Frames"
     if ($Stress) { $arguments += ' --stress' }
     $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList $arguments -PassThru -NoNewWindow -RedirectStandardOutput "$out/$tag.json" -RedirectStandardError "$out/$tag.log"
+    # Windows PowerShell 5.1 needs an open process handle before a redirected child exits.
+    $processHandle = $p.Handle
+    $exitCode = $null
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $gpu = @()
     $sample = ($v -gt 0 -and !$NoGpuCounters)
@@ -65,14 +68,25 @@ foreach ($n in $Counts) {
             } catch { $sample = $false; Write-Warning 'GPU counters unavailable' }
         }
         $p.WaitForExit()
+        $exitCode = $p.ExitCode
         if ($gpu.Count) { $gpu | Export-Csv "$out/$tag-gpu.csv" -NoTypeInformation -Encoding UTF8 }
         if ($status -ne 'timeout') {
             $result = Get-Content "$out/$tag.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($p.ExitCode -eq 0 -and $result.passed -and $result.PSObject.Properties["count"].Value -eq $n -and $result.views -eq $v) { $status = 'pass' }
+            if ($null -eq $exitCode) {
+                $status = 'missing-exit-code'
+                Write-Warning "ExitCode unavailable for $tag (handle $processHandle)"
+            } elseif ($exitCode -eq 0 -and $result.passed -eq $true -and
+                      $result.PSObject.Properties["count"].Value -eq $n -and
+                      $result.pattern -eq $pattern -and $result.views -eq $v -and
+                      ($v -eq 0 -or $result.centerId -ceq '0')) {
+                $status = 'pass'
+            }
         }
     } catch { Write-Warning $_.Exception.Message }
     finally { if (!$p.HasExited) { $p.Kill() }; $p.Dispose() }
-    $rows += [pscustomobject]@{caseId=$tag; status=$status; peakRssMiB=$result.peakRssMiB
+    $rows += [pscustomobject]@{caseId=$tag; status=$status; exitCode=$exitCode
+        centerId=$result.centerId; failedView=$result.failedView; error=$result.error
+        peakRssMiB=$result.peakRssMiB
         buildMs=$result.buildMs; rebuildMs=$result.editRebuildMs; hitP95=$result.hitMs.p95
         readyMs=$result.createAndReadyMs; editMs=$result.editAndRedrawMs; picksP95=$result.viewportPickMs.p95
         cyclesPerSec=$result.allViewCyclesPerSec; redrawP95=$result.redrawMs.p95

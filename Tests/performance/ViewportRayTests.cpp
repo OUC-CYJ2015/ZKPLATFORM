@@ -1,0 +1,59 @@
+#include "BenchmarkScene.h"
+#include "SceneBatch_p.h"
+#include "ViewportRay_p.h"
+#include <cstdio>
+
+#define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#expr); return 1; } } while (false)
+
+using namespace ZKRender;
+
+static auto home(int width, int height)
+{
+    return vsg::Camera::create(vsg::Perspective::create(45.0,double(width)/height,0.1,1000.0),
+        vsg::LookAt::create(vsg::dvec3(0,-10,6),vsg::dvec3(0,0,0),vsg::dvec3(0,0,1)),
+        vsg::ViewportState::create(VkExtent2D{uint32_t(width),uint32_t(height)}));
+}
+
+int main()
+{
+    const QSize size(360,260);
+    const QPointF center(180,130);
+    const auto camera = home(630,455);
+    CHECK(!viewportRay(*camera,center,{}));
+    CHECK(!viewportRay(*camera,{-0.1,10},size));
+    CHECK(!viewportRay(*camera,{360,130},size));
+    for (int count : {1000,10000,50000,100000}) {
+        for (bool mixed : {false,true}) {
+            SceneModel model;
+            CHECK(model.insertBatch(Benchmark::generate(count,mixed)));
+            auto batch = buildBatch(model,SceneLayers{});
+            for (double scale : {1.,1.25,1.5,1.75,2.}) {
+                auto view = home(qRound(360*scale),qRound(260*scale));
+                auto ray = viewportRay(*view,center,size);
+                CHECK(ray && batch.pick(*ray)=="0");
+            }
+            const auto odd = home(632,457);
+            CHECK(batch.pick(*viewportRay(*odd,{180.5,130.5},{361,261}))=="0");
+            auto rounded = vsg::LineSegmentIntersector::create(*camera,315,228);
+            const auto old = batch.pick(*rounded);
+            std::printf("objects=%d mixed=%d exact=0 rounded=%s\n",count,int(mixed),
+                        old.isEmpty() ? "miss" : qPrintable(old));
+            if (!mixed && count==10000) CHECK(old.isEmpty());
+            if (!mixed && count==50000) CHECK(!old.isEmpty() && old!="0");
+        }
+    }
+    // Off-centre projection catches a hard-coded centre or an inverted Y axis.
+    SceneObject target;
+    target.id = "offset";
+    target.vertices = {{1,0,1}};
+    target.radius = .002f;
+    SceneModel model;
+    CHECK(model.insertBatch({target}));
+    auto batch = buildBatch(model,SceneLayers{});
+    const auto ndc = camera->projectionMatrix->transform() *
+        (camera->viewMatrix->transform()*vsg::dvec3(1,0,1));
+    const QPointF screen((ndc.x+1)*180,(ndc.y+1)*130);
+    CHECK(batch.pick(*viewportRay(*camera,screen,size))=="offset");
+    CHECK(batch.pick(*viewportRay(*camera,center,size)).isEmpty());
+    return 0;
+}

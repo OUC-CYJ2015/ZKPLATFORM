@@ -68,7 +68,7 @@ struct RenderViewWidget::Impl
     QPointer<ZKRender::SceneModel> scene;
     bool pending = false;
     bool clicking = false;
-    QPoint press;
+    QPointF press;
 };
 
 RenderViewWidget::RenderViewWidget(QWidget* parent)
@@ -165,10 +165,14 @@ quint64 RenderViewWidget::sceneRevision() const
 
 QString RenderViewWidget::objectAt(const QPoint& pos) const
 {
+    return objectAt(QPointF(pos));
+}
+
+QString RenderViewWidget::objectAt(const QPointF& pos) const
+{
     if (QThread::currentThread() != thread() || !m_impl->input || !m_impl->scene ||
-        sceneRevision() != m_impl->scene->revision() || !rect().contains(pos)) return {};
-    const auto scale = m_impl->input->devicePixelRatio();
-    return m_impl->pipeline.pick(qRound(pos.x()*scale), qRound(pos.y()*scale));
+        sceneRevision() != m_impl->scene->revision()) return {};
+    return m_impl->pipeline.pick(pos, m_impl->input->size());
 }
 
 bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
@@ -176,7 +180,7 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
     if (watched != m_impl->input || !m_impl->scene) return false;
     auto* mouse = dynamic_cast<QMouseEvent*>(event);
     if (!mouse) return false;
-    const auto pos = mouse->position().toPoint();
+    const auto pos = mouse->position();
     if (event->type() == QEvent::MouseButtonPress) {
         m_impl->clicking = mouse->button() == Qt::LeftButton;
         m_impl->press = pos;

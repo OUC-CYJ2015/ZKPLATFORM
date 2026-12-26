@@ -21,6 +21,7 @@ public:
     bool isReady() const;
     quint64 sceneRevision() const;
     QString objectAt(const QPoint& position) const;
+    QString objectAt(const QPointF& position) const;
     QString deviceName() const;
     unsigned diagnosticId() const;
     quint64 completedFrames() const;

@@ -1,4 +1,5 @@
 #include "RenderPipeline_p.h"
+#include "ViewportRay_p.h"
 #include "RenderTrace_p.h"
 
 #include <vsg/all.h>
@@ -110,11 +111,11 @@ bool RenderPipeline::syncScene(const SceneModel& model)
     }
 }
 
-QString RenderPipeline::pick(int x, int y) const
+QString RenderPipeline::pick(QPointF pos, QSize logical) const
 {
     if (!ready() || !m_batch.node) return {};
-    auto ray = vsg::LineSegmentIntersector::create(*m_camera, x, y);
-    return m_batch.pick(*ray);
+    auto ray = viewportRay(*m_camera, pos, logical);
+    return ray ? m_batch.pick(*ray) : QString{};
 }
 
 bool RenderPipeline::setVisible(SceneLayer layer, bool visible)

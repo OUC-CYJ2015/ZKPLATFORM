@@ -1,6 +1,8 @@
 #pragma once
 
 #include "SceneBatch_p.h"
+#include <QPointF>
+#include <QSize>
 #include <vsg/app/Camera.h>
 #include <vsg/app/RenderGraph.h>
 #include <vsg/app/Trackball.h>
@@ -20,7 +22,7 @@ public:
     bool setVisible(SceneLayer layer, bool visible);
     const SceneLayers& layers() const { return m_layers; }
     bool syncScene(const SceneModel& model);
-    QString pick(int x, int y) const;
+    QString pick(QPointF pos, QSize logical) const;
     quint64 sceneRevision() const { return m_batch.revision; }
     void resetCamera();
     bool setBackground(VkClearColorValue color);

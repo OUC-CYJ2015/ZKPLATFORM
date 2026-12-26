@@ -10,3 +10,9 @@ foreach(pattern IN ITEMS array mixed)
     add_test(NAME ZKBenchmark_${pattern} COMMAND ZKSceneBenchmark --count 1000 --pattern ${pattern})
     set_tests_properties(ZKBenchmark_${pattern} PROPERTIES TIMEOUT 60)
 endforeach()
+
+add_executable(ZKViewportRayTests ViewportRayTests.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../Platform/ZKRender/SceneBatch.cpp")
+target_link_libraries(ZKViewportRayTests PRIVATE ZKRender vsg::vsg)
+add_test(NAME ZKViewportRayTests COMMAND ZKViewportRayTests)
+set_tests_properties(ZKViewportRayTests PROPERTIES TIMEOUT 120)
