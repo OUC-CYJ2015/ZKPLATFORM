@@ -31,4 +31,5 @@ install(
     FILES_MATCHING
         PATTERN "*.h"
         PATTERN "*.hpp"
+        PATTERN "*_p.h" EXCLUDE
 )

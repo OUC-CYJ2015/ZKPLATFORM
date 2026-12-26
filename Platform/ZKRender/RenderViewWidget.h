@@ -1,11 +1,13 @@
 #pragma once
 
 #include "zkrender_global.h"
+#include "SceneLayer.h"
 #include <QString>
 #include <QWidget>
 #include <memory>
 
 class QColor;
+namespace vsg { class Node; }
 
 class ZKRENDER_EXPORT RenderViewWidget : public QWidget
 {
@@ -13,6 +15,14 @@ class ZKRENDER_EXPORT RenderViewWidget : public QWidget
 public:
     explicit RenderViewWidget(QWidget* parent = nullptr);
     ~RenderViewWidget() override;
+
+    // GUI thread only. Supply a ref-counted VSG subtree, or nullptr to clear.
+    bool isReady() const;
+    bool setLayerContent(ZKRender::SceneLayer layer, vsg::Node* node);
+    bool hasLayerContent(ZKRender::SceneLayer layer) const;
+    bool setLayerVisible(ZKRender::SceneLayer layer, bool visible);
+    bool isLayerVisible(ZKRender::SceneLayer layer) const;
+    void resetCamera();
 
     bool setViewCubeLocale(const QString& locale);
     bool setViewCubeRenderMode(const QString& mode);

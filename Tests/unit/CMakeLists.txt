@@ -1,4 +1,17 @@
-if(NOT TARGET ZKApp)
+add_executable(ZKSceneLayersTests SceneLayersTests.cpp)
+target_include_directories(ZKSceneLayersTests PRIVATE "${PROJECT_SOURCE_DIR}/Platform/ZKRender")
+target_link_libraries(ZKSceneLayersTests PRIVATE vsg::vsg)
+add_test(NAME ZKSceneLayersTests COMMAND ZKSceneLayersTests)
+
+option(ZK_TEST_VULKAN_VIEW "Run windowed Qt/Vulkan viewport tests" OFF)
+if(ZK_TEST_VULKAN_VIEW)
+    add_executable(ZKRenderViewTests RenderViewTests.cpp)
+    target_link_libraries(ZKRenderViewTests PRIVATE ZKRender vsg::vsg)
+    add_test(NAME ZKRenderViewTests COMMAND ZKRenderViewTests)
+    set_tests_properties(ZKRenderViewTests PROPERTIES TIMEOUT 30)
+endif()
+
+if(NOT TARGET ZKApp OR NOT EXISTS "${PROJECT_SOURCE_DIR}/Platform/ZKAppTests/main.cpp")
     return()
 endif()
 
