@@ -106,3 +106,7 @@ ctest --test-dir out/build/fix-d1503c2 -C Release --output-on-failure
 ## 多视口焦点与验收
 
 渲染容器保持 Qt::NoFocus。嵌入窗口仅在鼠标按下时显式请求激活，再交给 vsgQt 处理。禁止在批量显示、Resize 或每帧刷新时循环强制激活。操作系统输入焦点与应用的 MDI 命令目标分别管理。详见 [F01-03 实机验收](F01-03-07.md#实机验收归档)。
+
+## 主窗口接入
+
+嵌入窗口通过 RenderViewWidget::installInputEventFilter 接入宿主的输入策略。宿主负责确定当前 MDI 子窗及命令目标，渲染层保留鼠标按下激活及普通键鼠输入。详见 [F01-04 多视口交互与复测](F01-04.md)。

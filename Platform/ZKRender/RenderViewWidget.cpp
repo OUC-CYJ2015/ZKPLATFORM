@@ -6,6 +6,7 @@
 #include <vsg/vk/PhysicalDevice.h>
 #include <QDebug>
 #include <QEvent>
+#include <QPointer>
 #include <vsgQt/Window.h>
 #include <QColor>
 #include <QThread>
@@ -60,6 +61,7 @@ struct RenderViewWidget::Impl
 {
     vsg::ref_ptr<vsg::Device> device;
     ZKRender::RenderPipeline pipeline;
+    QPointer<QWindow> input;
 };
 
 RenderViewWidget::RenderViewWidget(QWidget* parent)
@@ -86,6 +88,8 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
     const auto id = diagnosticId();
     ZKRender::traceStage(id, "window.create.begin");
     auto* window = new ViewportWindow(m_impl->pipeline.viewer(), traits);
+    window->setObjectName(QStringLiteral("zk.render.input"));
+    m_impl->input = window;
     QWidget* container = QWidget::createWindowContainer(window, this);
     // Avoid focus transfers between containers during simultaneous top-level shows.
     container->setFocusPolicy(Qt::NoFocus);
@@ -166,6 +170,11 @@ bool RenderViewWidget::setLayerVisible(ZKRender::SceneLayer layer, bool visible)
 bool RenderViewWidget::isLayerVisible(ZKRender::SceneLayer layer) const
 {
     return isReady() && m_impl->pipeline.layers().visible(layer);
+}
+
+void RenderViewWidget::installInputEventFilter(QObject* filter)
+{
+    if (filter && m_impl->input) m_impl->input->installEventFilter(filter);
 }
 
 void RenderViewWidget::resetCamera()

@@ -27,6 +27,8 @@ public:
     bool setLayerVisible(ZKRender::SceneLayer layer, bool visible);
     bool isLayerVisible(ZKRender::SceneLayer layer) const;
     void resetCamera();
+    // GUI thread only. The host owns the filter, the viewport owns the input window.
+    void installInputEventFilter(QObject* filter);
 
     bool setViewCubeLocale(const QString& locale);
     bool setViewCubeRenderMode(const QString& mode);

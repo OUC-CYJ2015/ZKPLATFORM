@@ -1,5 +1,7 @@
 #include "stdafx.h"
 #include "ZKMainWindow.h"
+#include "ZKViewportInput_p.h"
+#include <QSignalBlocker>
 #include "CommandService.h"
 #include "ProjectDocumentService.h"
 #include "ZKDocument.h"
@@ -95,10 +97,14 @@ ZKMainWindow::ZKMainWindow(QWidget* parent)
 
 	statusBar()->addWidget(m_projectLabel);
 	statusBar()->addWidget(m_modeLabel);
+	m_viewportLabel = new QLabel(this);
+	m_viewportLabel->setObjectName(QStringLiteral("zk.status.viewport"));
+	statusBar()->addWidget(m_viewportLabel);
 	statusBar()->addPermanentWidget(m_statusLabel, 1);
 
 	setupRibbonUi();
 	setupConnections();
+	ZKViewportInput::installShortcuts(m_workspace);
 	if (ZKRes::applyTheme(ZKRes::ThemeMode::Dark)) 
 	{
 		setRibbonTheme(ZKRibbonTheme::RibbonThemeDark2);
@@ -426,6 +432,7 @@ void ZKMainWindow::retranslateUi()
 	}
 
 	refreshDocumentContextUi();
+	if (m_viewportLabel && m_qualityPresetGroup) refreshCommandState();
 }
 
 void ZKMainWindow::applyUiLanguage(const QString& languageTag, bool persist)
@@ -763,8 +770,8 @@ void ZKMainWindow::setupConnections()
 		refreshCommandState();
 		// 推迟到下一事件循环再创建：先让本帧完成 Ribbon/状态栏/MDI 布局刷新，再卡 OpenGL 首建。
 		const QPointer<ZKMainWindow> me(this);
-		QTimer::singleShot(0, this, [this, me]() {
-			if (!me) {
+		QTimer::singleShot(0, this, [this, me, project = QPointer<ZKApp::ZKDocument>(doc)]() {
+			if (!me || !project || m_projectDocuments->currentProject() != project) {
 				return;
 			}
 			m_default3DViewportPending = false;
@@ -813,20 +820,23 @@ void ZKMainWindow::setupConnections()
 		refreshCommandState();
 	});
 
-	connect(m_workspace, &QMdiArea::subWindowActivated, this, [this](QMdiSubWindow* sub) {
+	connect(m_workspace, &QMdiArea::subWindowActivated, this, [this](QMdiSubWindow*) {
+		if (m_isShuttingDown) return;
 		configureWorkspaceTabBar();
-		if (sub && m_renderViewIds.contains(sub)) {
-			m_lastRenderSubWindow = sub;
-		}
-		if (sub) {
-			const ZKViewportManager::ViewportInfo info = m_viewportManager.viewportInfo(sub);
-			if (!info.id.isEmpty()) {
-				setStatusText(tr("当前视口: %1 (%2)").arg(info.name, info.id));
-			}
-		}
-		highlightActiveViewportInDocumentTree(sub);
 		refreshCommandState();
 	});
+	auto selectViewport = [this](QTreeWidgetItem* item, int) {
+		const QString id = item ? item->data(0, Qt::UserRole).toString() : QString();
+		if (id.isEmpty()) return;
+		for (auto* sub : m_workspace->subWindowList()) {
+			if (m_viewportManager.viewportInfo(sub).id != id) continue;
+			if (sub->isMinimized()) sub->showNormal();
+			m_workspace->setActiveSubWindow(sub);
+			break;
+		}
+	};
+	connect(m_documentTree, &QTreeWidget::itemClicked, this, selectViewport);
+	connect(m_documentTree, &QTreeWidget::itemActivated, this, selectViewport);
 
 	bindDocumentSignals(nullptr);
 }
@@ -881,7 +891,7 @@ void ZKMainWindow::refreshCommandState()
 	}
 	const bool hasDoc = m_projectDocuments->hasActiveProject();
 	const bool hasAnyViewport = m_viewportManager.hasViewport();
-	const bool hasActiveViewport = m_viewportManager.hasActiveViewport(m_workspace->activeSubWindow());
+	const bool hasActiveViewport = currentViewport() != nullptr;
 	if (m_actionClose) {
 		m_actionClose->setEnabled(hasDoc);
 	}
@@ -906,46 +916,58 @@ void ZKMainWindow::refreshCommandState()
 	if (m_actionSyncCameraPlaceholder) {
 		m_actionSyncCameraPlaceholder->setEnabled(hasDoc && hasAnyViewport);
 	}
-	const bool hasAnyRenderViewport = !m_renderViewIds.isEmpty();
-	if (m_actionBackgroundBlack) {
-		m_actionBackgroundBlack->setEnabled(hasAnyRenderViewport);
-	}
-	if (m_actionBackgroundWhite) {
-		m_actionBackgroundWhite->setEnabled(hasAnyRenderViewport);
-	}
-	if (m_actionBackgroundDeepBlueGray) {
-		m_actionBackgroundDeepBlueGray->setEnabled(hasAnyRenderViewport);
-	}
-	if (m_actionAtmosphereToggle) {
-		m_actionAtmosphereToggle->setEnabled(hasAnyRenderViewport);
-	}
-	if (m_actionCloudToggle) {
-		m_actionCloudToggle->setEnabled(hasAnyRenderViewport);
-	}
-	if (m_actionQualityPerformance) {
-		m_actionQualityPerformance->setEnabled(hasAnyRenderViewport);
-	}
-	if (m_actionQualityBalanced) {
-		m_actionQualityBalanced->setEnabled(hasAnyRenderViewport);
-	}
-	if (m_actionQualityQuality) {
-		m_actionQualityQuality->setEnabled(hasAnyRenderViewport);
-	}
+	syncViewportUi();
 }
 
-QMdiSubWindow* ZKMainWindow::targetSubWindowForRenderBackground() const
+QMdiSubWindow* ZKMainWindow::currentViewport() const
 {
-	if (!m_workspace || m_renderViewIds.isEmpty()) {
-		return nullptr;
+	if (m_isShuttingDown || !m_projectDocuments->hasActiveProject()) return nullptr;
+	auto* sub = ZKViewportInput::current(m_workspace);
+	return m_viewportManager.hasActiveViewport(sub) ? sub : nullptr;
+}
+
+QMdiSubWindow* ZKMainWindow::currentRenderViewport() const
+{
+	auto* sub = currentViewport();
+	if (!sub || !m_renderViewService) return nullptr;
+	const auto id = m_renderViewIds.value(sub);
+	return !id.isEmpty() && m_renderViewService->widget(id) == sub->widget() ? sub : nullptr;
+}
+
+void ZKMainWindow::syncViewportUi()
+{
+	auto* sub = currentViewport();
+	const auto info = m_viewportManager.viewportInfo(sub);
+	const auto title = sub ? QStringLiteral("%1 (%2)").arg(info.name, info.id) : tr("无");
+	m_viewportLabel->setText(tr("当前视口: %1").arg(title));
+	if (sub) highlightActiveViewportInDocumentTree(sub);
+	else if (m_documentTree->currentItem() &&
+	         !m_documentTree->currentItem()->data(0, Qt::UserRole).toString().isEmpty())
+		m_documentTree->setCurrentItem(nullptr);
+	if (m_documentPropertyTable->rowCount() >= 2) {
+		m_documentPropertyTable->setRowCount(3);
+		m_documentPropertyTable->setItem(2, 0, new QTableWidgetItem(tr("当前视口")));
+		m_documentPropertyTable->setItem(2, 1, new QTableWidgetItem(title));
 	}
-	QMdiSubWindow* active = m_workspace->activeSubWindow();
-	if (active && m_renderViewIds.contains(active)) {
-		return active;
-	}
-	if (m_lastRenderSubWindow && m_renderViewIds.contains(m_lastRenderSubWindow.data())) {
-		return m_lastRenderSubWindow.data();
-	}
-	return m_renderViewIds.constBegin().key();
+
+	auto* target = currentRenderViewport();
+	auto* view = target ? qobject_cast<RenderViewWidget*>(target->widget()) : nullptr;
+	const auto preset = m_backgrounds.value(target, RenderBackgroundPreset::Black);
+	for (auto* action : m_viewportBackgroundGroup->actions()) action->setEnabled(view != nullptr);
+	m_actionBackgroundBlack->setChecked(view && preset == RenderBackgroundPreset::Black);
+	m_actionBackgroundWhite->setChecked(view && preset == RenderBackgroundPreset::White);
+	m_actionBackgroundDeepBlueGray->setChecked(view && preset == RenderBackgroundPreset::DeepBlueGray);
+	const auto syncLayer = [view](QAction* action, ZKRender::SceneLayer layer) {
+		const QSignalBlocker block(action);
+		const bool available = view && view->hasLayerContent(layer);
+		action->setEnabled(available);
+		action->setChecked(available && view->isLayerVisible(layer));
+	};
+	syncLayer(m_actionAtmosphereToggle, ZKRender::SceneLayer::Atmosphere);
+	syncLayer(m_actionCloudToggle, ZKRender::SceneLayer::Clouds);
+	// RenderViewService has no quality-dependent pipeline yet.
+	m_qualityPresetGroup->setEnabled(false);
+	for (auto* action : m_qualityPresetGroup->actions()) action->setChecked(false);
 }
 
 void ZKMainWindow::applyActiveViewportBackgroundPreset(RenderBackgroundPreset preset)
@@ -953,27 +975,15 @@ void ZKMainWindow::applyActiveViewportBackgroundPreset(RenderBackgroundPreset pr
 	if (!m_workspace || !m_renderViewService) {
 		return;
 	}
-	QMdiSubWindow* target = targetSubWindowForRenderBackground();
+	QMdiSubWindow* target = currentRenderViewport();
 	if (!target) {
 		setStatusText(tr("当前视口不支持背景预设"));
 		return;
 	}
 	const QString renderViewId = m_renderViewIds.value(target);
 	if (m_renderViewService->setBackgroundPreset(renderViewId, preset)) {
-		if (m_actionBackgroundBlack && m_actionBackgroundWhite && m_actionBackgroundDeepBlueGray) {
-			switch (preset) {
-			case RenderBackgroundPreset::White:
-				m_actionBackgroundWhite->setChecked(true);
-				break;
-			case RenderBackgroundPreset::DeepBlueGray:
-				m_actionBackgroundDeepBlueGray->setChecked(true);
-				break;
-			case RenderBackgroundPreset::Black:
-			default:
-				m_actionBackgroundBlack->setChecked(true);
-				break;
-			}
-		}
+		m_backgrounds.insert(target, preset);
+		syncViewportUi();
 		switch (preset) {
 		case RenderBackgroundPreset::White:
 			setStatusText(tr("已设置视口背景: 白色"));
@@ -988,6 +998,7 @@ void ZKMainWindow::applyActiveViewportBackgroundPreset(RenderBackgroundPreset pr
 		}
 	}
 	else {
+		syncViewportUi();
 		setStatusText(tr("视口背景设置失败"));
 	}
 }
@@ -997,7 +1008,7 @@ void ZKMainWindow::applyActiveViewportAtmosphereEnabled(bool enabled)
 	if (!m_workspace || !m_renderViewService) {
 		return;
 	}
-	QMdiSubWindow* target = targetSubWindowForRenderBackground();
+	QMdiSubWindow* target = currentRenderViewport();
 	if (!target) {
 		setStatusText(tr("当前视口不支持大气光照"));
 		return;
@@ -1007,6 +1018,7 @@ void ZKMainWindow::applyActiveViewportAtmosphereEnabled(bool enabled)
 		setStatusText(enabled ? tr("已开启大气光照") : tr("已关闭大气光照"));
 	}
 	else {
+		syncViewportUi();
 		setStatusText(tr("大气光照设置失败"));
 	}
 }
@@ -1016,7 +1028,7 @@ void ZKMainWindow::applyActiveViewportCloudEnabled(bool enabled)
 	if (!m_workspace || !m_renderViewService) {
 		return;
 	}
-	QMdiSubWindow* target = targetSubWindowForRenderBackground();
+	QMdiSubWindow* target = currentRenderViewport();
 	if (!target) {
 		setStatusText(tr("当前视口不支持体积云"));
 		return;
@@ -1026,6 +1038,7 @@ void ZKMainWindow::applyActiveViewportCloudEnabled(bool enabled)
 		setStatusText(enabled ? tr("已开启体积云") : tr("已关闭体积云"));
 	}
 	else {
+		syncViewportUi();
 		setStatusText(tr("体积云设置失败"));
 	}
 }
@@ -1035,7 +1048,7 @@ void ZKMainWindow::applyActiveViewportQualityPreset(RenderQualityPreset preset)
 	if (!m_workspace || !m_renderViewService) {
 		return;
 	}
-	QMdiSubWindow* target = targetSubWindowForRenderBackground();
+	QMdiSubWindow* target = currentRenderViewport();
 	if (!target) {
 		setStatusText(tr("当前视口不支持质量档"));
 		return;
@@ -1179,23 +1192,24 @@ void ZKMainWindow::createViewport(ZKViewportManager::ViewportType type)
 	const ZKViewportManager::ViewportInfo info = m_viewportManager.registerViewport(subWindow, type, viewportName);
 	subWindow->setWindowTitle(QStringLiteral("%1-%2").arg(info.name, info.id));
 	subWindow->resize(960, 600);
-	subWindow->showMaximized();
+	subWindow->setAttribute(Qt::WA_DeleteOnClose);
 	if (!renderViewId.isEmpty()) {
 		m_renderViewIds.insert(subWindow, renderViewId);
-		m_lastRenderSubWindow = subWindow;
 		m_renderViewService->resize(renderViewId, subWindow->size());
 		if (RenderViewWidget* renderViewWidget = qobject_cast<RenderViewWidget*>(page)) {
+			renderViewWidget->installInputEventFilter(new ZKViewportInput(subWindow));
 			applyViewCubeSettingsToRenderView(renderViewWidget);
 		}
 	}
 	connect(subWindow, &QObject::destroyed, this, [this, subWindow, viewportId = info.id]() {
-		if (m_lastRenderSubWindow == subWindow) {
-			m_lastRenderSubWindow = nullptr;
-		}
+		if (m_isShuttingDown) return;
+		m_backgrounds.remove(subWindow);
 		if (m_renderViewIds.contains(subWindow) && m_renderViewService) {
 			const QString renderViewId = m_renderViewIds.take(subWindow);
 			m_renderViewService->dispose(renderViewId);
 		}
+		// A deferred deletion from the previous project may reuse the same display ID.
+		if (!m_viewportManager.unregisterViewport(subWindow)) return;
 		if (m_documentTree) {
 			for (int i = 0; i < m_documentTree->topLevelItemCount(); ++i) {
 				QTreeWidgetItem* root = m_documentTree->topLevelItem(i);
@@ -1218,12 +1232,9 @@ void ZKMainWindow::createViewport(ZKViewportManager::ViewportType type)
 				}
 			}
 		}
-		m_viewportManager.unregisterViewport(subWindow);
-		if (m_isShuttingDown) {
-			return;
-		}
 		refreshCommandState();
 	});
+	subWindow->showMaximized();
 	page->show();
 	if (!renderViewId.isEmpty() && m_renderViewService) {
 		m_renderViewService->show(renderViewId);
@@ -1258,12 +1269,13 @@ void ZKMainWindow::createViewport(ZKViewportManager::ViewportType type)
 			m_documentTree->setCurrentItem(item);
 		}
 	}
+	refreshCommandState();
 	setStatusText(tr("已创建%1(%2)").arg(info.name, info.id));
 }
 
 void ZKMainWindow::closeCurrentViewport()
 {
-	if (QMdiSubWindow* sub = m_workspace->activeSubWindow()) {
+	if (QMdiSubWindow* sub = currentViewport()) {
 		sub->close();
 		setStatusText(tr("当前视口已关闭"));
 	}
@@ -1274,7 +1286,7 @@ void ZKMainWindow::closeCurrentViewport()
 
 void ZKMainWindow::closeAllViewports()
 {
-	m_lastRenderSubWindow = nullptr;
+	m_backgrounds.clear();
 	m_workspace->closeAllSubWindows();
 	m_viewportManager.clear();
 }

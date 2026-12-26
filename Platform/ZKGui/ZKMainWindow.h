@@ -4,7 +4,7 @@
 #include <QHash>
 #include <QByteArray>
 #include <QPointer>
-#include <zkapp_global.h>
+#include <zkgui_global.h>
 #include <ZKRibbonMainWindow.h>
 #include <IRenderViewService.h>
 #include "ZKViewportManager.h"
@@ -77,8 +77,9 @@ private:
 	void showDocumentPanelPlaceholder();
 	void highlightActiveViewportInDocumentTree(QMdiSubWindow* subWindow);
 	void configureWorkspaceTabBar();
-	/** 背景预设应用目标：优先当前激活且含渲染的 MDI 子窗，否则最近一次的渲染子窗，否则任意一个。 */
-	QMdiSubWindow* targetSubWindowForRenderBackground() const;
+	QMdiSubWindow* currentViewport() const;
+	QMdiSubWindow* currentRenderViewport() const;
+	void syncViewportUi();
 protected:
 	void changeEvent(QEvent* event) override;
 	void closeEvent(QCloseEvent* event) override;
@@ -127,8 +128,8 @@ private:
 	ZKViewportManager m_viewportManager;
 	IRenderViewService* m_renderViewService;
 	QHash<QMdiSubWindow*, QString> m_renderViewIds;
-	/** 最近一次激活过的、且带 OSG 渲染的 MDI 子窗（Ribbon 点击后 activeSubWindow 可能为空，用于回退）。 */
-	QPointer<QMdiSubWindow> m_lastRenderSubWindow;
+	QHash<QMdiSubWindow*, RenderBackgroundPreset> m_backgrounds;
+	QLabel* m_viewportLabel = nullptr;
 	QDockWidget* m_documentDock;
 	QDockWidget* m_sideDock;
 	QTreeWidget* m_documentTree;
