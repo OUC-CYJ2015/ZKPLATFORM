@@ -83,6 +83,7 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
             return;
         }
         m_impl->device = device;
+        m_impl->pipeline.viewer()->attach(window);
     } catch (const vsg::Exception& error) {
         qWarning() << "ZKRender: viewport initialization failed:" << error.result << error.message.c_str();
     }
@@ -93,6 +94,11 @@ RenderViewWidget::~RenderViewWidget() = default;
 bool RenderViewWidget::isReady() const
 {
     return m_impl->device && m_impl->pipeline.ready();
+}
+
+quint64 RenderViewWidget::completedFrames() const
+{
+    return m_impl->pipeline.viewer()->completedFrames();
 }
 
 bool RenderViewWidget::sharesDeviceWith(const RenderViewWidget& other) const

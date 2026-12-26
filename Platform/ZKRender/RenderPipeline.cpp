@@ -15,11 +15,6 @@ vsg::ref_ptr<vsg::LookAt> homeView()
 }
 }
 
-RenderPipeline::~RenderPipeline()
-{
-    m_viewer->timer.stop();
-}
-
 void RenderPipeline::initialize(vsg::ref_ptr<vsg::Window> window)
 {
     window->getOrCreateDevice();
@@ -46,8 +41,6 @@ void RenderPipeline::initialize(vsg::ref_ptr<vsg::Window> window)
 
     m_viewer->continuousUpdate = false;
     m_viewer->compile();
-    m_viewer->setInterval(16);
-    m_viewer->request();
 }
 
 bool RenderPipeline::ready() const

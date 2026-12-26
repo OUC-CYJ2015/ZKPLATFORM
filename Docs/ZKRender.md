@@ -43,11 +43,22 @@ bool updateBuildings(IRenderViewService& views, const QString& id,
 - 保留 F01-01 的 `VSG_MAX_DEVICES=4`。这是逻辑设备数量配置。窗口仍需各自的显存与系统资源。替换旧图层时的设备等待可能影响同一服务的其他窗口。
 - 实际帧率、显存占用及多个窗口呈现效果需要实机测量。
 
+## F01-03 集中刷新与阻塞诊断
+
+Windows 基线 1351aa2 在五窗集中刷新和关闭首窗后四窗集中刷新时挂起。分步诊断可以出帧，但尚未取得原始挂起调用栈。以下修改保留集中请求和设备共享，实际效果需在原环境复测。
+
+- GUI 线程共用一个 FrameScheduler。每个视口最多有一个待处理请求，每次定时回调只推进一个视口。活动窗口可优先一次，之后保留普通队列的处理机会。渲染中新增的请求在返回 Qt 后处理，已销毁对象的请求作废。
+- ScheduledViewer 跳过未曝光、隐藏、最小化和零尺寸窗口。检查前一帧围栏状态，单次取图等待上限 1 ms。未就绪时让出事件循环，保留输入事件。连续 60 次自动重试后停止自动排队并输出警告。
+- 该实现针对 VSG 1.1.11 的单窗口、单线程 Viewer。提交失败或无命令缓冲时停止该视口的渲染，避免呈现等待未触发的信号量。升级 VSG 或启用多线程时需要重新核对提交路径。
+- 取图等待上限不覆盖驱动内部的提交、呈现或交换链重建。若窗口测试超时，请保留 CTest 输出中最后一条阶段日志和挂起时 GUI 线程调用栈。
+
 ## 回归验证
 
 启用 `ZK_BUILD_TESTS=ON`。仅有 Vulkan 驱动时可设置 `ZK_TEST_VULKAN_DEVICE=ON`。在 Windows 实机沿用 F01-01 的配置，设置 `ZK_TEST_VULKAN_VIEW=ON` 即同时启用设备测试和窗口测试。工具链路径使用仓库根目录下的 `triplets/msvc-force.cmake`，如旧缓存仍指向 `.workbuddy`，请先按新路径重新配置。按实际目录运行以下命令。
 
 ```powershell
+# 首次应用修复需重新运行 CMake，以纳入 ScheduledViewer.cpp。沿用已配置的构建目录。
+cmake -S . -B out/build/develop-53 -DZK_BUILD_TESTS=ON -DZK_TEST_VULKAN_VIEW=ON
 cmake --build out/build/develop-53 --config Release
 ctest --test-dir out/build/develop-53 -C Release --output-on-failure
 ```
@@ -55,7 +66,11 @@ ctest --test-dir out/build/develop-53 -C Release --output-on-failure
 | 测试 | 验证范围 |
 | --- | --- |
 | ZKSceneLayersTests | 无窗口，检查图层显隐、替换和相互隔离 |
+| ZKFrameSchedulerTests | 无窗口，检查重复请求合并、优先级、失效对象、嵌套事件循环及帧内再次请求 |
 | ZKRenderDeviceTests | 无窗口，检查首份配置释放后的设备存活，16 份后续配置复用同一缓冲区与内存绑定，设备上限允许时还检查拒绝不同设备 |
-| ZKRenderViewTests | 实际打开五个窗口，核对设备身份、图层独立性、首窗关闭后继续操作、补开窗口及全部关闭后重开 |
+| ZKRenderViewTests | 实际打开五个窗口，核对设备身份、图层独立性、首窗关闭后继续操作、补开窗口及全部关闭后重开，再进行 20 轮双窗创建、刷新和销毁 |
 
 窗口测试使用空 Group，不能验证画面质量。请另用实际工程检查缩放、深度遮挡、背景切换及关闭重开。
+
+
+窗口测试保留 30 秒总超时，批量请求发出后核对每个目标视口的成功呈现计数，每批等待上限 3 秒。CTest 为该测试开启 `ZK_RENDER_TRACE=1`。日志按 Viewer 地址、帧序号和相对毫秒数区分各窗口，记录 fence、advance、acquire、events、update、submit、present、complete 等阶段。成功呈现计数表示呈现请求已被接受，不代表显示器已扫描输出。实际运行目录若为 `out/build/develop-triplets`，请将命令中的目录统一替换。
