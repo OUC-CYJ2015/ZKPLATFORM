@@ -415,13 +415,27 @@ viewport->setViewDirection(zk::application::uicomponent::ViewDirection::Isometri
 
 ### 分支策略
 
-- `main` — 稳定发布分支
-- `develop` — 开发集成分支
-- `feature/<name>` — 功能开发分支
-- `hotfix/<name>` — 紧急修复分支
-- `release/<version>` — 版本发布分支
+每项任务使用独立分支，通过 Pull Request（PR）审查后合并。禁止直接向 `main` 推送开发提交。
 
+| 分支 | 用途 | 命名示例 |
+| --- | --- | --- |
+| `main` | 保存稳定发布版本 | — |
+| `develop` | 集成已审查的开发成果 | — |
+| `feature/<name>` | 开发新功能 | `feature/viewcube` |
+| `fix/<name>` | 修复日常开发和测试中发现的缺陷 | `fix/viewport-resize` |
+| `refactor/<name>` | 重构现有代码 | `refactor/zk-render-architecture` |
+| `docs/<name>` | 编写和维护文档 | `docs/branch-workflow` |
+| `hotfix/<name>` | 紧急修复已发布版本 | `hotfix/project-save` |
+| `release/<version>` | 准备并验证待发布版本 | `release/1.0.0` |
 
+#### 开发与合并流程
+
+1. 从最新的 `develop` 创建任务分支。若尚未建立 `develop`，则从 `main` 创建分支。
+2. 完成修改，按上方提交规范提交并推送至任务分支。
+3. 向 `develop`（尚未建立时为 `main`）发起 PR，说明修改内容、影响范围、验证结果及尚未验证的事项。
+4. 由仓库负责人确认后合并。
+
+发布时从 `develop` 创建 `release/<version>`，紧急修复时从 `main` 创建 `hotfix/<name>`。两类分支均通过 PR 合入 `main`，并将相关修改同步到已有的 `develop`。
 
 ## 环境配置要求
 
