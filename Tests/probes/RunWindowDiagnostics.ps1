@@ -19,10 +19,24 @@ function Invoke-DiagnosticProcess($exe, $arguments, $cwd, $log, $timeoutMs) {
     $info.UseShellExecute = $false
     $info.RedirectStandardError = $true
     $info.RedirectStandardOutput = $true
-    $info.EnvironmentVariables['ZK_RENDER_TRACE'] = '1'
-    $info.EnvironmentVariables['QT_FORCE_STDERR_LOGGING'] = '1'
-    $info.EnvironmentVariables['ZK_PROBE_DUMP'] = ([int]$CaptureDump.IsPresent).ToString()
-    if ($CaptureDump) { $info.EnvironmentVariables['ZK_DUMP_DIR'] = $privateDir }
+    # Windows PowerShell 5.1 can expose a null first read or a partial dictionary.
+    # Keep the parent's process environment intact, including MSVC TMP/TEMP.
+    $null = $info.EnvironmentVariables
+    $childEnv = $info.EnvironmentVariables
+    if ($null -eq $childEnv) { throw 'Cannot initialize child environment' }
+    $parentEnv = [Environment]::GetEnvironmentVariables([EnvironmentVariableTarget]::Process)
+    foreach ($key in $parentEnv.Keys) {
+        if (!$childEnv.ContainsKey($key)) { $childEnv[$key] = $parentEnv[$key] }
+    }
+    foreach ($key in 'TMP','TEMP','PATH','INCLUDE','LIB') {
+        if ($parentEnv.Contains($key) -and $childEnv[$key] -cne $parentEnv[$key]) {
+            throw "Child environment mismatch for $key"
+        }
+    }
+    $childEnv['ZK_RENDER_TRACE'] = '1'
+    $childEnv['QT_FORCE_STDERR_LOGGING'] = '1'
+    $childEnv['ZK_PROBE_DUMP'] = ([int]$CaptureDump.IsPresent).ToString()
+    if ($CaptureDump) { $childEnv['ZK_DUMP_DIR'] = $privateDir }
     $proc = New-Object System.Diagnostics.Process
     $proc.StartInfo = $info
     try {
@@ -50,7 +64,7 @@ if ($ProbeOnly) {
     $dir = [IO.Path]::GetFullPath($ReportDir)
 } else {
     $Build = (Resolve-Path -LiteralPath $Build).Path
-    $dir = Join-Path $Build "Testing/F01-03-05/$tag"
+    $dir = Join-Path $Build "Testing/F01-03-06/$tag"
 }
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 Write-Host "Report directory $dir"
@@ -65,15 +79,20 @@ if (!$ProbeOnly) {
     if ($buildCode -ne '0') { throw "Build failed. See $dir/build.log" }
     $qt, $render = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Build "WindowDiagnostics-$Config.txt")
 }
+$variants = @('Strong','NoFocus','Click','Passive','Serial','Grid','Candidate')
+$controls = @('single','five','stagger','activate')
 $cases = @(1..8 | ForEach-Object { "EX0$_" })
 if (!$ProbeOnly) {
-    $cases = @('single','five','stagger','activate') + $cases
+    $cases = $controls + $cases
     foreach ($n in 1..5) { $cases += @("T$n","Q$n") }
+    foreach ($n in 3,5) {
+        foreach ($variant in $variants) { $cases += "$variant$n" }
+    }
 }
 $failures = 0
 foreach ($case in $cases) {
     $exe = $render
-    if ($case -notmatch '^(EX0|T|Q)\d$') { $exe = $qt }
+    if ($controls -contains $case) { $exe = $qt }
     $log = Join-Path $dir "$case.log"
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $code = Invoke-DiagnosticProcess $exe $case $dir $log 25000
@@ -83,7 +102,10 @@ foreach ($case in $cases) {
     elseif ($code -eq '3' -and (Select-String -LiteralPath $log -Pattern "^RESULT $case UNSUPPORTED " -Quiet)) { $state = 'UNSUPPORTED' }
     elseif ($code -eq 'timeout') { $state = 'TIMEOUT' }
     if ($state -ne 'PASS') { $failures++ }
-    $row = [pscustomobject]@{case=$case;status=$state;exitCode=$code;ms=$clock.ElapsedMilliseconds;log="$case.log"}
+    $focus = Select-String -LiteralPath $log -Pattern '^focusSummary ' | Select-Object -Last 1
+    $timing = Select-String -LiteralPath $log -Pattern '^nativeTiming ' | Select-Object -Last 1
+    $inputPass = @(Select-String -LiteralPath $log -Pattern '^input PASS ').Count
+    $row = [pscustomobject]@{case=$case;status=$state;exitCode=$code;ms=$clock.ElapsedMilliseconds;log="$case.log";focus=$focus.Line;native=$timing.Line;inputChecks=$inputPass}
     if ($case -eq $cases[0]) { $row | Export-Csv "$dir/summary.csv" -NoTypeInformation -Encoding UTF8 }
     else { $row | Export-Csv "$dir/summary.csv" -Append -NoTypeInformation -Encoding UTF8 }
     Write-Host "$case $state ($code)"
@@ -110,6 +132,11 @@ if (!$ProbeOnly) {
         $timer = ($rows | Where-Object { $_.case -eq "T$n" }).status
         $queued = ($rows | Where-Object { $_.case -eq "Q$n" }).status
         $matrix += "views=$n timer=$timer queued=$queued"
+    }
+    foreach ($variant in $variants) {
+        $three = ($rows | Where-Object { $_.case -eq "${variant}3" }).status
+        $five = ($rows | Where-Object { $_.case -eq "${variant}5" }).status
+        $matrix += "variant=$variant views3=$three views5=$five"
     }
 }
 @("probes=$($cases.Count) nonPass=$failures ctestExit=$testExit tests=$count") + $matrix + $results |

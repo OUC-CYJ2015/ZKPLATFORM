@@ -5,7 +5,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <dbghelp.h>
+#include "WindowMessageTrace.h"
 #endif
 
 #include <QAbstractNativeEventFilter>
@@ -35,12 +35,19 @@ public:
             if (++ticks % 10 == 1) sample();
         });
         pulse.start(25);
+        connect(&app, &QGuiApplication::focusWindowChanged, this, [this](QWindow* window) {
+            const auto n = ++switches;
+            if (n <= 32 || !(n & (n-1)))
+                std::fprintf(stderr, "%lldms focusWindow count=%u target=%p\n",
+                             elapsed(), n, static_cast<void*>(window));
+        });
         app.installNativeEventFilter(this);
         app.installEventFilter(this);
         auto* dispatcher = QAbstractEventDispatcher::instance();
         connect(dispatcher, &QAbstractEventDispatcher::aboutToBlock, this, [this] { mark("aboutToBlock"); });
         connect(dispatcher, &QAbstractEventDispatcher::awake, this, [this] { mark("awake"); });
 #ifdef _WIN32
+        timing.install();
         std::fprintf(stderr, "GUI thread id=%lu\n", GetCurrentThreadId());
 #endif
     }
@@ -75,6 +82,15 @@ public:
                          static_cast<void*>(target), e.count, e.first);
         }
         switch (event->type()) {
+        case QEvent::FocusIn: case QEvent::FocusOut:
+        case QEvent::WindowActivate: case QEvent::WindowDeactivate: {
+            const auto n = ++focusEvents;
+            mark("focus", unsigned(event->type()), target);
+            if (n <= 64 || !(n & (n-1)))
+                std::fprintf(stderr, "%lldms focusEvent count=%u type=%d target=%p\n",
+                             elapsed(), n, int(event->type()), static_cast<void*>(target));
+            break;
+        }
         case QEvent::Show: case QEvent::Hide: case QEvent::Resize:
         case QEvent::Expose: case QEvent::PlatformSurface: case QEvent::Timer:
         case QEvent::Paint: case QEvent::UpdateRequest:
@@ -147,10 +163,18 @@ private:
     }
     void heartbeat() const
     {
+        std::fprintf(stderr, "focusSummary changes=%u events=%u\n", switches.load(), focusEvents.load());
+#ifdef _WIN32
+        timing.report();
+#endif
         const auto previous = last.load();
         std::fprintf(stderr, "heartbeat ticks=%u maxGapMs=%lld currentGapMs=%lld\n",
                      ticks.load(), longest.load(), elapsed()-previous);
     }
+    std::atomic<unsigned> switches{0}, focusEvents{0};
+#ifdef _WIN32
+    WindowMessageTrace timing;
+#endif
     QTimer pulse;
     std::atomic<unsigned> ticks{0};
     std::atomic<long long> last{0}, longest{0};

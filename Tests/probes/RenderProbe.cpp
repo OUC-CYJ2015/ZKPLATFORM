@@ -8,6 +8,9 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QScreen>
+#include <QGridLayout>
+#include <QKeyEvent>
+#include <QMouseEvent>
 #include <QTimer>
 #include <QVariant>
 #include <QVBoxLayout>
@@ -152,8 +155,33 @@ struct BasicWindows
     }
 };
 
-// The production-view cases use the same two warm-up frames and five-window
-// batch. Only visibility, layout or the event-loop driver changes.
+void pollOnce();
+
+enum class Variant { Original, Strong, NoFocus, Click, Passive, Serial, Grid, Candidate };
+
+// Probe-only candidate. The container does not claim focus at show time.
+// A mouse press on the embedded window explicitly activates that window.
+class ActivateOnPress : public QObject
+{
+    bool eventFilter(QObject* target, QEvent* e) override
+    {
+        if (e->type() == QEvent::MouseButtonPress)
+            static_cast<QWindow*>(target)->requestActivate();
+        return false;
+    }
+};
+
+template<class T>
+void deliver(vsgQt::Window* window, QEvent& event)
+{
+    require(window && window->windowAdapter, "input target missing");
+    auto& events = window->windowAdapter->bufferedEvents;
+    const auto size = events.size();
+    QCoreApplication::sendEvent(window, &event);
+    require(events.size() > size && dynamic_cast<T*>(events.back().get()), "input not translated by vsgQt");
+}
+
+// Use the same first-window warmup and batch requests as T3/T5.
 class Batch
 {
     std::unique_ptr<IRenderViewService> service{ZKRender::createRenderViewService()};
@@ -165,9 +193,15 @@ class Batch
     int count;
     QRect screen;
     QString firstId;
+    Variant variant;
+    std::unique_ptr<QWidget> host;
+    QGridLayout* grid = nullptr;
+    ActivateOnPress activate;
+    std::vector<vsgQt::Window*> children;
 
     void add()
     {
+        const auto previous = variant == Variant::Candidate ? QGuiApplication::allWindows() : QWindowList{};
         const auto id = service->create();
         auto* v = qobject_cast<RenderViewWidget*>(service->widget(id));
         require(v && v->isReady(), "viewport not ready");
@@ -183,13 +217,80 @@ class Batch
             v->move(screen.x() + (i % 3) * (screen.width() / 3) + 5,
                     screen.y() + (i / 3) * (screen.height() / 2) + 5);
         }
+        if (variant != Variant::Original) {
+            auto* item = v->layout() ? v->layout()->itemAt(0) : nullptr;
+            auto* container = item ? item->widget() : nullptr;
+            require(container && container->focusPolicy() == Qt::StrongFocus, "unexpected production container");
+            if (variant == Variant::NoFocus || variant == Variant::Candidate)
+                container->setFocusPolicy(Qt::NoFocus);
+            if (variant == Variant::Click) container->setFocusPolicy(Qt::ClickFocus);
+            if (variant == Variant::Passive) v->setAttribute(Qt::WA_ShowWithoutActivating);
+            if (variant == Variant::Grid) {
+                grid->addWidget(v, i/3, i%3);
+                require(!v->isWindow() && v->window() == host.get(), "grid reparent failed");
+            }
+            if (variant == Variant::Candidate) {
+                for (auto* w : QGuiApplication::allWindows()) {
+                    if (previous.contains(w)) continue;
+                    if (auto* child = dynamic_cast<vsgQt::Window*>(w)) {
+                        child->installEventFilter(&activate);
+                        children.push_back(child);
+                    }
+                }
+                require(children.size() == views.size()+1, "cannot identify embedded input window");
+            }
+            std::fprintf(stderr, "view=%u container=%p policy=%d passive=%d top=%p\n",
+                         v->diagnosticId(), static_cast<void*>(container), int(container->focusPolicy()),
+                         int(v->testAttribute(Qt::WA_ShowWithoutActivating)), static_cast<void*>(v->window()));
+        }
+        if (grid && !i) host->show();
         if (!i || mode != 5) service->show(id);
         views.push_back(v);
         std::fprintf(stderr, "host=%d view=%u visible=%d\n", i + 1, v->diagnosticId(), int(v->isVisible()));
     }
 
 public:
-    Batch(int n, int size) : mode(n), count(size), screen(QGuiApplication::primaryScreen()->availableGeometry()) {}
+    Batch(int n, int size, Variant test) :
+        mode(n), count(size), screen(QGuiApplication::primaryScreen()->availableGeometry()), variant(test)
+    {
+        if (variant == Variant::Grid) {
+            host = std::make_unique<QWidget>();
+            grid = new QGridLayout(host.get());
+            grid->setContentsMargins(0, 0, 0, 0);
+            grid->setSpacing(0);
+            host->resize(960, count == 3 ? 240 : 480);
+        }
+    }
+
+    void checkInput(TestWatchdog& watchdog)
+    {
+        if (variant != Variant::Candidate) return;
+        // Return to the first view to check that focus is transferable in both directions.
+        for (std::size_t i = 0; i <= children.size(); ++i) {
+            const auto index = i % children.size();
+            auto* child = children[index];
+            auto* view = views[index];
+            watchdog.arm(3s, "input view " + std::to_string(view->diagnosticId()));
+            const QPointF point(30, 30);
+            const QPointF global = child->mapToGlobal(point);
+            QMouseEvent press(QEvent::MouseButtonPress, point, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QMouseEvent release(QEvent::MouseButtonRelease, point, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            deliver<vsg::ButtonPressEvent>(child, press);
+            deliver<vsg::ButtonReleaseEvent>(child, release);
+            QElapsedTimer wait;
+            wait.start();
+            do { pollOnce(); } while (QGuiApplication::focusWindow() != child && wait.elapsed() < 1000);
+            auto* focused = dynamic_cast<vsgQt::Window*>(QGuiApplication::focusWindow());
+            require(focused == child, "click did not focus target");
+            const auto frame = view->completedFrames();
+            QKeyEvent down(QEvent::KeyPress, Qt::Key_Left, Qt::NoModifier);
+            QKeyEvent up(QEvent::KeyRelease, Qt::Key_Left, Qt::NoModifier);
+            deliver<vsg::KeyPressEvent>(focused, down);
+            deliver<vsg::KeyReleaseEvent>(focused, up);
+            do { pollOnce(); } while (view->completedFrames() <= frame);
+            std::fprintf(stderr, "input PASS view=%u mouse key focus frame\n", view->diagnosticId());
+        }
+    }
 
     void begin()
     {
@@ -208,7 +309,15 @@ public:
         }
         if (phase == 3) {
             require(views.front()->setLayerContent(ZKRender::SceneLayer::Clouds, nullptr), "cloud clear failed");
-            for (int i = 1; i < count; ++i) add();
+            for (int i = 1; i < count; ++i) {
+                add();
+                if (variant == Variant::Serial) {
+                    auto* target = views.back();
+                    target->resetCamera();
+                    do { pollOnce(); } while (!target->completedFrames());
+                    std::fprintf(stderr, "serial ready view=%u\n", target->diagnosticId());
+                }
+            }
         }
         before.clear();
         for (auto* v : views) {
@@ -247,7 +356,7 @@ void pollOnce()
     loop.exec();
 }
 
-void run(int mode, int count, QApplication& app, TestWatchdog& watchdog)
+void run(int mode, int count, Variant variant, QApplication& app, TestWatchdog& watchdog)
 {
     if (mode <= 4 || mode == 7) {
         BasicWindows basic;
@@ -271,7 +380,7 @@ void run(int mode, int count, QApplication& app, TestWatchdog& watchdog)
         return;
     }
 
-    Batch batch(mode, count);
+    Batch batch(mode, count, variant);
     if (mode != 8) {
         for (int phase = 1; phase <= 3; ++phase) {
             watchdog.arm(8s, "create phase " + std::to_string(phase));
@@ -302,6 +411,7 @@ void run(int mode, int count, QApplication& app, TestWatchdog& watchdog)
         if (failure) std::rethrow_exception(failure);
         require(result == 0 && phase == 3 && !tick.isActive(), "unexpected application exit");
     }
+    batch.checkInput(watchdog);
     watchdog.arm(5s, "service teardown");
 }
 }
@@ -312,12 +422,24 @@ int main(int argc, char** argv)
     const std::string name = argc == 2 ? argv[1] : "";
     const bool series = name.size() == 2 && (name[0] == 'T' || name[0] == 'Q') &&
                         name[1] >= '1' && name[1] <= '5';
-    if (!series && (name.size() != 4 || name.compare(0, 3, "EX0") || name[3] < '1' || name[3] > '8')) {
-        std::fprintf(stderr, "Usage: ZKRenderProbe EX01..EX08 | T1..T5 | Q1..Q5\n");
+    Variant variant = Variant::Original;
+    if (!name.empty() && (name.back() == '3' || name.back() == '5')) {
+        const auto prefix = name.substr(0, name.size()-1);
+        if (prefix == "Strong") variant = Variant::Strong;
+        if (prefix == "NoFocus") variant = Variant::NoFocus;
+        if (prefix == "Click") variant = Variant::Click;
+        if (prefix == "Passive") variant = Variant::Passive;
+        if (prefix == "Serial") variant = Variant::Serial;
+        if (prefix == "Grid") variant = Variant::Grid;
+        if (prefix == "Candidate") variant = Variant::Candidate;
+    }
+    const bool focus = variant != Variant::Original;
+    if (!focus && !series && (name.size() != 4 || name.compare(0, 3, "EX0") || name[3] < '1' || name[3] > '8')) {
+        std::fprintf(stderr, "Usage: ZKRenderProbe EX01..EX08 | T1..T5 | Q1..Q5 | Strong/NoFocus/Click/Passive/Serial/Grid/Candidate + 3/5\n");
         return 1;
     }
-    const int mode = series ? 9 : name[3] - '0';
-    const int count = series ? name[1] - '0' : 5;
+    const int mode = (series || focus) ? 9 : name[3] - '0';
+    const int count = (series || focus) ? name.back() - '0' : 5;
     std::fprintf(stderr, "START %s\n", name.c_str());
     {
         QApplication app(argc, argv);
@@ -357,7 +479,8 @@ int main(int argc, char** argv)
             std::_Exit(2);
         });
         try {
-            run(mode, count, app, watchdog);
+            run(mode, count, variant, app, watchdog);
+            trace.sample();
         } catch (const vsg::Exception& e) {
             std::fprintf(stderr, "VSG %s (%d)\n", e.message.c_str(), int(e.result));
             trace.dump();
