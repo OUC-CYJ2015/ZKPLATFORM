@@ -2,6 +2,8 @@
 #include "ZKMainWindow.h"
 #include "ZKViewportInput_p.h"
 #include <QSignalBlocker>
+#include <QFileDialog>
+#include <QMessageBox>
 #include "CommandService.h"
 #include "ProjectDocumentService.h"
 #include "ZKDocument.h"
@@ -161,6 +163,29 @@ void ZKMainWindow::setupRibbonFilePage()
 	m_actionNew = new QAction(tr("新建工程"), this);
 	m_actionNew->setObjectName(QStringLiteral("zk.action.new_project"));
 	panelProject->addLargeAction(m_actionNew);
+	auto action = [this,panelProject](QString title, QString key, QKeySequence shortcut) {
+		auto* a = new QAction(title,this);
+		a->setObjectName("zk.action." + key);
+		a->setShortcut(shortcut);
+		addAction(a);
+		panelProject->addLargeAction(a);
+		return a;
+	};
+	auto* open = action(tr("打开工程"),"open_project",QKeySequence::Open);
+	m_save = action(tr("保存"),"save_project",QKeySequence::Save);
+	m_saveAs = action(tr("另存为"),"save_as",QKeySequence::SaveAs);
+	m_undo = action(tr("撤销"),"undo",QKeySequence::Undo);
+	m_redo = action(tr("恢复"),"redo",QKeySequence::Redo);
+	connect(open,&QAction::triggered,this,[this] {
+		const auto path = QFileDialog::getOpenFileName(this,tr("打开工程"),{},tr("工程文件 (*.zkproj)"));
+		if (path.isEmpty() || !confirmProjectChange()) return;
+		QString error;
+		if (!m_projectDocuments->openProject(path,&error)) QMessageBox::warning(this,tr("打开失败"),error);
+	});
+	connect(m_save,&QAction::triggered,this,[this] { saveCurrentProject(false); });
+	connect(m_saveAs,&QAction::triggered,this,[this] { saveCurrentProject(true); });
+	connect(m_undo,&QAction::triggered,this,[this] { if (auto* d=m_projectDocuments->currentProject()) d->undo(); });
+	connect(m_redo,&QAction::triggered,this,[this] { if (auto* d=m_projectDocuments->currentProject()) d->redo(); });
 
 	m_actionClose = new QAction(tr("关闭工程"), this);
 	m_actionClose->setObjectName(QStringLiteral("zk.action.close_project"));
@@ -580,11 +605,11 @@ void ZKMainWindow::setupConnections()
 {
 	setupScenePanel();
 	connect(m_actionNew, &QAction::triggered, this, [this]() {
-		m_commandService->execute(QStringLiteral("new_project"));
+		if (confirmProjectChange()) m_commandService->execute(QStringLiteral("new_project"));
 	});
 
 	connect(m_actionClose, &QAction::triggered, this, [this]() {
-		m_commandService->execute(QStringLiteral("close_project"));
+		if (confirmProjectChange()) m_commandService->execute(QStringLiteral("close_project"));
 	});
 
 	connect(m_actionExit, &QAction::triggered, this, [this]() {
@@ -870,6 +895,11 @@ void ZKMainWindow::refreshDocumentContextUi()
 		return;
 	}
 	ZKApp::ZKDocument* d = m_projectDocuments->currentProject();
+	if (!m_save) return;
+	m_save->setEnabled(d != nullptr);
+	m_saveAs->setEnabled(d != nullptr);
+	m_undo->setEnabled(d && d->canUndo());
+	m_redo->setEnabled(d && d->canRedo());
 	if (!d) {
 		m_modeLabel->setText(tr("模式: 无工程"));
 		return;
@@ -1373,6 +1403,37 @@ void ZKMainWindow::highlightActiveViewportInDocumentTree(QMdiSubWindow* subWindo
 
 void ZKMainWindow::closeEvent(QCloseEvent* event)
 {
+	if (!confirmProjectChange()) { event->ignore(); return; }
 	persistLayoutState();
 	ZKRibbonMainWindow::closeEvent(event);
+}
+
+bool ZKMainWindow::confirmProjectChange()
+{
+	auto* doc = m_projectDocuments->currentProject();
+	if (!doc || !doc->isDirty()) return true;
+	auto answer = QMessageBox::question(this,tr("工程已修改"),tr("是否保存当前工程的修改？"),
+		QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+	return answer == QMessageBox::Discard || (answer == QMessageBox::Save && saveCurrentProject(false));
+}
+
+bool ZKMainWindow::saveCurrentProject(bool saveAs)
+{
+	auto* doc = m_projectDocuments->currentProject();
+	if (!doc) return false;
+	auto path = doc->filePath();
+	if (saveAs || path.isEmpty()) {
+		QFileDialog dialog(this,tr("保存工程"),path,tr("工程文件 (*.zkproj)"));
+		dialog.setAcceptMode(QFileDialog::AcceptSave);
+		dialog.setDefaultSuffix("zkproj");
+		if (!dialog.exec()) return false;
+		path = dialog.selectedFiles().value(0);
+	}
+	QString error;
+	if (!m_projectDocuments->saveProject(path,&error)) {
+		QMessageBox::warning(this,tr("保存失败"),error);
+		return false;
+	}
+	setStatusText(tr("已保存 %1").arg(path));
+	return true;
 }

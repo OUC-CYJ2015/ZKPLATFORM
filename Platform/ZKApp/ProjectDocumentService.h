@@ -5,7 +5,7 @@
 
 namespace ZKApp
 {
-	/** MVP 单文档工程上下文（内存态 + 可选 JSON 占位快照）。 */
+	/** 单文档工程上下文。调用方负责替换前确认未保存的修改。 */
 	class ZKAPP_EXPORT ProjectDocumentService : public DocumentManager
 	{
 	public:
@@ -13,6 +13,8 @@ namespace ZKApp
 
 		ZKDocument* newProject(const QString& name = QStringLiteral("空白工程"));
 		bool closeCurrentProject();
+		bool saveProject(const QString& path, QString* error = nullptr);
+		bool openProject(const QString& path, QString* error = nullptr);
 		ZKDocument* currentProject() const { return currentDocument(); }
 		bool hasActiveProject() const { return hasDocument(); }
 

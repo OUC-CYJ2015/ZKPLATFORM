@@ -1,5 +1,6 @@
 #include "ZKMainWindow.h"
-#include "SceneModel.h"
+#include "ProjectSceneAdapter_p.h"
+#include "ProjectDocumentService.h"
 #include <QAction>
 #include <QMenu>
 #include <QSignalBlocker>
@@ -25,42 +26,42 @@ QString layerName(SceneLayer layer)
     }
 }
 
-QVector<SceneObject> examples()
+QVector<ZKApp::ProjectObject> examples()
 {
-    SceneObject box, cylinder, point, line, mesh;
+    ZKApp::ProjectObject box, cylinder, point, line, mesh;
     box.id = "demo.building";
     box.name = QObject::tr("建筑体块");
-    box.layer = SceneLayer::Buildings;
-    box.primitive = Primitive::Box;
+    box.layer = ZKApp::ProjectLayer::Buildings;
+    box.geometry = ZKApp::GeometryKind::Box;
     box.vertices = {{0,0,0}};
     box.size = {2,1.8f,1.6f};
     box.attributes.insert(QObject::tr("用途"), QObject::tr("场景示例"));
     cylinder.id = "demo.tank";
     cylinder.name = QObject::tr("圆柱设备");
-    cylinder.primitive = Primitive::Cylinder;
+    cylinder.geometry = ZKApp::GeometryKind::Cylinder;
     cylinder.vertices = {{2,0,0}};
     cylinder.radius = .55f;
-    cylinder.size.setZ(1.6f);
-    cylinder.color = QColor("#ef7040");
+    cylinder.size.z = 1.6;
+    cylinder.color = QStringLiteral("#ef7040");
     point.id = "demo.point";
     point.name = QObject::tr("测点");
-    point.layer = SceneLayer::Helpers;
+    point.layer = ZKApp::ProjectLayer::Helpers;
     point.vertices = {{-2,0,.4f}};
     point.radius = .32f;
-    point.color = QColor("#e24d91");
+    point.color = QStringLiteral("#e24d91");
     line.id = "demo.cable";
     line.name = QObject::tr("电缆路径");
-    line.primitive = Primitive::Polyline;
+    line.geometry = ZKApp::GeometryKind::Polyline;
     line.vertices = {{-2,0,0},{-2,-1.6f,0},{2,-1.6f,0},{2,0,0}};
     line.radius = .06f;
-    line.color = QColor("#76e5dc");
+    line.color = QStringLiteral("#76e5dc");
     mesh.id = "demo.ground";
     mesh.name = QObject::tr("场地三角网");
-    mesh.primitive = Primitive::TriangleMesh;
-    mesh.layer = SceneLayer::Terrain;
+    mesh.geometry = ZKApp::GeometryKind::TriangleMesh;
+    mesh.layer = ZKApp::ProjectLayer::Terrain;
     mesh.vertices = {{-3,-2,-.81f},{3,-2,-.81f},{3,2,-.81f},{-3,2,-.81f}};
     mesh.indices = {0,1,2,0,2,3};
-    mesh.color = QColor("#54996b");
+    mesh.color = QStringLiteral("#54996b");
     return {box,cylinder,point,line,mesh};
 }
 }
@@ -68,8 +69,23 @@ QVector<SceneObject> examples()
 void ZKMainWindow::setupScenePanel()
 {
     auto* model = m_renderViewService->scene();
+    connect(m_projectDocuments, &ZKApp::DocumentManager::documentCreated, this, [this,model](ZKApp::ZKDocument* doc) {
+        auto project = [this,doc,model] {
+            if (!ProjectSceneAdapter::present(doc->scene(),*model)) setStatusText(tr("工程场景显示失败"));
+        };
+        connect(doc,&ZKApp::ZKDocument::sceneChanged,this,project);
+        if (!doc->scene().objects.isEmpty() || !doc->scene().hidden.isEmpty()) project();
+    });
     connect(m_sceneExample, &QAction::triggered, this, [this, model] {
-        if (currentRenderViewport() && model->objects().isEmpty()) model->insertBatch(examples());
+        auto* doc = m_projectDocuments->currentProject();
+        if (!doc || !currentRenderViewport() || !model->objects().isEmpty()) return;
+        auto next = doc->scene();
+        for (auto o : examples()) {
+            for (auto& p : o.vertices) p = next.world(p);
+            next.objects.insert(o.id,o);
+            next.hidden.remove(o.layer);
+        }
+        doc->applyScene(next);
     });
     // Defer removal until the tree has finished processing its input event.
     connect(model, &SceneModel::changed, this, [this] {
@@ -86,16 +102,27 @@ void ZKMainWindow::setupScenePanel()
     };
     connect(m_documentTree, &QTreeWidget::itemClicked, this, choose);
     connect(m_documentTree, &QTreeWidget::itemActivated, this, choose);
-    connect(m_documentTree, &QTreeWidget::itemChanged, this, [model](QTreeWidgetItem* item, int) {
+    connect(m_documentTree, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int) {
+        auto* doc = m_projectDocuments->currentProject();
+        if (!doc) return;
         const bool checked = item->checkState(0) == Qt::Checked;
         const auto layer = item->data(0, LayerRole);
-        if (layer.isValid()) model->setLayerVisible(static_cast<SceneLayer>(layer.toInt()), checked);
         const auto id = item->data(0, ObjectRole).toString();
-        if (!model->objects().contains(id)) return;
-        auto object = model->objects().value(id);
-        if (object.visible == checked) return;
-        object.visible = checked;
-        model->update(object);
+        auto next = doc->scene();
+        if (layer.isValid()) {
+            for (int i=0; i<=int(ZKApp::ProjectLayer::Helpers); ++i) {
+                auto l = ZKApp::ProjectLayer(i);
+                if (int(ProjectSceneAdapter::layer(l)) != layer.toInt()) continue;
+                if (next.hidden.contains(l) != checked) return;
+                if (checked) next.hidden.remove(l);
+                else next.hidden.insert(l);
+                doc->applyScene(next);
+                return;
+            }
+        } else if (next.objects.contains(id) && next.objects.value(id).visible != checked) {
+            next.objects[id].visible = checked;
+            doc->applyScene(next);
+        }
     });
     m_documentTree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_documentTree, &QTreeWidget::customContextMenuRequested, this, [this, model](QPoint pos) {
@@ -105,7 +132,11 @@ void ZKMainWindow::setupScenePanel()
         if (!model->objects().contains(id)) return;
         auto* menu = new QMenu(m_documentTree);
         menu->setAttribute(Qt::WA_DeleteOnClose);
-        menu->addAction(tr("删除场景对象"), model, [model,id] { model->remove(id); });
+        auto* doc = m_projectDocuments->currentProject();
+        if (doc) menu->addAction(tr("删除对象及子对象"), doc, [doc,id] {
+            auto next = doc->scene();
+            if (next.removeSubtree(id)) doc->applyScene(next);
+        });
         menu->popup(m_documentTree->viewport()->mapToGlobal(pos));
     });
 }
@@ -179,7 +210,7 @@ void ZKMainWindow::showSceneProperties()
     row(tr("对象名称"), it->name);
     row(tr("对象ID"), it->id);
     row(tr("图层"), layerName(it->layer));
-    row(tr("顶点数"), QString::number(it->vertices.size()));
+    row(tr("定义点数"), QString::number(it->vertices.size()));
     for (auto a = it->attributes.cbegin(); a != it->attributes.cend(); ++a)
         row(a.key(), a->toString());
 }

@@ -41,6 +41,7 @@ public:
     quint64 revision() const { return m_revision; }
     bool layerVisible(SceneLayer layer) const;
     bool visible(const QString& id) const;
+    bool replaceAll(const QVector<SceneObject>& objects, const QSet<SceneLayer>& hidden);
     bool insertBatch(const QVector<SceneObject>& objects);
     bool update(const SceneObject& object);
     bool remove(const QString& id);

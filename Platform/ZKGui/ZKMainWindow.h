@@ -81,6 +81,9 @@ private:
 	QMdiSubWindow* currentRenderViewport() const;
 	void syncViewportUi();
 	void setupScenePanel();
+	bool confirmProjectChange();
+	bool saveCurrentProject(bool saveAs);
+	QAction *m_save = nullptr, *m_saveAs = nullptr, *m_undo = nullptr, *m_redo = nullptr;
 	void syncScenePanel();
 	void showSceneProperties();
 protected:

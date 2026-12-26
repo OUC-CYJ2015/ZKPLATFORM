@@ -12,6 +12,7 @@
 #include <QPointer>
 #include <QTableWidget>
 #include <QTimer>
+#include <QTemporaryDir>
 #include <QTreeWidget>
 #include <QWindow>
 #include <cstdio>
@@ -76,6 +77,38 @@ int main(int argc, char** argv)
     area->setViewMode(QMdiArea::SubWindowView);
     area->tileSubWindows();
     pump();
+    if (app.arguments().contains("--project")) {
+        QTemporaryDir dir;
+        auto* service = frame.projectDocumentService();
+        auto* demo = frame.findChild<QAction*>("zk.action.scene_example");
+        auto* undo = frame.findChild<QAction*>("zk.action.undo");
+        auto* redo = frame.findChild<QAction*>("zk.action.redo");
+        auto* save = frame.findChild<QAction*>("zk.action.save_project");
+        CHECK(dir.isValid() && demo && undo && redo && save);
+        auto* doc = service->currentProject();
+        const auto uuid = doc->projectId();
+        const auto path = dir.filePath("sample.zkproj");
+        demo->trigger();
+        CHECK(doc->isDirty() && undo->isEnabled() && doc->scene().objects.size()==5);
+        CHECK(service->saveProject(path) && !doc->isDirty());
+        undo->trigger();
+        CHECK(doc->scene().objects.isEmpty() && doc->isDirty() && redo->isEnabled());
+        redo->trigger();
+        CHECK(!doc->isDirty() && doc->scene().objects.size()==5);
+        auto next = doc->scene();
+        next.objects["demo.building"].visible = false;
+        CHECK(doc->applyScene(next));
+        save->trigger();
+        CHECK(!doc->isDirty());
+        CHECK(service->openProject(path));
+        CHECK(waitFor([&] { return area->subWindowList().size()==1 && area->currentSubWindow() && !first; }));
+        auto* restored = qobject_cast<RenderViewWidget*>(area->currentSubWindow()->widget());
+        CHECK(restored && waitFor([&] { return restored->objectAt(restored->rect().center())=="demo.ground"; }));
+        CHECK(service->currentProject()->projectId()==uuid && !undo->isEnabled() && !demo->isEnabled());
+        CHECK(!service->openProject(dir.filePath("missing.zkproj")));
+        CHECK(restored->objectAt(restored->rect().center())=="demo.ground");
+        return 0;
+    }
     if (app.arguments().contains("--scene")) {
         auto* demo = frame.findChild<QAction*>("zk.action.scene_example");
         auto* a = qobject_cast<RenderViewWidget*>(first->widget());

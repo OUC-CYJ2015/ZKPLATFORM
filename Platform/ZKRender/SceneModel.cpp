@@ -60,6 +60,21 @@ void SceneModel::publish()
     emit changed();
 }
 
+bool SceneModel::replaceAll(const QVector<SceneObject>& objects, const QSet<SceneLayer>& hidden)
+{
+    if (QThread::currentThread() != thread()) return false;
+    for (auto layer : hidden) if (!managed(layer)) return false;
+    Objects next;
+    for (const auto& o : objects) {
+        if (!valid(o) || next.contains(o.id)) return false;
+        next.insert(o.id, o);
+    }
+    m_objects.swap(next);
+    m_hidden = hidden;
+    publish();
+    return true;
+}
+
 bool SceneModel::insertBatch(const QVector<SceneObject>& objects)
 {
     if (QThread::currentThread() != thread() || objects.isEmpty()) return false;

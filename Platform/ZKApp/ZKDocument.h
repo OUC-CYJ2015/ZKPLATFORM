@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include <QObject>
+#include "ProjectScene.h"
 #include <QString>
 #include <zkapp_global.h>
 
@@ -19,11 +20,27 @@ namespace ZKApp
 		void setName(const QString& name);
 		bool isDirty() const;
 		void setDirty(bool dirty);
+		QString projectId() const { return m_projectId; }
+		QString filePath() const { return m_filePath; }
+		const ProjectScene& scene() const { return m_history.at(m_cursor); }
+		bool applyScene(const ProjectScene& next, QString* error = nullptr);
+		bool canUndo() const { return m_cursor > 0; }
+		bool canRedo() const { return m_cursor+1 < m_history.size(); }
+		bool undo();
+		bool redo();
 
 	signals:
 		void changed();
+		void sceneChanged();
 
 	private:
+		friend class ProjectDocumentService;
+		friend class DocumentManager;
+		void notifyScene();
+		QString m_projectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+		QString m_filePath;
+		QVector<ProjectScene> m_history{ProjectScene{}};
+		int m_cursor = 0, m_saved = 0;
 		QString m_id;
 		QString m_name;
 		bool m_dirty;
@@ -53,6 +70,9 @@ namespace ZKApp
 		void documentClosing(ZKApp::ZKDocument* doc);
 		void documentClosed(const QString& id);
 
+	protected:
+		ZKDocument* replaceDocument(const QString& name, const QString& projectId,
+		                           const QString& path, const ProjectScene& scene);
 	private:
 		ZKDocument* m_document;
 		int m_nextId;

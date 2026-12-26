@@ -30,21 +30,62 @@ namespace ZKApp
 			return;
 		}
 		m_name = name;
+		m_dirty = true;
 		emit changed();
 	}
 
 	bool ZKDocument::isDirty() const
 	{
-		return m_dirty;
+		return m_dirty || m_saved != m_cursor;
 	}
 
 	void ZKDocument::setDirty(bool dirty)
 	{
-		if (m_dirty == dirty) {
+		if (m_dirty == dirty && (dirty || m_saved == m_cursor)) {
 			return;
 		}
 		m_dirty = dirty;
+		if (!dirty) m_saved = m_cursor;
 		emit changed();
+	}
+
+	void ZKDocument::notifyScene()
+	{
+		emit sceneChanged();
+		emit changed();
+	}
+
+	bool ZKDocument::applyScene(const ProjectScene& next, QString* error)
+	{
+		if (!next.valid(error)) return false;
+		const ProjectScene copy = next;
+		if (m_saved > m_cursor) m_saved = -1;
+		m_history.resize(m_cursor+1);
+		m_history.append(copy);
+		++m_cursor;
+		if (m_history.size() > 101) {
+			m_history.removeFirst();
+			--m_cursor;
+			if (m_saved >= 0) --m_saved;
+		}
+		notifyScene();
+		return true;
+	}
+
+	bool ZKDocument::undo()
+	{
+		if (!canUndo()) return false;
+		--m_cursor;
+		notifyScene();
+		return true;
+	}
+
+	bool ZKDocument::redo()
+	{
+		if (!canRedo()) return false;
+		++m_cursor;
+		notifyScene();
+		return true;
 	}
 
 	DocumentManager::DocumentManager(QObject* parent)
@@ -62,6 +103,12 @@ namespace ZKApp
 
 	ZKDocument* DocumentManager::newDocument(const QString& name)
 	{
+		return replaceDocument(name, {}, {}, {});
+	}
+
+	ZKDocument* DocumentManager::replaceDocument(const QString& name, const QString& projectId,
+	                                             const QString& path, const ProjectScene& scene)
+	{
 		const QString docId = QStringLiteral("doc_%1").arg(m_nextId++);
 		if (m_document) {
 			emit documentClosing(m_document);
@@ -72,6 +119,9 @@ namespace ZKApp
 		}
 
 		m_document = new ZKDocument(docId, name, this);
+		if (!projectId.isEmpty()) m_document->m_projectId = projectId;
+		m_document->m_filePath = path;
+		m_document->m_history[0] = scene;
 		emit documentCreated(m_document);
 		emit documentActivated(m_document);
 		return m_document;
