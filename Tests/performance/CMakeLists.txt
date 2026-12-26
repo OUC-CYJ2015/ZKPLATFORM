@@ -1,0 +1,12 @@
+add_executable(ZKSceneBenchmark SceneBenchmark.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../Platform/ZKRender/SceneBatch.cpp")
+target_link_libraries(ZKSceneBenchmark PRIVATE ZKRender vsg::vsg)
+if(WIN32)
+    target_link_libraries(ZKSceneBenchmark PRIVATE psapi)
+endif()
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/SceneBenchmark-$<CONFIG>.txt"
+     CONTENT "$<TARGET_FILE:ZKSceneBenchmark>")
+foreach(pattern IN ITEMS array mixed)
+    add_test(NAME ZKBenchmark_${pattern} COMMAND ZKSceneBenchmark --count 1000 --pattern ${pattern})
+    set_tests_properties(ZKBenchmark_${pattern} PROPERTIES TIMEOUT 60)
+endforeach()

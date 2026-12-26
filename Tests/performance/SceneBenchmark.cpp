@@ -1,0 +1,198 @@
+#include "BenchmarkScene.h"
+#include "IRenderViewService.h"
+#include "RenderViewWidget.h"
+#include "SceneBatch_p.h"
+#include "ZKRender.h"
+#include <QApplication>
+#include <QCommandLineParser>
+#include <QGridLayout>
+#include <QJsonDocument>
+#include <QThread>
+#include <QTimer>
+#include <vsg/core/Exception.h>
+#include <cstdio>
+#include <stdexcept>
+#include "Metrics.h"
+
+using namespace ZKRender;
+using namespace Benchmark;
+namespace
+{
+void require(bool ok, const char* reason)
+{
+    if (!ok) throw std::runtime_error(reason);
+}
+
+void cpu(Metrics& m, SceneModel& model, int count, int samples)
+{
+    SceneLayers layers;
+    m.start();
+    auto batch = buildBatch(model,layers);
+    m.finish("build");
+    require(batch.ends.size()==size_t(count),"batch count");
+    const auto vertices = batch.ends.rbegin()->first;
+    m.data["triangles"] = double(vertices/3);
+    m.data["vertexPayloadMiB"] = double(vertices)*(sizeof(vsg::vec3)+sizeof(vsg::vec4))/1048576.;
+    QVector<double> hits, misses;
+    for (int i=0; i<samples; ++i) {
+        for (int miss=0; miss<=1; ++miss) {
+            const double x = miss ? 4 : .1/std::sqrt(double(count));
+            m.start();
+            auto ray = vsg::LineSegmentIntersector::create(vsg::dvec3(x,0,5),vsg::dvec3(x,0,-5));
+            auto id = batch.pick(*ray);
+            (miss ? misses : hits).append(m.elapsed());
+            require(miss ? id.isEmpty() : id=="0","wrong ray hit");
+        }
+    }
+    m.samples("hit",hits);
+    m.samples("miss",misses);
+    auto edited = model.objects().value("0");
+    edited.size.setZ(edited.size.z()*2);
+    m.start();
+    require(model.update(edited),"update");
+    auto next = buildBatch(model,layers,batch.node.get());
+    m.finish("editRebuild");
+    require(next.revision==model.revision() && next.ends==batch.ends,"edit lost geometry");
+}
+
+void waitUntil(const std::function<bool()>& done)
+{
+    QElapsedTimer limit;
+    limit.start();
+    while (!done()) {
+        require(limit.elapsed()<60000,"frame timeout");
+        QCoreApplication::processEvents(QEventLoop::AllEvents,3);
+        QThread::msleep(1);
+    }
+}
+
+void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples)
+{
+    QWidget host;
+    auto* grid = new QGridLayout(&host);
+    QVector<RenderViewWidget*> views;
+    m.start();
+    for (int i=0;i<n;++i) {
+        auto* view = qobject_cast<RenderViewWidget*>(service.widget(service.create()));
+        require(view && view->isReady(),"view initialization");
+        if (i) require(view->sharesDeviceWith(*views.first()),"device mismatch");
+        view->setFixedSize(360,260);
+        grid->addWidget(view,i/3,i%3);
+        views.append(view);
+    }
+    host.show();
+    auto* model = service.scene();
+    auto all = [&](auto predicate) { return std::all_of(views.begin(),views.end(),predicate); };
+    waitUntil([&] { return all([&](auto* v) {
+        return v->sceneRevision()==model->revision() && v->completedFrames()>0;
+    }); });
+    auto cycle = [&] {
+        QVector<quint64> marks;
+        for (auto* v : views) {
+            marks.append(v->completedFrames());
+            v->resetCamera();
+        }
+        waitUntil([&] {
+            for (int i=0;i<n;++i) if (views[i]->completedFrames()<=marks[i]) return false;
+            return true;
+        });
+    };
+    // Fence the first measurement with a fresh frame after all scene revisions arrived.
+    cycle();
+    m.finish("createAndReady");
+    m.data["gpu"] = views.first()->deviceName();
+    m.data["dpr"] = views.first()->devicePixelRatioF();
+    m.data["logicalSize"] = "360x260";
+    QVector<double> picks, cycles;
+    for (int i=0;i<samples;++i) {
+        auto* v = views[i%n];
+        m.start();
+        const auto hit = v->objectAt(QPoint(v->width()/2,v->height()/2));
+        picks.append(m.elapsed());
+        require(!hit.isEmpty(),"center missed");
+    }
+    m.samples("viewportPick",picks);
+    auto edit = model->objects().value("0");
+    edit.color = QColor("#bb4422");
+    m.start();
+    require(model->update(edit),"view edit");
+    waitUntil([&] { return all([&](auto* v){ return v->sceneRevision()==model->revision(); }); });
+    cycle();
+    m.finish("editAndRedraw");
+    for (int i=0;i<3;++i) cycle();
+    QElapsedTimer wall;
+    wall.start();
+    for (int i=0;i<frames;++i) {
+        m.start();
+        cycle();
+        cycles.append(m.elapsed());
+    }
+    m.data["allViewCyclesPerSec"] = double(frames)*1e9/wall.nsecsElapsed();
+    m.samples("redraw",cycles);
+    auto total = [&] { quint64 sum=0; for (auto* v:views) sum+=v->completedFrames(); return sum; };
+    const auto before = total();
+    QEventLoop idle;
+    QTimer::singleShot(500,&idle,&QEventLoop::quit);
+    idle.exec();
+    m.data["idleFrames500ms"] = double(total()-before);
+}
+
+int run(QCoreApplication& app, Metrics& m)
+{
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    parser.addOption({"count","Objects","n","1000"});
+    parser.addOption({"pattern","array or mixed","name","mixed"});
+    parser.addOption({"views","0 for CPU, 1/3/5 for Vulkan","n","0"});
+    parser.addOption({"samples","Pick repetitions","n","20"});
+    parser.addOption({"frames","Redraw cycles","n","120"});
+    parser.addOption({"stress","Allow more than 100000 objects"});
+    parser.process(app);
+    bool ok=false;
+    int views=parser.value("views").toInt(&ok);
+    require(ok && (views==0 || views==1 || views==3 || views==5),"invalid views");
+    int count=parser.value("count").toInt();
+    int samples=parser.value("samples").toInt(), frames=parser.value("frames").toInt();
+    const auto pattern=parser.value("pattern");
+    require(count>=1 && count<=(parser.isSet("stress") ? 1000000 : 100000),"count or stress opt-in");
+    require(samples>=1 && samples<=1000 && frames>=1 && frames<=10000,"sample bounds");
+    require(pattern=="array" || pattern=="mixed","pattern");
+    m.data={{"schema","zk.benchmark.v1"},{"count",count},{"pattern",pattern},{"views",views},
+            {"qt",qVersion()},{"os",QSysInfo::prettyProductName()},{"threads",QThread::idealThreadCount()}};
+    std::unique_ptr<IRenderViewService> service(createRenderViewService());
+    auto* model=service->scene();
+    m.start();
+    auto input=generate(count,pattern=="mixed");
+    m.finish("generate");
+    m.start();
+    require(model->insertBatch(input),"registration");
+    m.finish("register");
+    input.clear();
+    if (views) windowed(m,*service,views,frames,samples);
+    else cpu(m,*model,count,samples);
+    return 0;
+}
+}
+
+int main(int argc,char** argv)
+{
+    Metrics m;
+    int result=1;
+    try {
+        bool window=false;
+        for (int i=1;i<argc;++i) {
+            const QByteArray arg(argv[i]);
+            if (arg=="--views" && i+1<argc) window=QByteArray(argv[i+1])!="0";
+            if (arg.startsWith("--views=")) window=arg!="--views=0";
+        }
+        std::unique_ptr<QCoreApplication> app;
+        if (window) app.reset(new QApplication(argc,argv));
+        else app.reset(new QCoreApplication(argc,argv));
+        result=run(*app,m);
+    } catch (const vsg::Exception& e) { m.data["error"]=QString::fromStdString(e.message); }
+      catch (const std::exception& e) { m.data["error"]=QString::fromUtf8(e.what()); }
+    m.memory();
+    m.data["passed"]=result==0;
+    std::puts(QJsonDocument(m.data).toJson(QJsonDocument::Compact).constData());
+    return result;
+}

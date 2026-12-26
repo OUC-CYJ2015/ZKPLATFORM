@@ -198,6 +198,11 @@ bool RenderViewWidget::isReady() const
     return m_impl->device && m_impl->pipeline.ready();
 }
 
+QString RenderViewWidget::deviceName() const
+{
+    return isReady() ? QString::fromUtf8(m_impl->device->getPhysicalDevice()->getProperties().deviceName) : QString();
+}
+
 unsigned RenderViewWidget::diagnosticId() const
 {
     return m_impl->pipeline.viewer()->viewId();
