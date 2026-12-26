@@ -110,3 +110,7 @@ ctest --test-dir out/build/fix-d1503c2 -C Release --output-on-failure
 ## 主窗口接入
 
 嵌入窗口通过 RenderViewWidget::installInputEventFilter 接入宿主的输入策略。宿主负责确定当前 MDI 子窗及命令目标，渲染层保留鼠标按下激活及普通键鼠输入。详见 [F01-04 多视口交互与复测](F01-04.md)。
+
+## 工程场景对象
+
+通过 `IRenderViewService::scene()` 注册带稳定 ID 的对象，同一服务中的三维视口共享可见性和选择状态。原有 `setLayerContent` 继续独立管理每个视口的原生子树。详见 [F01-05 对象、拾取与验收](F01-05.md)。

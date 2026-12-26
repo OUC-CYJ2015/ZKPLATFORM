@@ -6,6 +6,9 @@
 #include <vsg/vk/PhysicalDevice.h>
 #include <QDebug>
 #include <QEvent>
+#include <QApplication>
+#include <QMouseEvent>
+#include <QTimer>
 #include <QPointer>
 #include <vsgQt/Window.h>
 #include <QColor>
@@ -62,6 +65,10 @@ struct RenderViewWidget::Impl
     vsg::ref_ptr<vsg::Device> device;
     ZKRender::RenderPipeline pipeline;
     QPointer<QWindow> input;
+    QPointer<ZKRender::SceneModel> scene;
+    bool pending = false;
+    bool clicking = false;
+    QPoint press;
 };
 
 RenderViewWidget::RenderViewWidget(QWidget* parent)
@@ -130,7 +137,61 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
     }
 }
 
-RenderViewWidget::~RenderViewWidget() = default;
+RenderViewWidget::~RenderViewWidget()
+{
+    if (m_impl->input) m_impl->input->removeEventFilter(this);
+}
+
+void RenderViewWidget::bindScene(ZKRender::SceneModel* scene)
+{
+    m_impl->scene = scene;
+    m_impl->input->installEventFilter(this);
+    auto schedule = [this] {
+        if (m_impl->pending) return;
+        m_impl->pending = true;
+        QTimer::singleShot(0, this, [this] {
+            m_impl->pending = false;
+            if (m_impl->scene) m_impl->pipeline.syncScene(*m_impl->scene);
+        });
+    };
+    connect(scene, &ZKRender::SceneModel::changed, this, schedule);
+    if (scene->revision()) schedule();
+}
+
+quint64 RenderViewWidget::sceneRevision() const
+{
+    return m_impl->pipeline.sceneRevision();
+}
+
+QString RenderViewWidget::objectAt(const QPoint& pos) const
+{
+    if (QThread::currentThread() != thread() || !m_impl->input || !m_impl->scene ||
+        sceneRevision() != m_impl->scene->revision() || !rect().contains(pos)) return {};
+    const auto scale = m_impl->input->devicePixelRatio();
+    return m_impl->pipeline.pick(qRound(pos.x()*scale), qRound(pos.y()*scale));
+}
+
+bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched != m_impl->input || !m_impl->scene) return false;
+    auto* mouse = dynamic_cast<QMouseEvent*>(event);
+    if (!mouse) return false;
+    const auto pos = mouse->position().toPoint();
+    if (event->type() == QEvent::MouseButtonPress) {
+        m_impl->clicking = mouse->button() == Qt::LeftButton;
+        m_impl->press = pos;
+    } else if (m_impl->clicking) {
+        if ((pos - m_impl->press).manhattanLength() >= QApplication::startDragDistance())
+            m_impl->clicking = false;
+        if (event->type() == QEvent::MouseButtonRelease) {
+            const bool select = m_impl->clicking && mouse->button() == Qt::LeftButton;
+            m_impl->clicking = false;
+            if (select && sceneRevision() == m_impl->scene->revision())
+                m_impl->scene->select(objectAt(pos));
+        }
+    }
+    return false; // Keep native focus routing and trackball events intact.
+}
 
 bool RenderViewWidget::isReady() const
 {
@@ -164,7 +225,16 @@ bool RenderViewWidget::hasLayerContent(ZKRender::SceneLayer layer) const
 
 bool RenderViewWidget::setLayerVisible(ZKRender::SceneLayer layer, bool visible)
 {
-    return QThread::currentThread() == thread() && m_impl->pipeline.setVisible(layer, visible);
+    if (QThread::currentThread() != thread() || !isReady()) return false;
+    const bool old = isLayerVisible(layer);
+    if (!m_impl->pipeline.setVisible(layer, visible)) return false;
+    if (old != visible && layer >= ZKRender::SceneLayer::Terrain &&
+        m_impl->scene && !m_impl->scene->objects().isEmpty() &&
+        !m_impl->pipeline.syncScene(*m_impl->scene)) {
+        m_impl->pipeline.setVisible(layer, old);
+        return false;
+    }
+    return true;
 }
 
 bool RenderViewWidget::isLayerVisible(ZKRender::SceneLayer layer) const

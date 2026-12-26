@@ -4,6 +4,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QEventLoop>
+#include <QElapsedTimer>
 #include <QLabel>
 #include <QMdiArea>
 #include <QMdiSubWindow>
@@ -22,6 +23,25 @@ static void pump()
     QEventLoop loop;
     QTimer::singleShot(100, &loop, &QEventLoop::quit);
     loop.exec();
+}
+
+template<class Predicate>
+static bool waitFor(Predicate ready)
+{
+    QElapsedTimer timeout;
+    timeout.start();
+    while (!ready() && timeout.elapsed() < 4000) pump();
+    return ready();
+}
+
+static void sendMouse(QWindow* window, QEvent::Type type, QPointF pos)
+{
+    const bool move = type == QEvent::MouseMove;
+    QMouseEvent event(type, pos, window->mapToGlobal(pos.toPoint()),
+                      move ? Qt::NoButton : Qt::LeftButton,
+                      type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                      Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &event);
 }
 
 int main(int argc, char** argv)
@@ -56,6 +76,67 @@ int main(int argc, char** argv)
     area->setViewMode(QMdiArea::SubWindowView);
     area->tileSubWindows();
     pump();
+    if (app.arguments().contains("--scene")) {
+        auto* demo = frame.findChild<QAction*>("zk.action.scene_example");
+        auto* a = qobject_cast<RenderViewWidget*>(first->widget());
+        auto* b = qobject_cast<RenderViewWidget*>(second->widget());
+        CHECK(a && b && demo && demo->isEnabled());
+        const auto framesA = a->completedFrames(), framesB = b->completedFrames();
+        demo->trigger();
+        CHECK(waitFor([&] {
+            return a->sceneRevision() && a->sceneRevision() == b->sceneRevision() &&
+                   a->completedFrames() > framesA && b->completedFrames() > framesB;
+        }));
+        CHECK(!demo->isEnabled());
+        const auto center = a->rect().center();
+        CHECK(a->objectAt(center) == "demo.building");
+        CHECK(b->objectAt(b->rect().center()) == "demo.building");
+        const auto initial = a->sceneRevision();
+        sendMouse(input, QEvent::MouseButtonPress, center);
+        sendMouse(input, QEvent::MouseMove, center + QPoint(60,0));
+        sendMouse(input, QEvent::MouseButtonRelease, center);
+        pump();
+        CHECK(a->sceneRevision() == initial && table->rowCount() == 3);
+        a->resetCamera();
+        pump();
+        sendMouse(input, QEvent::MouseButtonPress, center);
+        sendMouse(input, QEvent::MouseButtonRelease, center);
+        CHECK(waitFor([&] {
+            return a->sceneRevision() > initial && a->sceneRevision() == b->sceneRevision() &&
+                   table->rowCount() >= 7 && table->item(4,1) && table->item(4,1)->text() == "demo.building";
+        }));
+        CHECK(area->currentSubWindow() == first && tree->currentItem());
+        auto* item = tree->currentItem();
+        CHECK(item->data(0,Qt::UserRole+1).toString() == "demo.building");
+        item->parent()->setCheckState(0,Qt::Unchecked);
+        CHECK(waitFor([&] {
+            return table->rowCount() == 3 && a->objectAt(center) == "demo.ground" &&
+                   b->objectAt(b->rect().center()) == "demo.ground";
+        }));
+        item->parent()->setCheckState(0,Qt::Checked);
+        CHECK(waitFor([&] { return a->objectAt(center) == "demo.building"; }));
+        item->setCheckState(0,Qt::Unchecked);
+        CHECK(waitFor([&] { return b->objectAt(b->rect().center()) == "demo.ground"; }));
+        item->setCheckState(0,Qt::Checked);
+        tree->itemActivated(item,0);
+        CHECK(waitFor([&] { return table->rowCount() >= 7 && b->objectAt(b->rect().center()) == "demo.building"; }));
+        first->close();
+        pump();
+        CHECK(!first && b->objectAt(b->rect().center()) == "demo.building");
+        add->trigger();
+        pump();
+        auto* c = qobject_cast<RenderViewWidget*>(area->currentSubWindow()->widget());
+        CHECK(c && c != b && waitFor([&] { return c->objectAt(c->rect().center()) == "demo.building"; }));
+        CHECK(frame.projectDocumentService()->closeCurrentProject());
+        pump();
+        CHECK(area->subWindowList().isEmpty() && !demo->isEnabled());
+        frame.projectDocumentService()->newProject("Empty scene");
+        pump();
+        CHECK(demo->isEnabled() && table->rowCount() == 3 && area->currentSubWindow());
+        auto* fresh = qobject_cast<RenderViewWidget*>(area->currentSubWindow()->widget());
+        CHECK(fresh && fresh->objectAt(fresh->rect().center()).isEmpty());
+        return 0;
+    }
     area->setActiveSubWindow(second);
     QMouseEvent press(QEvent::MouseButtonPress, QPointF(12,12), QPointF(12,12),
                       Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);

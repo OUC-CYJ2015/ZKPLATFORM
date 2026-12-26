@@ -27,8 +27,9 @@ void RenderPipeline::initialize(vsg::ref_ptr<vsg::Window> window)
     m_camera = vsg::Camera::create(
         perspective, homeView(), vsg::ViewportState::create(VkExtent2D{width, height}));
 
+    m_root->addChild(m_layers.root());
     m_renderGraph = vsg::createRenderGraphForView(
-        window, m_camera, m_layers.root());
+        window, m_camera, m_root);
     // Use VSG's reverse-Z default depth clear value.
     m_renderGraph->setClearValues(VkClearColorValue{{0.1f, 0.1f, 0.1f, 1.0f}});
 
@@ -80,6 +81,40 @@ bool RenderPipeline::replace(SceneLayer layer, vsg::Node* node)
         qWarning() << "ZKRender:" << error.message.c_str();
         return false;
     }
+}
+
+bool RenderPipeline::syncScene(const SceneModel& model)
+{
+    if (!ready()) return false;
+    try {
+        auto next = buildBatch(model, m_layers, m_batch.node.get());
+        if (next.node) {
+            auto result = m_viewer->compileManager->compile(next.node);
+            if (!result) {
+                qWarning() << "ZKRender: object compilation failed:" << result.message.c_str();
+                return false;
+            }
+            vsg::updateViewer(*m_viewer, result);
+        }
+        if (m_batch.node) {
+            m_viewer->deviceWaitIdle();
+            m_root->children.pop_back();
+        }
+        if (next.node) m_root->addChild(next.node);
+        m_batch = std::move(next);
+        m_viewer->request();
+        return true;
+    } catch (const vsg::Exception& error) {
+        qWarning() << "ZKRender:" << error.message.c_str();
+        return false;
+    }
+}
+
+QString RenderPipeline::pick(int x, int y) const
+{
+    if (!ready() || !m_batch.node) return {};
+    auto ray = vsg::LineSegmentIntersector::create(*m_camera, x, y);
+    return m_batch.pick(*ray);
 }
 
 bool RenderPipeline::setVisible(SceneLayer layer, bool visible)

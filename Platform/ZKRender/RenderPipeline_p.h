@@ -1,6 +1,6 @@
 #pragma once
 
-#include "SceneLayers_p.h"
+#include "SceneBatch_p.h"
 #include <vsg/app/Camera.h>
 #include <vsg/app/RenderGraph.h>
 #include <vsg/app/Trackball.h>
@@ -19,11 +19,16 @@ public:
     bool replace(SceneLayer layer, vsg::Node* node);
     bool setVisible(SceneLayer layer, bool visible);
     const SceneLayers& layers() const { return m_layers; }
+    bool syncScene(const SceneModel& model);
+    QString pick(int x, int y) const;
+    quint64 sceneRevision() const { return m_batch.revision; }
     void resetCamera();
     bool setBackground(VkClearColorValue color);
 
 private:
     SceneLayers m_layers;
+    vsg::ref_ptr<vsg::Group> m_root = vsg::Group::create();
+    SceneBatch m_batch;
     vsg::ref_ptr<ScheduledViewer> m_viewer = ScheduledViewer::create();
     vsg::ref_ptr<vsg::Camera> m_camera;
     vsg::ref_ptr<vsg::Trackball> m_trackball;

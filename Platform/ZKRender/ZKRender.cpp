@@ -1,4 +1,5 @@
 #include "ZKRender.h"
+#include "SceneModel.h"
 #include "IRenderViewService.h"
 #include "RenderViewWidget.h"
 #include "RenderDeviceContext_p.h"
@@ -16,12 +17,15 @@ namespace ZKRender
 class RenderViewService final : public IRenderViewService
 {
 public:
+    SceneModel* scene() override { return &m_scene; }
+
     QString create() override
     {
         if (!qApp || QThread::currentThread() != qApp->thread()) return {};
         const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         std::unique_ptr<RenderViewWidget> view(new RenderViewWidget(nullptr, &m_deviceContext));
         if (!view->isReady()) return {};
+        view->bindScene(&m_scene);
         m_views.insert(id, view.get());
         view.release();
         return id;
@@ -114,6 +118,7 @@ private:
     }
 
     RenderDeviceContext m_deviceContext;
+    SceneModel m_scene;
     QHash<QString, QPointer<RenderViewWidget>> m_views;
 };
 

@@ -7,7 +7,7 @@
 #include <memory>
 
 class QColor;
-namespace ZKRender { class RenderDeviceContext; class RenderViewService; }
+namespace ZKRender { class SceneModel; class RenderDeviceContext; class RenderViewService; }
 namespace vsg { class Node; }
 
 class ZKRENDER_EXPORT RenderViewWidget : public QWidget
@@ -19,6 +19,8 @@ public:
 
     // GUI thread only. Supply a ref-counted VSG subtree, or nullptr to clear.
     bool isReady() const;
+    quint64 sceneRevision() const;
+    QString objectAt(const QPoint& position) const;
     unsigned diagnosticId() const;
     quint64 completedFrames() const;
     bool sharesDeviceWith(const RenderViewWidget& other) const;
@@ -40,6 +42,8 @@ public:
 private:
     friend class ZKRender::RenderViewService;
     RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContext* context);
+    void bindScene(ZKRender::SceneModel* scene);
+    bool eventFilter(QObject* watched, QEvent* event) override;
     struct Impl;
     std::unique_ptr<Impl> m_impl;
 

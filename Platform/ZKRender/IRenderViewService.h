@@ -5,6 +5,8 @@
 #include <QSize>
 #include <QWidget>
 
+namespace ZKRender { class SceneModel; }
+
 enum class RenderBackgroundPreset
 {
     Black,
@@ -23,6 +25,7 @@ class ZKRENDER_EXPORT IRenderViewService
 {
 public:
     virtual ~IRenderViewService() = default;
+    virtual ZKRender::SceneModel* scene() = 0;
 
     virtual QString create() = 0;
     virtual QWidget* widget(const QString& renderViewId) = 0;

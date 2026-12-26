@@ -8,6 +8,7 @@
 #include "ZKApp.h"
 #include "ZKRes.h"
 #include "ZKRender.h"
+#include "SceneModel.h"
 #include "RenderViewWidget.h"
 #include "ViewCubeSettingsDialog.h"
 #include "ZKI18n.h"
@@ -189,6 +190,10 @@ void ZKMainWindow::setupRibbonViewPage()
 	m_actionNew3DViewport = new QAction(tr("三维视口"), this);
 	m_actionNew3DViewport->setObjectName(QStringLiteral("zk.action.new_3d_viewport"));
 	panelViewport->addLargeAction(m_actionNew3DViewport);
+	m_sceneExample = new QAction(tr("加载示例场景"), this);
+	m_sceneExample->setObjectName(QStringLiteral("zk.action.scene_example"));
+	m_sceneExample->setEnabled(false);
+	panelViewport->addLargeAction(m_sceneExample);
 
 	m_actionCloseViewport = new QAction(tr("关闭当前视口"), this);
 	m_actionCloseViewport->setObjectName(QStringLiteral("zk.action.close_viewport"));
@@ -573,6 +578,7 @@ void ZKMainWindow::applyFrameTheme(bool darkMode)
 
 void ZKMainWindow::setupConnections()
 {
+	setupScenePanel();
 	connect(m_actionNew, &QAction::triggered, this, [this]() {
 		m_commandService->execute(QStringLiteral("new_project"));
 	});
@@ -814,6 +820,7 @@ void ZKMainWindow::setupConnections()
 
 	connect(m_projectDocuments, &ZKApp::DocumentManager::documentClosed, this, [this](const QString& docId) {
 		closeAllViewports();
+		m_renderViewService->scene()->clear();
 		bindDocumentSignals(nullptr);
 		setStatusText(tr("工程已关闭: %1").arg(docId));
 		showDocumentPanelPlaceholder();
@@ -950,7 +957,9 @@ void ZKMainWindow::syncViewportUi()
 		m_documentPropertyTable->setItem(2, 1, new QTableWidgetItem(title));
 	}
 
+	showSceneProperties();
 	auto* target = currentRenderViewport();
+	m_sceneExample->setEnabled(target && m_renderViewService->scene()->objects().isEmpty());
 	auto* view = target ? qobject_cast<RenderViewWidget*>(target->widget()) : nullptr;
 	const auto preset = m_backgrounds.value(target, RenderBackgroundPreset::Black);
 	for (auto* action : m_viewportBackgroundGroup->actions()) action->setEnabled(view != nullptr);
@@ -1300,6 +1309,9 @@ void ZKMainWindow::updateDocumentPanelForProject(const QString& projectName, con
 		root->addChild(viewportRoot);
 		viewportRoot->addChild(new QTreeWidgetItem(QStringList() << tr("暂无视口")));
 		root->addChild(new QTreeWidgetItem(QStringList() << tr("工程资源")));
+		auto* scene = new QTreeWidgetItem(root, QStringList{tr("场景对象")});
+		scene->setData(0, Qt::UserRole + 3, true);
+		scene->setExpanded(true);
 		root->setExpanded(true);
 		viewportRoot->setExpanded(true);
 		m_documentTree->addTopLevelItem(root);
@@ -1311,6 +1323,7 @@ void ZKMainWindow::updateDocumentPanelForProject(const QString& projectName, con
 		m_documentPropertyTable->setItem(1, 0, new QTableWidgetItem(tr("工程ID")));
 		m_documentPropertyTable->setItem(1, 1, new QTableWidgetItem(projectId));
 	}
+	syncScenePanel();
 }
 
 void ZKMainWindow::showDocumentPanelPlaceholder()
@@ -1330,6 +1343,7 @@ void ZKMainWindow::highlightActiveViewportInDocumentTree(QMdiSubWindow* subWindo
 	if (!m_documentTree || !subWindow) {
 		return;
 	}
+	const auto selected = m_renderViewService->scene()->selectedId();
 	const ZKViewportManager::ViewportInfo info = m_viewportManager.viewportInfo(subWindow);
 	if (info.id.isEmpty()) {
 		return;
@@ -1343,7 +1357,10 @@ void ZKMainWindow::highlightActiveViewportInDocumentTree(QMdiSubWindow* subWindo
 		stack.append(root);
 		while (!stack.isEmpty()) {
 			QTreeWidgetItem* item = stack.takeLast();
-			if (item->data(0, Qt::UserRole).toString() == info.id) {
+			const bool match = selected.isEmpty()
+				? item->data(0, Qt::UserRole).toString() == info.id
+				: item->data(0, Qt::UserRole + 1).toString() == selected;
+			if (match) {
 				m_documentTree->setCurrentItem(item);
 				return;
 			}

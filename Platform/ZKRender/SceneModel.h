@@ -1,0 +1,61 @@
+#pragma once
+
+#include "SceneLayer.h"
+#include "zkrender_global.h"
+#include <QColor>
+#include <QMap>
+#include <QObject>
+#include <QSet>
+#include <QVariantMap>
+#include <QVector>
+#include <QVector3D>
+
+namespace ZKRender
+{
+enum class Primitive { Point, Polyline, TriangleMesh, Box, Cylinder };
+
+struct SceneObject
+{
+    QString id;
+    QString name;
+    SceneLayer layer = SceneLayer::Equipment;
+    Primitive primitive = Primitive::Point;
+    QVector<QVector3D> vertices; // Single center for Point, Box and Cylinder.
+    QVector<quint32> indices;   // TriangleMesh, three indices per triangle.
+    QVector3D size{1, 1, 1};   // Box dimensions or cylinder height (z).
+    float radius = 0.1f;       // Point, polyline half-width or cylinder radius.
+    QColor color{47, 156, 205};
+    bool visible = true;
+    QVariantMap attributes;
+};
+
+// One transient presentation model per render service. GUI thread only.
+// The document retains ownership of business objects and persistent IDs.
+class ZKRENDER_EXPORT SceneModel final : public QObject
+{
+    Q_OBJECT
+public:
+    using Objects = QMap<QString, SceneObject>;
+    const Objects& objects() const { return m_objects; }
+    QString selectedId() const { return m_selected; }
+    quint64 revision() const { return m_revision; }
+    bool layerVisible(SceneLayer layer) const;
+    bool visible(const QString& id) const;
+    bool insertBatch(const QVector<SceneObject>& objects);
+    bool update(const SceneObject& object);
+    bool remove(const QString& id);
+    bool setLayerVisible(SceneLayer layer, bool visible);
+    bool select(const QString& id);
+    void clear();
+
+signals:
+    void changed();
+
+private:
+    void publish();
+    Objects m_objects;
+    QSet<SceneLayer> m_hidden;
+    QString m_selected;
+    quint64 m_revision = 0;
+};
+}

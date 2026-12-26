@@ -80,6 +80,9 @@ private:
 	QMdiSubWindow* currentViewport() const;
 	QMdiSubWindow* currentRenderViewport() const;
 	void syncViewportUi();
+	void setupScenePanel();
+	void syncScenePanel();
+	void showSceneProperties();
 protected:
 	void changeEvent(QEvent* event) override;
 	void closeEvent(QCloseEvent* event) override;
@@ -98,6 +101,8 @@ private:
 	QAction* m_actionNewPlanViewport;
 	QAction* m_actionNewSectionViewport;
 	QAction* m_actionNew3DViewport;
+	QAction* m_sceneExample = nullptr;
+	bool m_sceneRefreshPending = false;
 	QAction* m_actionCloseViewport;
 	QAction* m_actionTileViewports;
 	QAction* m_actionCascadeViewports;
