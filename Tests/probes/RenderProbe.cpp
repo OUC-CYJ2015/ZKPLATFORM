@@ -159,18 +159,6 @@ void pollOnce();
 
 enum class Variant { Original, Strong, NoFocus, Click, Passive, Serial, Grid, Candidate };
 
-// Probe-only candidate. The container does not claim focus at show time.
-// A mouse press on the embedded window explicitly activates that window.
-class ActivateOnPress : public QObject
-{
-    bool eventFilter(QObject* target, QEvent* e) override
-    {
-        if (e->type() == QEvent::MouseButtonPress)
-            static_cast<QWindow*>(target)->requestActivate();
-        return false;
-    }
-};
-
 template<class T>
 void deliver(vsgQt::Window* window, QEvent& event)
 {
@@ -196,7 +184,6 @@ class Batch
     Variant variant;
     std::unique_ptr<QWidget> host;
     QGridLayout* grid = nullptr;
-    ActivateOnPress activate;
     std::vector<vsgQt::Window*> children;
 
     void add()
@@ -220,9 +207,11 @@ class Batch
         if (variant != Variant::Original) {
             auto* item = v->layout() ? v->layout()->itemAt(0) : nullptr;
             auto* container = item ? item->widget() : nullptr;
-            require(container && container->focusPolicy() == Qt::StrongFocus, "unexpected production container");
-            if (variant == Variant::NoFocus || variant == Variant::Candidate)
-                container->setFocusPolicy(Qt::NoFocus);
+            // Candidate exercises production as-is. Only historical controls override policy.
+            require(container && container->focusPolicy() == Qt::NoFocus, "expected production NoFocus");
+            if (variant == Variant::Strong || variant == Variant::Passive ||
+                variant == Variant::Serial || variant == Variant::Grid)
+                container->setFocusPolicy(Qt::StrongFocus);
             if (variant == Variant::Click) container->setFocusPolicy(Qt::ClickFocus);
             if (variant == Variant::Passive) v->setAttribute(Qt::WA_ShowWithoutActivating);
             if (variant == Variant::Grid) {
@@ -233,7 +222,6 @@ class Batch
                 for (auto* w : QGuiApplication::allWindows()) {
                     if (previous.contains(w)) continue;
                     if (auto* child = dynamic_cast<vsgQt::Window*>(w)) {
-                        child->installEventFilter(&activate);
                         children.push_back(child);
                     }
                 }

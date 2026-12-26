@@ -2,11 +2,13 @@ param(
     [string]$Build = 'out/build/fix-d1503c2',
     [string]$Config = 'Release',
     [switch]$CaptureDump,
+    [switch]$FocusRegression,
     [string]$CdbPath,
     [string]$ProbeOnly,
     [string]$ReportDir
 )
 $ErrorActionPreference = 'Stop'
+if ($FocusRegression -and $ProbeOnly) { throw 'FocusRegression requires a build and CTest' }
 $PSNativeCommandUseErrorActionPreference = $false
 
 # Keep stderr out of the Windows PowerShell 5.1 error pipeline, even with Tee-Object.
@@ -64,7 +66,8 @@ if ($ProbeOnly) {
     $dir = [IO.Path]::GetFullPath($ReportDir)
 } else {
     $Build = (Resolve-Path -LiteralPath $Build).Path
-    $dir = Join-Path $Build "Testing/F01-03-06/$tag"
+    $suite = if ($FocusRegression) { 'F01-03-07' } else { 'F01-03-06' }
+    $dir = Join-Path $Build "Testing/$suite/$tag"
 }
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 Write-Host "Report directory $dir"
@@ -82,7 +85,10 @@ if (!$ProbeOnly) {
 $variants = @('Strong','NoFocus','Click','Passive','Serial','Grid','Candidate')
 $controls = @('single','five','stagger','activate')
 $cases = @(1..8 | ForEach-Object { "EX0$_" })
-if (!$ProbeOnly) {
+if ($FocusRegression) {
+    $variants = @('Candidate')
+    $cases = @('Candidate3','Candidate5')
+} elseif (!$ProbeOnly) {
     $cases = $controls + $cases
     foreach ($n in 1..5) { $cases += @("T$n","Q$n") }
     foreach ($n in 3,5) {
@@ -101,10 +107,13 @@ foreach ($case in $cases) {
     elseif ($code -eq '2' -and (Select-String -LiteralPath $log -Pattern "^WATCHDOG $case " -Quiet)) { $state = 'WATCHDOG' }
     elseif ($code -eq '3' -and (Select-String -LiteralPath $log -Pattern "^RESULT $case UNSUPPORTED " -Quiet)) { $state = 'UNSUPPORTED' }
     elseif ($code -eq 'timeout') { $state = 'TIMEOUT' }
-    if ($state -ne 'PASS') { $failures++ }
     $focus = Select-String -LiteralPath $log -Pattern '^focusSummary ' | Select-Object -Last 1
     $timing = Select-String -LiteralPath $log -Pattern '^nativeTiming ' | Select-Object -Last 1
     $inputPass = @(Select-String -LiteralPath $log -Pattern '^input PASS ').Count
+    if ($state -eq 'PASS' -and $case -match '^Candidate([35])$') {
+        if ($inputPass -ne (1 + [int]$Matches[1])) { $state = 'INCOMPLETE' }
+    }
+    if ($state -ne 'PASS') { $failures++ }
     $row = [pscustomobject]@{case=$case;status=$state;exitCode=$code;ms=$clock.ElapsedMilliseconds;log="$case.log";focus=$focus.Line;native=$timing.Line;inputChecks=$inputPass}
     if ($case -eq $cases[0]) { $row | Export-Csv "$dir/summary.csv" -NoTypeInformation -Encoding UTF8 }
     else { $row | Export-Csv "$dir/summary.csv" -Append -NoTypeInformation -Encoding UTF8 }
@@ -127,12 +136,14 @@ if (!$ProbeOnly) {
 }
 $rows = Import-Csv -LiteralPath "$dir/summary.csv"
 $matrix = @()
-if (!$ProbeOnly) {
+if (!$ProbeOnly -and !$FocusRegression) {
     foreach ($n in 1..5) {
         $timer = ($rows | Where-Object { $_.case -eq "T$n" }).status
         $queued = ($rows | Where-Object { $_.case -eq "Q$n" }).status
         $matrix += "views=$n timer=$timer queued=$queued"
     }
+}
+if (!$ProbeOnly) {
     foreach ($variant in $variants) {
         $three = ($rows | Where-Object { $_.case -eq "${variant}3" }).status
         $five = ($rows | Where-Object { $_.case -eq "${variant}5" }).status

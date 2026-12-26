@@ -26,6 +26,8 @@ protected:
     {
         if (!windowAdapter && e->type() == QEvent::PlatformSurface) return QWindow::event(e);
         const auto type = e->type();
+        // Activate on user input, then let vsgQt translate the same press.
+        if (type == QEvent::MouseButtonPress) requestActivate();
         const bool log = type == QEvent::Show || type == QEvent::Hide || type == QEvent::Expose ||
                          type == QEvent::Resize || type == QEvent::PlatformSurface;
         if (log) ZKRender::traceStage(m_id, "window.event.begin", 0, int(type));
@@ -85,7 +87,8 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
     ZKRender::traceStage(id, "window.create.begin");
     auto* window = new ViewportWindow(m_impl->pipeline.viewer(), traits);
     QWidget* container = QWidget::createWindowContainer(window, this);
-    container->setFocusPolicy(Qt::StrongFocus);
+    // Avoid focus transfers between containers during simultaneous top-level shows.
+    container->setFocusPolicy(Qt::NoFocus);
     layout->addWidget(container);
 
     try {
