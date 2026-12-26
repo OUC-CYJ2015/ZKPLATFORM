@@ -9,9 +9,11 @@
 #include <QEventLoop>
 #include <QScreen>
 #include <QTimer>
+#include <QVariant>
 #include <QVBoxLayout>
 #include <QWidget>
 #include "ProbeTrace.h"
+#include "TimeoutDump.h"
 #include <cstdlib>
 #include <exception>
 #include <memory>
@@ -160,6 +162,7 @@ class Batch
     vsg::ref_ptr<vsg::Group> terrain = vsg::Group::create();
     int mode;
     int phase = 0;
+    int count;
     QRect screen;
     QString firstId;
 
@@ -186,7 +189,7 @@ class Batch
     }
 
 public:
-    explicit Batch(int n) : mode(n), screen(QGuiApplication::primaryScreen()->availableGeometry()) {}
+    Batch(int n, int size) : mode(n), count(size), screen(QGuiApplication::primaryScreen()->availableGeometry()) {}
 
     void begin()
     {
@@ -205,7 +208,7 @@ public:
         }
         if (phase == 3) {
             require(views.front()->setLayerContent(ZKRender::SceneLayer::Clouds, nullptr), "cloud clear failed");
-            for (int i = 0; i < 4; ++i) add();
+            for (int i = 1; i < count; ++i) add();
         }
         before.clear();
         for (auto* v : views) {
@@ -244,7 +247,7 @@ void pollOnce()
     loop.exec();
 }
 
-void run(int mode, QApplication& app, TestWatchdog& watchdog)
+void run(int mode, int count, QApplication& app, TestWatchdog& watchdog)
 {
     if (mode <= 4 || mode == 7) {
         BasicWindows basic;
@@ -268,7 +271,7 @@ void run(int mode, QApplication& app, TestWatchdog& watchdog)
         return;
     }
 
-    Batch batch(mode);
+    Batch batch(mode, count);
     if (mode != 8) {
         for (int phase = 1; phase <= 3; ++phase) {
             watchdog.arm(8s, "create phase " + std::to_string(phase));
@@ -307,15 +310,22 @@ int main(int argc, char** argv)
 {
     std::setvbuf(stderr, nullptr, _IONBF, 0);
     const std::string name = argc == 2 ? argv[1] : "";
-    if (name.size() != 4 || name.compare(0, 3, "EX0") || name[3] < '1' || name[3] > '8') {
-        std::fprintf(stderr, "Usage: ZKRenderProbe EX01..EX08\n");
+    const bool series = name.size() == 2 && (name[0] == 'T' || name[0] == 'Q') &&
+                        name[1] >= '1' && name[1] <= '5';
+    if (!series && (name.size() != 4 || name.compare(0, 3, "EX0") || name[3] < '1' || name[3] > '8')) {
+        std::fprintf(stderr, "Usage: ZKRenderProbe EX01..EX08 | T1..T5 | Q1..Q5\n");
         return 1;
     }
-    const int mode = name[3] - '0';
+    const int mode = series ? 9 : name[3] - '0';
+    const int count = series ? name[1] - '0' : 5;
     std::fprintf(stderr, "START %s\n", name.c_str());
     {
         QApplication app(argc, argv);
         app.setQuitOnLastWindowClosed(false);
+        if (series) {
+            app.setProperty("_zkProbeQueuedDispatch", name[0] == 'Q');
+            std::fprintf(stderr, "views=%d dispatch=%s\n", count, name[0]=='Q' ? "queued" : "timer");
+        }
         ProbeTrace trace;
         trace.install(app);
         qputenv("ZK_RENDER_TRACE", "1");
@@ -329,6 +339,12 @@ int main(int argc, char** argv)
             return 3;
         }
 #ifdef _WIN32
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        GetStartupInfoW(&startup);
+        std::fprintf(stderr, "useShowWindow=%d showWindow=%u pid=%lu\n",
+                     int(bool(startup.dwFlags & STARTF_USESHOWWINDOW)), unsigned(startup.wShowWindow),
+                     GetCurrentProcessId());
         const bool dump = qEnvironmentVariableIntValue("ZK_PROBE_DUMP") == 1;
 #endif
         TestWatchdog watchdog([&](const std::string& label) {
@@ -341,7 +357,7 @@ int main(int argc, char** argv)
             std::_Exit(2);
         });
         try {
-            run(mode, app, watchdog);
+            run(mode, count, app, watchdog);
         } catch (const vsg::Exception& e) {
             std::fprintf(stderr, "VSG %s (%d)\n", e.message.c_str(), int(e.result));
             trace.dump();

@@ -14,6 +14,8 @@
 #include <vsg/nodes/Group.h>
 #include <cstdio>
 #include <memory>
+#include <atomic>
+#include "TimeoutDump.h"
 
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "Failed: %s\n", #expr); return 1; } } while (false)
 
@@ -62,14 +64,43 @@ static bool processFrames(TestWatchdog& watchdog, const QList<RenderViewWidget*>
 
 int main(int argc, char** argv)
 {
-    TestWatchdog watchdog([](const std::string& label) {
+    // Only the GUI samples Qt. The watchdog reads monotonic timestamps and counters.
+    const auto start = std::chrono::steady_clock::now();
+    const auto now = [start] {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start).count();
+    };
+    std::atomic<long long> last{0}, longest{0};
+    std::atomic<unsigned> beats{0};
+#ifdef _WIN32
+    const bool dump = qEnvironmentVariableIntValue("ZK_PROBE_DUMP") == 1;
+    std::fprintf(stderr, "GUI thread id=%lu pid=%lu\n", GetCurrentThreadId(), GetCurrentProcessId());
+#endif
+    TestWatchdog watchdog([&](const std::string& label) {
         std::fprintf(stderr, "[F01-03] WATCHDOG deadline exceeded: %s\n", label.c_str());
+        const auto previous = last.load();
+        std::fprintf(stderr, "heartbeat ticks=%u lastMs=%lld currentGapMs=%lld maxGapMs=%lld\n",
+                     beats.load(), previous, static_cast<long long>(now()-previous), longest.load());
         ZKRender::dumpRenderTrace();
         std::fflush(stderr);
+#ifdef _WIN32
+        if (dump) writeLocalDump("ZKRenderViewTests");
+#endif
         std::_Exit(2); // Only this test process. Do not wait for blocked Qt teardown.
     });
     QApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
+    last = now();
+    QTimer heartbeat;
+    QObject::connect(&heartbeat, &QTimer::timeout, &app, [&] {
+        const auto current = now();
+        const auto gap = current - last.exchange(current);
+        if (gap > longest.load()) longest = gap;
+        if (++beats % 10 == 1)
+            std::fprintf(stderr, "heartbeat ticks=%u lastMs=%lld maxGapMs=%lld\n",
+                         beats.load(), last.load(), longest.load());
+    });
+    heartbeat.start(25);
     using ZKRender::SceneLayer;
     std::unique_ptr<IRenderViewService> service(ZKRender::createRenderViewService());
     const auto id = service->create();

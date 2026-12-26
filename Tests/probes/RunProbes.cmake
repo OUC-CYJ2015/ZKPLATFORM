@@ -3,6 +3,21 @@ if(NOT EXISTS "${PROBE}" OR NOT REPORT_DIR)
     message(FATAL_ERROR "Set PROBE to ZKRenderProbe and REPORT_DIR to the output directory")
 endif()
 file(MAKE_DIRECTORY "${REPORT_DIR}")
+# Windows execute_process can launch GUI children with SW_HIDE. Start a
+# console runner here and let ProcessStartInfo create each GUI child directly.
+if(CMAKE_HOST_WIN32)
+    find_program(ZK_POWERSHELL NAMES pwsh powershell)
+    if(NOT ZK_POWERSHELL)
+        message(FATAL_ERROR "PowerShell is required to launch visible Windows probes")
+    endif()
+    execute_process(COMMAND "${ZK_POWERSHELL}" -NoProfile -NonInteractive
+        -File "${CMAKE_CURRENT_LIST_DIR}/RunWindowDiagnostics.ps1"
+        -ProbeOnly "${PROBE}" -ReportDir "${REPORT_DIR}" RESULT_VARIABLE runner)
+    if(NOT "${runner}" STREQUAL "0")
+        message(FATAL_ERROR "See ${REPORT_DIR}/summary.csv")
+    endif()
+    return()
+endif()
 set(ENV{ZK_RENDER_TRACE} 1)
 set(ENV{QT_FORCE_STDERR_LOGGING} 1)
 set(summary "${REPORT_DIR}/summary.csv")

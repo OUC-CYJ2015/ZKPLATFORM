@@ -166,22 +166,3 @@ private:
     std::mutex mutex;
     const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
 };
-
-#ifdef _WIN32
-// Explicit opt-in only, restricted to this disposable diagnostic process.
-inline void writeLocalDump(const char* name)
-{
-    char path[96]{};
-    std::snprintf(path, sizeof(path), "%s-%lu.dmp", name, GetCurrentProcessId());
-    HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) {
-        std::fprintf(stderr, "Cannot create dump: %lu\n", GetLastError());
-        return;
-    }
-    const BOOL ok = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file,
-                                      MiniDumpNormal, nullptr, nullptr, nullptr);
-    const DWORD error = ok ? 0 : GetLastError();
-    CloseHandle(file);
-    std::fprintf(stderr, "Local dump %s error=%lu\n", path, error);
-}
-#endif
