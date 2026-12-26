@@ -7,6 +7,7 @@
 #include <memory>
 
 class QColor;
+namespace ZKRender { class RenderDeviceContext; class RenderViewService; }
 namespace vsg { class Node; }
 
 class ZKRENDER_EXPORT RenderViewWidget : public QWidget
@@ -18,6 +19,7 @@ public:
 
     // GUI thread only. Supply a ref-counted VSG subtree, or nullptr to clear.
     bool isReady() const;
+    bool sharesDeviceWith(const RenderViewWidget& other) const;
     bool setLayerContent(ZKRender::SceneLayer layer, vsg::Node* node);
     bool hasLayerContent(ZKRender::SceneLayer layer) const;
     bool setLayerVisible(ZKRender::SceneLayer layer, bool visible);
@@ -32,6 +34,8 @@ public:
     QString viewCubeRenderMode() const { return m_renderMode; }
 
 private:
+    friend class ZKRender::RenderViewService;
+    RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContext* context);
     struct Impl;
     std::unique_ptr<Impl> m_impl;
 

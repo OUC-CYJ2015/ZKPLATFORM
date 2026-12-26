@@ -1146,14 +1146,18 @@ void ZKMainWindow::createViewport(ZKViewportManager::ViewportType type)
 	QWidget* page = nullptr;
 	const QString viewportName = QStringLiteral("%1视口").arg(ZKViewportManager::typeName(type));
 	QString renderViewId;
-	if (m_renderViewService && type == ZKViewportManager::ViewportType::View3D) {
-		renderViewId = m_renderViewService->create();
-		QWidget* viewWidget = m_renderViewService->widget(renderViewId);
-		if (viewWidget) {
-			page = viewWidget;
+	if (type == ZKViewportManager::ViewportType::View3D) {
+		if (m_renderViewService) {
+			renderViewId = m_renderViewService->create();
+			page = m_renderViewService->widget(renderViewId);
 		}
+		if (!page) {
+			setStatusText(tr("无法创建三维视口，请检查 Vulkan 设备和渲染日志"));
+			return;
+		}
+	} else {
+		page = new QWidget();
 	}
-	if (!page) page = new QWidget();
 	page->setAttribute(Qt::WA_DeleteOnClose);
 	if (type != ZKViewportManager::ViewportType::View3D) {
 		page->setStyleSheet(QStringLiteral("background-color:#1f1f1f;"));

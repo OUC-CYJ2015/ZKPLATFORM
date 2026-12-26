@@ -1,16 +1,44 @@
 #include "RenderViewWidget.h"
 #include "RenderPipeline_p.h"
+#include "RenderDeviceContext_p.h"
+#include <vsg/core/Exception.h>
+#include <vsg/vk/PhysicalDevice.h>
+#include <QDebug>
+#include <QEvent>
 #include <vsgQt/Window.h>
 #include <QColor>
 #include <QThread>
 #include <QVBoxLayout>
 
+namespace
+{
+// vsgQt 0.4.0 assumes an adapter exists during native surface teardown.
+// Initialization can fail before Window::create returns one.
+class ViewportWindow final : public vsgQt::Window
+{
+public:
+    using vsgQt::Window::Window;
+protected:
+    bool event(QEvent* e) override
+    {
+        if (!windowAdapter && e->type() == QEvent::PlatformSurface) return QWindow::event(e);
+        return vsgQt::Window::event(e);
+    }
+};
+}
+
 struct RenderViewWidget::Impl
 {
+    vsg::ref_ptr<vsg::Device> device;
     ZKRender::RenderPipeline pipeline;
 };
 
 RenderViewWidget::RenderViewWidget(QWidget* parent)
+    : RenderViewWidget(parent, nullptr)
+{
+}
+
+RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContext* context)
     : QWidget(parent)
     , m_impl(new Impl)
     , m_locale(QStringLiteral("zh-CN"))
@@ -22,24 +50,54 @@ RenderViewWidget::RenderViewWidget(QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    auto traits = vsg::WindowTraits::create();
+    auto traits = context ? context->makeTraits() : vsg::WindowTraits::create();
     traits->windowTitle = "ZK RenderView";
     traits->width = 960;
     traits->height = 600;
-    auto* window = new vsgQt::Window(m_impl->pipeline.viewer(), traits);
+    auto* window = new ViewportWindow(m_impl->pipeline.viewer(), traits);
     QWidget* container = QWidget::createWindowContainer(window, this);
     container->setFocusPolicy(Qt::StrongFocus);
     layout->addWidget(container);
 
-    window->initializeWindow();
-    if (window->windowAdapter) m_impl->pipeline.initialize(window->windowAdapter);
+    try {
+        window->initializeWindow();
+        auto adapter = window->windowAdapter;
+        if (!adapter) return;
+        auto device = adapter->getOrCreateDevice();
+        if (!device) return;
+
+        // A shared logical device must already own both queues for this surface.
+        auto surface = adapter->getOrCreateSurface();
+        if (!surface) return;
+        const auto [graphics, present] = device->getPhysicalDevice()->getQueueFamily(
+            traits->queueFlags, surface.get());
+        if (graphics < 0 || present < 0 || !device->getQueue(graphics) || !device->getQueue(present)) {
+            qWarning() << "ZKRender: no compatible graphics/present queues for viewport";
+            return;
+        }
+
+        m_impl->pipeline.initialize(adapter);
+        if (!m_impl->pipeline.ready()) return;
+        if (context && !context->accept(device)) {
+            qWarning() << "ZKRender: viewport did not reuse the service device";
+            return;
+        }
+        m_impl->device = device;
+    } catch (const vsg::Exception& error) {
+        qWarning() << "ZKRender: viewport initialization failed:" << error.result << error.message.c_str();
+    }
 }
 
 RenderViewWidget::~RenderViewWidget() = default;
 
 bool RenderViewWidget::isReady() const
 {
-    return m_impl->pipeline.ready();
+    return m_impl->device && m_impl->pipeline.ready();
+}
+
+bool RenderViewWidget::sharesDeviceWith(const RenderViewWidget& other) const
+{
+    return isReady() && other.isReady() && m_impl->device == other.m_impl->device;
 }
 
 bool RenderViewWidget::setLayerContent(ZKRender::SceneLayer layer, vsg::Node* node)

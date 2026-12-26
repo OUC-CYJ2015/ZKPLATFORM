@@ -33,8 +33,29 @@ bool updateBuildings(IRenderViewService& views, const QString& id,
 - Atmosphere、Clouds 预留给环境节点。接入前相关开关返回 false。质量档位尚无对应管线，也返回 false。
 - resetCamera() 恢复初始视角，不会按场景包围盒自动缩放。
 
+## F01-02 多视口设备共享
+
+通过同一个 `IRenderViewService` 创建的三维视口共享一个 Vulkan 逻辑设备。首个视口初始化成功后，服务内的 `RenderDeviceContext` 持有设备引用。后续视口在创建原生窗口之前通过 `WindowTraits::device` 传入该设备。每个视口保留独立的窗口表面、交换链、深度附件、Viewer、相机和场景图。
+
+- 在 Qt 主线程创建和销毁视口。关闭首窗不影响其他视口。关闭全部视口后，服务仍保留设备，以便重开。销毁服务时释放其持有的设备引用。
+- 新窗口要求已有设备支持该表面的图形与呈现队列。初始化失败时服务返回空 ID，主窗口提示错误，不再登记空白视口。直接构造 RenderViewWidget 仍使用独立设备。
+- 可用 `a->sharesDeviceWith(*b)` 核对实际设备身份。共享同一 VSG Buffer 对象可复用设备端分配。两个单独创建的模型不会自动去重，动态写入仍需同步。
+- 保留 F01-01 的 `VSG_MAX_DEVICES=4`。这是逻辑设备数量配置。窗口仍需各自的显存与系统资源。替换旧图层时的设备等待可能影响同一服务的其他窗口。
+- 实际帧率、显存占用及多个窗口呈现效果需要实机测量。
+
 ## 回归验证
 
-开启 ZK_BUILD_TESTS 后，执行 `ctest --test-dir <构建目录> -C Debug -R ZKSceneLayersTests --output-on-failure`。此测试使用 VSG 场景图，不创建窗口。
+启用 `ZK_BUILD_TESTS=ON`。仅有 Vulkan 驱动时可设置 `ZK_TEST_VULKAN_DEVICE=ON`。在 Windows 实机沿用 F01-01 的配置，设置 `ZK_TEST_VULKAN_VIEW=ON` 即同时启用设备测试和窗口测试。工具链路径使用仓库根目录下的 `triplets/msvc-force.cmake`，如旧缓存仍指向 `.workbuddy`，请先按新路径重新配置。按实际目录运行以下命令。
 
-有图形桌面及 Vulkan 驱动时，额外配置 `-DZK_TEST_VULKAN_VIEW=ON`，构建 ZKRenderViewTests 并用 CTest 运行同名测试。测试以空 Group 验证接口和生命周期，不评定图像质量。实机还需检查多视口缩放、深度遮挡、背景切换、关闭与重新打开。
+```powershell
+cmake --build out/build/develop-53 --config Release
+ctest --test-dir out/build/develop-53 -C Release --output-on-failure
+```
+
+| 测试 | 验证范围 |
+| --- | --- |
+| ZKSceneLayersTests | 无窗口，检查图层显隐、替换和相互隔离 |
+| ZKRenderDeviceTests | 无窗口，检查首份配置释放后的设备存活，16 份后续配置复用同一缓冲区与内存绑定，设备上限允许时还检查拒绝不同设备 |
+| ZKRenderViewTests | 实际打开五个窗口，核对设备身份、图层独立性、首窗关闭后继续操作、补开窗口及全部关闭后重开 |
+
+窗口测试使用空 Group，不能验证画面质量。请另用实际工程检查缩放、深度遮挡、背景切换及关闭重开。

@@ -1,6 +1,9 @@
 #include "ZKRender.h"
 #include "IRenderViewService.h"
 #include "RenderViewWidget.h"
+#include "RenderDeviceContext_p.h"
+#include <QApplication>
+#include <QThread>
 #include "IShaderService.h"
 
 #include <QColor>
@@ -8,17 +11,19 @@
 #include <QPointer>
 #include <QUuid>
 
-namespace
+namespace ZKRender
 {
 class RenderViewService final : public IRenderViewService
 {
 public:
     QString create() override
     {
+        if (!qApp || QThread::currentThread() != qApp->thread()) return {};
         const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        auto* view = new RenderViewWidget();
-        view->setMinimumSize(320, 240);
-        m_views.insert(id, view);
+        std::unique_ptr<RenderViewWidget> view(new RenderViewWidget(nullptr, &m_deviceContext));
+        if (!view->isReady()) return {};
+        m_views.insert(id, view.get());
+        view.release();
         return id;
     }
 
@@ -108,6 +113,7 @@ private:
         return view && view->hasLayerContent(layer) && view->setLayerVisible(layer, enabled);
     }
 
+    RenderDeviceContext m_deviceContext;
     QHash<QString, QPointer<RenderViewWidget>> m_views;
 };
 
@@ -128,10 +134,7 @@ private:
     QStringList m_profiles;
     QHash<QString, QString> m_descriptions;
 };
-} // namespace
 
-namespace ZKRender
-{
 IRenderViewService* createRenderViewService()
 {
     return new RenderViewService();
