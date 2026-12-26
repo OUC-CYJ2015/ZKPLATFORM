@@ -105,7 +105,7 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
     m.data["logicalSize"] = "360x260";
     QVector<double> picks, cycles;
     m.data["expectedCenterId"] = "0";
-    for (int i=0;i<std::max(samples,n);++i) {
+    for (int i = 0; i < (std::max)(samples, n); ++i) {
         auto* v = views[i%n];
         m.start();
         const auto hit = v->objectAt(QPointF(v->width()/2.0,v->height()/2.0));
