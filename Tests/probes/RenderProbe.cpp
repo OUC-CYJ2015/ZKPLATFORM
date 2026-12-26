@@ -318,6 +318,7 @@ int main(int argc, char** argv)
         app.setQuitOnLastWindowClosed(false);
         ProbeTrace trace;
         trace.install(app);
+        qputenv("ZK_RENDER_TRACE", "1");
         auto* screen = app.primaryScreen();
         const auto platform = app.platformName();
         std::fprintf(stderr, "Qt %s platform=%s\n", qVersion(), qPrintable(platform));

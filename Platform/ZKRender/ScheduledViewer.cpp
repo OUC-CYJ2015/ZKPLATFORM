@@ -11,6 +11,7 @@
 #include <vsg/ui/WindowEvent.h>
 #include <atomic>
 #include <cmath>
+#include <climits>
 
 namespace ZKRender
 {
@@ -35,6 +36,8 @@ void ScheduledViewer::deferResize()
 void ScheduledViewer::attach(QWindow* window)
 {
     m_window = window;
+    if (qEnvironmentVariableIntValue("ZK_RENDER_TRACE"))
+        std::fprintf(stderr, "view=%u target=%p\n", m_id, static_cast<void*>(window));
     deferResize();
 }
 
@@ -44,11 +47,16 @@ void ScheduledViewer::request()
         QMetaObject::invokeMethod(&timer, [this] { request(); }, Qt::QueuedConnection);
         return;
     }
-    if (!m_window || m_failed) return;
+    if (m_requests < INT_MAX) ++m_requests;
+    if (!m_window || m_failed) {
+        traceStage(m_id, !m_window ? "request.noWindow" : "request.failed",
+                   m_completed + 1, m_requests, m_skipped);
+        return;
+    }
     static QPointer<FrameScheduler> scheduler;
     if (!scheduler) scheduler = new FrameScheduler(QCoreApplication::instance());
     // Viewer::timer is a QObject lifetime token only. No per-view timer is started.
-    trace("request.activeCheck");
+    traceStage(m_id, "request.activeCheck", m_completed + 1, m_requests, m_skipped);
     scheduler->request(&timer, [this] {
         vsg::ref_ptr<ScheduledViewer> keepAlive(this);
         draw();
@@ -131,10 +139,21 @@ bool ScheduledViewer::acquireNextFrame()
 
 void ScheduledViewer::draw()
 {
-    trace("draw.check");
-    if (m_failed || !m_window || !m_window->isExposed() || !m_window->isVisible() ||
-        m_window->windowState() == Qt::WindowMinimized || m_window->width() <= 0 ||
-        m_window->height() <= 0 || windows().size() != 1 || !windows().front()->visible()) return;
+    traceStage(m_id, "draw.check", m_completed + 1, m_requests, m_skipped);
+    // Keep the original short-circuit order. Count only precondition skips.
+    const auto skip = [this](const char* reason) {
+        if (m_skipped < INT_MAX) ++m_skipped;
+        traceStage(m_id, reason, m_completed + 1, m_requests, m_skipped);
+    };
+    if (m_failed) return skip("draw.skip.failed");
+    if (!m_window) return skip("draw.skip.noWindow");
+    if (!m_window->isExposed()) return skip("draw.skip.notExposed");
+    if (!m_window->isVisible()) return skip("draw.skip.hidden");
+    if (m_window->windowState() == Qt::WindowMinimized) return skip("draw.skip.minimized");
+    if (m_window->width() <= 0) return skip("draw.skip.width");
+    if (m_window->height() <= 0) return skip("draw.skip.height");
+    if (windows().size() != 1) return skip("draw.skip.windowCount");
+    if (!windows().front()->visible()) return skip("draw.skip.adapterHidden");
 
     try {
         trace("fence");

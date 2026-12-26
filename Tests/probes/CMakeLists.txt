@@ -16,3 +16,18 @@ add_custom_target(ZKRunRenderProbes
             -P "${CMAKE_CURRENT_SOURCE_DIR}/RunProbes.cmake"
     DEPENDS ZKRenderProbe
     USES_TERMINAL VERBATIM)
+
+# Independent Qt control, no link to the renderer or Vulkan.
+add_executable(ZKQtWindowProbe QtWindowProbe.cpp ProbeTrace.h)
+target_include_directories(ZKQtWindowProbe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../unit")
+target_link_libraries(ZKQtWindowProbe PRIVATE Qt6::Widgets)
+if(WIN32)
+    target_link_libraries(ZKQtWindowProbe PRIVATE user32)
+    target_link_libraries(ZKRenderProbe PRIVATE user32)
+endif()
+if(TARGET ZKRenderViewTests)
+    add_custom_target(ZKWindowDiagnostics DEPENDS ZKQtWindowProbe ZKRenderProbe
+        ZKSceneLayersTests ZKFrameSchedulerTests ZKRenderDeviceTests ZKRenderViewTests)
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/WindowDiagnostics-$<CONFIG>.txt"
+        CONTENT "$<TARGET_FILE:ZKQtWindowProbe>\n$<TARGET_FILE:ZKRenderProbe>\n")
+endif()

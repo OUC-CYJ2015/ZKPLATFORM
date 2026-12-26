@@ -27,6 +27,8 @@ private:
     PendingResize m_resize;
     QPointer<QWindow> m_window;
     quint64 m_completed = 0;
+    int m_requests = 0;
+    int m_skipped = 0;
     unsigned m_retries = 0;
     bool m_failed = false;
 };
