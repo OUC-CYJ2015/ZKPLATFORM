@@ -1,4 +1,7 @@
 #include "FrameScheduler_p.h"
+#include "PendingResize_p.h"
+#include "TestWatchdog.h"
+#include <future>
 #include <QCoreApplication>
 #include <QEventLoop>
 #include <QTimer>
@@ -9,6 +12,29 @@
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
+    // No Qt events are processed here. A QTimer-based watchdog would fail.
+    std::promise<std::string> signal;
+    auto fired = signal.get_future();
+    {
+        TestWatchdog watchdog([&](const std::string& label) { signal.set_value(label); });
+        watchdog.arm(std::chrono::seconds(3), "old");
+        watchdog.arm(std::chrono::milliseconds(50), "new");
+        if (fired.wait_for(std::chrono::seconds(1)) != std::future_status::ready ||
+            fired.get() != "new") return 2;
+    }
+    using Resize = ZKRender::PendingResize;
+    Resize pending;
+    const QSize oldSize(640, 480), newSize(800, 600);
+    for (int i = 0; i < 100; ++i) pending.request();
+    if (pending.take(QSize(0, 10), oldSize) != Resize::Action::Defer ||
+        pending.take(newSize, oldSize) != Resize::Action::Rebuild ||
+        pending.take(newSize, oldSize) != Resize::Action::None) return 3;
+    pending.request();
+    if (pending.take(oldSize, oldSize) != Resize::Action::Notify) return 4;
+    pending.request(true);
+    pending.request();
+    if (pending.take(oldSize, oldSize) != Resize::Action::Rebuild) return 5;
+
     ZKRender::FrameScheduler scheduler;
     std::array<QObject, 5> views;
     std::vector<int> order;

@@ -1,4 +1,5 @@
 #include "RenderPipeline_p.h"
+#include "RenderTrace_p.h"
 
 #include <vsg/all.h>
 #include <QDebug>
@@ -67,7 +68,11 @@ bool RenderPipeline::replace(SceneLayer layer, vsg::Node* node)
             vsg::updateViewer(viewer, result);
         }
         // Replacement is an infrequent edit, not a per-frame animation path.
-        if (m_layers.content(layer)) viewer.deviceWaitIdle();
+        if (m_layers.content(layer)) {
+            traceStage(viewer.viewId(), "layer.waitIdle.begin");
+            viewer.deviceWaitIdle();
+            traceStage(viewer.viewId(), "layer.waitIdle.end");
+        }
         if (!m_layers.replace(layer, next)) return false;
         viewer.request();
         return true;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "RenderTrace_p.h"
 #include <QPointer>
 #include <QTimer>
 #include <deque>
@@ -19,19 +20,23 @@ public:
         connect(&m_timer, &QTimer::timeout, this, [this] { dispatch(); });
     }
 
-    void request(QObject* owner, std::function<void()> draw, bool active = false)
+    void request(QObject* owner, std::function<void()> draw, bool active = false, unsigned id = 0)
     {
         if (!owner) return;
         for (const auto& entry : m_pending) {
-            if (entry.owner == owner) return;
+            if (entry.owner == owner) {
+                traceStage(id, "queue.coalesce", 0, int(m_pending.size()));
+                return;
+            }
         }
         // At most one priority insertion between FIFO turns, even during a drag.
         if (active && !m_pending.empty() && !m_priorityUsed) {
-            m_pending.push_front({owner, std::move(draw)});
+            m_pending.push_front({owner, std::move(draw), id});
             m_priorityUsed = true;
         } else {
-            m_pending.push_back({owner, std::move(draw)});
+            m_pending.push_back({owner, std::move(draw), id});
         }
+        traceStage(id, "queue.add", 0, int(m_pending.size()), active);
         arm();
     }
 
@@ -40,6 +45,7 @@ private:
     {
         QPointer<QObject> owner;
         std::function<void()> draw;
+        unsigned id;
     };
 
     void arm()
@@ -56,13 +62,19 @@ private:
         while (!m_pending.empty()) {
             auto entry = std::move(m_pending.front());
             m_pending.pop_front();
-            if (!entry.owner) continue;
+            if (!entry.owner) {
+                traceStage(entry.id, "dispatch.discard", 0, int(m_pending.size()));
+                continue;
+            }
+            traceStage(entry.id, "dispatch.begin", 0, int(m_pending.size()));
             entry.draw();
+            traceStage(entry.id, "dispatch.end", 0, int(m_pending.size()));
             break;
         }
         if (!priorityTurn || m_pending.empty()) m_priorityUsed = false;
         m_dispatching = false;
         arm();
+        traceStage(0, "dispatch.return", 0, int(m_pending.size()), m_timer.isActive());
     }
 
     QTimer m_timer;

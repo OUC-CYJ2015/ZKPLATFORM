@@ -23,7 +23,7 @@ if(ZK_TEST_VULKAN_VIEW)
     add_executable(ZKRenderViewTests RenderViewTests.cpp)
     target_link_libraries(ZKRenderViewTests PRIVATE ZKRender vsg::vsg)
     add_test(NAME ZKRenderViewTests COMMAND ZKRenderViewTests)
-    set_tests_properties(ZKRenderViewTests PROPERTIES TIMEOUT 30 ENVIRONMENT "ZK_RENDER_TRACE=1")
+    set_tests_properties(ZKRenderViewTests PROPERTIES TIMEOUT 30 ENVIRONMENT "ZK_RENDER_TRACE=1;QT_FORCE_STDERR_LOGGING=1")
 endif()
 
 if(NOT TARGET ZKApp OR NOT EXISTS "${PROJECT_SOURCE_DIR}/Platform/ZKAppTests/main.cpp")

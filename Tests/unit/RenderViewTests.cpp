@@ -1,6 +1,8 @@
 #include "IRenderViewService.h"
 #include "RenderViewWidget.h"
 #include "ZKRender.h"
+#include "TestWatchdog.h"
+#include <cstdlib>
 
 #include <QApplication>
 #include <QEventLoop>
@@ -17,10 +19,17 @@
 
 // Queue every viewport before entering Qt. Require a successful present
 // from each, rather than treating elapsed time as proof of frame progress.
-static bool processFrames(const QList<RenderViewWidget*>& views)
+static bool processFrames(TestWatchdog& watchdog, const QList<RenderViewWidget*>& views)
 {
     struct Target { QPointer<RenderViewWidget> view; quint64 before; };
     QList<Target> targets;
+    std::string label = "batch view:before";
+    for (auto* view : views) {
+        if (!view) return false;
+        label += " " + std::to_string(view->diagnosticId()) + ":" + std::to_string(view->completedFrames());
+    }
+    std::fprintf(stderr, "[F01-03] %s\n", label.c_str());
+    watchdog.arm(std::chrono::seconds(3), label);
     for (auto* view : views) {
         if (!view || !view->isReady()) return false;
         targets.append(Target{view, view->completedFrames()});
@@ -38,8 +47,12 @@ static bool processFrames(const QList<RenderViewWidget*>& views)
             if (!target.view) return false;
             if (target.view->completedFrames() <= target.before) complete = false;
         }
-        if (complete) return true;
+        if (complete) {
+            watchdog.arm(std::chrono::seconds(10), "between batches after " + label);
+            return true;
+        }
     }
+    ZKRender::dumpRenderTrace();
     for (const auto& target : targets)
         std::fprintf(stderr, "viewport %p frames before=%llu after=%llu\n",
                      static_cast<void*>(target.view.data()), static_cast<unsigned long long>(target.before),
@@ -49,6 +62,12 @@ static bool processFrames(const QList<RenderViewWidget*>& views)
 
 int main(int argc, char** argv)
 {
+    TestWatchdog watchdog([](const std::string& label) {
+        std::fprintf(stderr, "[F01-03] WATCHDOG deadline exceeded: %s\n", label.c_str());
+        ZKRender::dumpRenderTrace();
+        std::fflush(stderr);
+        std::_Exit(2); // Only this test process. Do not wait for blocked Qt teardown.
+    });
     QApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
     using ZKRender::SceneLayer;
@@ -57,7 +76,7 @@ int main(int argc, char** argv)
     auto* view = qobject_cast<RenderViewWidget*>(service->widget(id));
     CHECK(view && view->isReady());
     service->show(id);
-    CHECK(processFrames({view}));
+    CHECK(processFrames(watchdog, {view}));
 
     CHECK(!service->setCloudEnabled(id, true));
     CHECK(!service->setAtmosphereEnabled("unknown", true));
@@ -72,7 +91,7 @@ int main(int argc, char** argv)
     CHECK(service->setCloudEnabled(id, true));
     CHECK(view->setLayerContent(SceneLayer::Terrain, first.get()));
     view->resetCamera();
-    CHECK(processFrames({view}));
+    CHECK(processFrames(watchdog, {view}));
     CHECK(view->setLayerContent(SceneLayer::Clouds, nullptr));
     CHECK(!view->hasLayerContent(SceneLayer::Clouds));
     CHECK(view->hasLayerContent(SceneLayer::Terrain));
@@ -92,7 +111,7 @@ int main(int argc, char** argv)
         ids.append(extraId);
         batch.append(extra);
     }
-    CHECK(processFrames(batch));
+    CHECK(processFrames(watchdog, batch));
     batch.removeFirst();
     delete view; // Simulate Qt parent destroying the first viewport.
     CHECK(!service->widget(id));
@@ -101,7 +120,7 @@ int main(int argc, char** argv)
     CHECK(survivor && survivor->setLayerVisible(SceneLayer::Terrain, true));
     CHECK(survivor->setLayerContent(SceneLayer::Equipment, second.get()));
     survivor->resetCamera();
-    CHECK(processFrames(batch));
+    CHECK(processFrames(watchdog, batch));
 
     const auto replacementId = service->create();
     auto* replacement = qobject_cast<RenderViewWidget*>(service->widget(replacementId));
@@ -109,7 +128,14 @@ int main(int argc, char** argv)
     CHECK(!replacement->hasLayerContent(SceneLayer::Equipment));
     service->show(replacementId);
     batch.append(replacement);
-    CHECK(processFrames(batch));
+    CHECK(processFrames(watchdog, batch));
+    // Exercise a burst of size changes after the original concentrated refresh.
+    for (auto* target : batch) {
+        target->resize(420, 300);
+        target->resize(480, 320);
+        target->resize(512, 360);
+    }
+    CHECK(processFrames(watchdog, batch));
     for (const auto& extraId : ids) service->dispose(extraId);
     service->dispose(replacementId);
     service->dispose(replacementId);
@@ -119,18 +145,19 @@ int main(int argc, char** argv)
     auto* reopened = qobject_cast<RenderViewWidget*>(service->widget(reopenedId));
     CHECK(reopened && reopened->isReady());
     service->show(reopenedId);
-    CHECK(processFrames({reopened}));
+    CHECK(processFrames(watchdog, {reopened}));
     for (int round = 0; round < 20; ++round) {
+        std::fprintf(stderr, "[F01-03] lifecycle round %d/20\n", round + 1);
         const auto temporaryId = service->create();
         auto* temporary = qobject_cast<RenderViewWidget*>(service->widget(temporaryId));
         CHECK(temporary && temporary->sharesDeviceWith(*reopened));
         service->show(temporaryId);
-        CHECK(processFrames({reopened, temporary}));
+        CHECK(processFrames(watchdog, {reopened, temporary}));
         temporary->resetCamera(); // Destroy while a draw is still queued.
         service->dispose(temporaryId);
         CHECK(!service->widget(temporaryId));
     }
-    CHECK(processFrames({reopened}));
+    CHECK(processFrames(watchdog, {reopened}));
     service->dispose(reopenedId);
     return 0;
 }

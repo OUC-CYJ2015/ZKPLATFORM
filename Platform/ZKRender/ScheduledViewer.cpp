@@ -7,14 +7,35 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QThread>
-#include <QElapsedTimer>
+#include "ZKRender.h"
+#include <vsg/ui/WindowEvent.h>
+#include <atomic>
+#include <cmath>
 
 namespace ZKRender
 {
+namespace
+{
+std::atomic<unsigned> nextViewId{1};
+}
+
+void dumpRenderTrace()
+{
+    RenderTrace::instance().dump();
+}
+
+ScheduledViewer::ScheduledViewer() : m_id(nextViewId.fetch_add(1)) {}
+
+void ScheduledViewer::deferResize()
+{
+    m_resize.request();
+    request();
+}
+
 void ScheduledViewer::attach(QWindow* window)
 {
     m_window = window;
-    request();
+    deferResize();
 }
 
 void ScheduledViewer::request()
@@ -27,18 +48,53 @@ void ScheduledViewer::request()
     static QPointer<FrameScheduler> scheduler;
     if (!scheduler) scheduler = new FrameScheduler(QCoreApplication::instance());
     // Viewer::timer is a QObject lifetime token only. No per-view timer is started.
+    trace("request.activeCheck");
     scheduler->request(&timer, [this] {
         vsg::ref_ptr<ScheduledViewer> keepAlive(this);
         draw();
-    }, m_window->isActive());
+    }, m_window->isActive(), m_id);
 }
 
 void ScheduledViewer::trace(const char* stage) const
 {
-    static const bool enabled = qEnvironmentVariableIntValue("ZK_RENDER_TRACE") != 0;
-    if (!enabled) return;
-    static const QElapsedTimer clock = [] { QElapsedTimer t; t.start(); return t; }();
-    qInfo() << "ZKRender" << clock.elapsed() << "ms" << this << "frame" << m_completed + 1 << stage;
+    traceStage(m_id, stage, m_completed + 1);
+}
+
+bool ScheduledViewer::applyResize()
+{
+    auto adapter = windows().front();
+    const auto scale = m_window->devicePixelRatio();
+    const auto pixel = [scale](int n) { return static_cast<int>(std::round(n * scale)); };
+    const QSize target(pixel(m_window->width()), pixel(m_window->height()));
+    const auto extent = adapter->extent2D();
+    const auto action = m_resize.take(target, QSize(int(extent.width), int(extent.height)));
+    if (action == PendingResize::Action::Defer) return false;
+    if (action == PendingResize::Action::None) return true;
+
+    // Preserve vsgQt's ConfigureWindowEvent, but emit just the final geometry.
+    adapter->bufferedEvents.push_back(vsg::ConfigureWindowEvent::create(
+        adapter.get(), vsg::clock::now(), pixel(m_window->x()), pixel(m_window->y()),
+        target.width(), target.height()));
+    if (action == PendingResize::Action::Notify) {
+        if (adapter->getSwapchain()) {
+            trace("resize.sameExtent");
+            return true;
+        }
+        // Create the first swapchain on an exposed window, outside acquisition.
+        trace("swapchain.create.begin");
+        adapter->getOrCreateSwapchain();
+        trace("swapchain.create.end");
+        request();
+        return false;
+    }
+    traceStage(m_id, "swapchain.resize.begin", m_completed + 1, target.width(), target.height());
+    adapter->resize();
+    const auto actual = adapter->extent2D();
+    traceStage(m_id, "swapchain.resize.end", m_completed + 1, int(actual.width), int(actual.height));
+    // Never submit in the same dispatch as a rebuild. A nested resize
+    // notification during the driver call is retained for the next turn.
+    request();
+    return false;
 }
 
 void ScheduledViewer::retry(VkResult result)
@@ -61,8 +117,8 @@ bool ScheduledViewer::acquireNextFrame()
     // advanceToNextFrame polled the Qt input queue before attempting acquisition.
     window->bufferedEvents.splice(window->bufferedEvents.begin(), getEvents());
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
-        trace("resize");
-        window->resize();
+        trace("acquire.invalidate");
+        m_resize.request(true);
         retry(result);
     } else if (result == VK_TIMEOUT || result == VK_NOT_READY) {
         retry(result);
@@ -75,6 +131,7 @@ bool ScheduledViewer::acquireNextFrame()
 
 void ScheduledViewer::draw()
 {
+    trace("draw.check");
     if (m_failed || !m_window || !m_window->isExposed() || !m_window->isVisible() ||
         m_window->windowState() == Qt::WindowMinimized || m_window->width() <= 0 ||
         m_window->height() <= 0 || windows().size() != 1 || !windows().front()->visible()) return;
@@ -89,6 +146,7 @@ void ScheduledViewer::draw()
             if (result != VK_SUCCESS) throw vsg::Exception{"fence", result};
         }
 
+        if (!applyResize()) return;
         trace("advance");
         if (!advanceToNextFrame()) return;
         trace("events");
@@ -113,8 +171,8 @@ void ScheduledViewer::draw()
         for (auto& presentation : presentations) {
             const auto result = presentation->present();
             if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
-                trace("resize after present");
-                windows().front()->resize();
+                trace("present.invalidate");
+                m_resize.request(true);
                 return retry(result);
             }
             if (result != VK_SUCCESS) throw vsg::Exception{"present", result};
