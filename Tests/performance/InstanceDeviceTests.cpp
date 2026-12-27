@@ -4,9 +4,22 @@
 #include <vsg/vk/SubmitCommands.h>
 #include <array>
 #include <cstdio>
+#include <functional>
 
 using namespace ZKRender;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"failed line %d: %s\n",__LINE__,#x); return 1; } } while(false)
+
+// Let CommandGraph connect the command buffer inside the VSG library.
+// State::connect is not exported by the Windows VSG 1.1.11 DLL.
+struct OffscreenPass final : vsg::Inherit<vsg::Node,OffscreenPass>
+{
+    std::function<void(vsg::CommandBuffer&,vsg::RecordTraversal*)> recordPass;
+    using vsg::Node::accept;
+    void accept(vsg::RecordTraversal& traversal) const override
+    {
+        recordPass(*traversal.getCommandBuffer(),&traversal);
+    }
+};
 
 // Read back two instances from one draw. No swapchain, GUI or screen capture required.
 int main(int argc, char** argv) try
@@ -91,8 +104,7 @@ int main(int argc, char** argv) try
             vsg::LookAt::create(vsg::dvec3(1.,0.,3.5),vsg::dvec3(1.,0.,.5),vsg::dvec3(0.,1.,0.)),
             vsg::ViewportState::create(VkExtent2D{side,side}));
         auto display = chunks.display(camera,true,step!=1);
-        auto traversal = vsg::RecordTraversal::create(vsg::Slots{8,8});
-        auto result = vsg::submitCommandsToQueue(pool.get(),queue.get(),[&](vsg::CommandBuffer& cb) {
+        auto recordPass = [&](vsg::CommandBuffer& cb, vsg::RecordTraversal* traversal) {
             VkClearValue clear[2]{};
             VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
             begin.renderPass=context->renderPass->vk();
@@ -110,10 +122,9 @@ int main(int argc, char** argv) try
                 vkCmdPushConstants(cb,bind->pipeline->layout->vk(id),VK_SHADER_STAGE_VERTEX_BIT,0,128,matrices.data());
                 node->children.front()->cast<vsg::Commands>()->record(cb);
             };
-            if (visibility) {
+            if (traversal) {
                 cb.viewID = context->viewID;
                 auto* renderState = traversal->getState();
-                renderState->connect(vsg::ref_ptr<vsg::CommandBuffer>(&cb));
                 renderState->setProjectionAndViewMatrix(camera->projectionMatrix->transform(),
                                                         camera->viewMatrix->transform());
                 display->accept(*traversal);
@@ -136,8 +147,23 @@ int main(int argc, char** argv) try
             barrier.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
             vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
                                  0,1,&barrier,0,nullptr,0,nullptr);
-        });
-        CHECK(result==VK_SUCCESS);
+        };
+        if (visibility) {
+            auto graph = vsg::CommandGraph::create(device,family);
+            graph->maxSlots = vsg::Slots{8,8};
+            auto passNode = OffscreenPass::create();
+            passNode->recordPass = recordPass;
+            graph->addChild(passNode);
+            auto task = vsg::RecordAndSubmitTask::create(device.get(),1);
+            task->queue = queue;
+            task->commandGraphs.push_back(graph);
+            task->advance();
+            CHECK(task->submit(vsg::FrameStamp::create())==VK_SUCCESS);
+            CHECK(queue->waitIdle()==VK_SUCCESS);
+        } else {
+            CHECK(vsg::submitCommandsToQueue(pool.get(),queue.get(),
+                [&](vsg::CommandBuffer& cb) { recordPass(cb,nullptr); })==VK_SUCCESS);
+        }
         auto* memory = readback->getDeviceMemory(id);
         void* data = nullptr;
         CHECK(memory->map(readback->getMemoryOffset(id),bytes,0,&data)==VK_SUCCESS);
