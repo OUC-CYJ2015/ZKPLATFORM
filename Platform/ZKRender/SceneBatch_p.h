@@ -5,6 +5,7 @@
 #include <vsg/nodes/StateGroup.h>
 #include <vsg/utils/LineSegmentIntersector.h>
 #include <map>
+#include <vsg/maths/box.h>
 #include <vsg/vk/Device.h>
 
 namespace ZKRender
@@ -67,6 +68,7 @@ struct ChunkScene
     bool instancing = qgetenv("ZK_RENDER_INSTANCING") != "0";
     bool orderedBuild = qgetenv("ZK_RENDER_ORDERED_BUILD") != "0";
     BufferStats bufferStats(uint32_t deviceID) const;
+    vsg::dbox visibleBounds() const;
     GeometryStats stats(bool changedOnly = false) const;
     QString selected;
     quint64 revision = 0;

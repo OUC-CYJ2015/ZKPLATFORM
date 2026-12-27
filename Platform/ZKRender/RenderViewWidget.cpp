@@ -9,6 +9,7 @@
 #include <QEvent>
 #include <QApplication>
 #include <QMouseEvent>
+#include <QKeyEvent>
 #include <QTimer>
 #include <QPointer>
 #include <vsgQt/Window.h>
@@ -221,6 +222,19 @@ QString RenderViewWidget::objectAt(const QPointF& pos) const
 bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched != m_impl->input || !m_impl->scene) return false;
+    if (event->type()==QEvent::KeyPress || event->type()==QEvent::KeyRelease ||
+        event->type()==QEvent::ShortcutOverride) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key()==Qt::Key_Home &&
+            (key->modifiers()==Qt::NoModifier || key->modifiers()==Qt::ShiftModifier)) {
+            key->accept();
+            if (event->type()==QEvent::KeyPress && !key->isAutoRepeat()) {
+                if (key->modifiers()==Qt::ShiftModifier) fitScene();
+                else resetCamera();
+            }
+            return true;
+        }
+    }
     auto* mouse = dynamic_cast<QMouseEvent*>(event);
     if (!mouse) return false;
     const auto pos = mouse->position();
@@ -302,6 +316,19 @@ void RenderViewWidget::installInputEventFilter(QObject* filter)
 void RenderViewWidget::resetCamera()
 {
     if (QThread::currentThread() == thread()) m_impl->pipeline.resetCamera();
+}
+
+bool RenderViewWidget::fitScene()
+{
+    if (QThread::currentThread()!=thread() || !m_impl->scene ||
+        sceneRevision()!=m_impl->scene->revision()) return false;
+    return m_impl->pipeline.fitScene();
+}
+
+QJsonObject RenderViewWidget::cameraDiagnostics() const
+{
+    if (QThread::currentThread()!=thread()) return {};
+    return m_impl->pipeline.cameraDiagnostics();
 }
 
 bool RenderViewWidget::setViewCubeLocale(const QString& locale)

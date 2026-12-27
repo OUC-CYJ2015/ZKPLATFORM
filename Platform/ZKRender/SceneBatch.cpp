@@ -485,6 +485,16 @@ struct ObjectIndex
     }
 };
 
+vsg::dbox ChunkScene::visibleBounds() const
+{
+    vsg::dbox bounds;
+    for (const auto& block : blocks) {
+        const auto& box = block.batch->index->bounds;
+        if (box.valid()) bounds.add(box);
+    }
+    return bounds;
+}
+
 struct BlockIndex : PickBvh<std::shared_ptr<const SceneBatch>> {};
 
 static void indexedClosest(const SceneBatch& batch, vsg::LineSegmentIntersector& ray,

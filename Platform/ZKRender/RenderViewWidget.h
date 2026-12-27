@@ -35,6 +35,8 @@ public:
     bool setLayerVisible(ZKRender::SceneLayer layer, bool visible);
     bool isLayerVisible(ZKRender::SceneLayer layer) const;
     void resetCamera();
+    bool fitScene();
+    QJsonObject cameraDiagnostics() const;
     // GUI thread only. The host owns the filter, the viewport owns the input window.
     void installInputEventFilter(QObject* filter);
 

@@ -4,6 +4,7 @@
 
 #include <vsg/all.h>
 #include <QDebug>
+#include <QJsonArray>
 #include <QElapsedTimer>
 
 namespace ZKRender
@@ -39,7 +40,8 @@ void RenderPipeline::initialize(vsg::ref_ptr<vsg::Window> window)
     commandGraph->addChild(m_renderGraph);
     m_viewer->addRecordAndSubmitTaskAndPresentation({commandGraph});
 
-    m_trackball = vsg::Trackball::create(m_camera);
+    m_trackball = CameraController::create(m_camera,m_viewer->viewId(),
+        qEnvironmentVariableIntValue("ZK_CAMERA_TRACE")!=0);
     m_trackball->addWindow(window);
     m_viewer->addEventHandler(m_trackball);
 
@@ -151,8 +153,26 @@ bool RenderPipeline::setVisible(SceneLayer layer, bool visible)
 void RenderPipeline::resetCamera()
 {
     if (!ready()) return;
-    m_trackball->setViewpoint(homeView(), 0.0);
+    m_trackball->reset();
     m_viewer->request();
+}
+
+bool RenderPipeline::fitScene()
+{
+    if (!ready() || !m_trackball->fit(m_batch.visibleBounds())) return false;
+    m_viewer->request();
+    return true;
+}
+
+QJsonObject RenderPipeline::cameraDiagnostics() const
+{
+    if (!ready()) return {};
+    const auto& look = *m_camera->viewMatrix.cast<vsg::LookAt>();
+    const auto& p = *m_camera->projectionMatrix.cast<vsg::Perspective>();
+    auto xyz = [](const vsg::dvec3& v) { return QJsonArray{v.x,v.y,v.z}; };
+    return {{"eye",xyz(look.eye)},{"center",xyz(look.center)},{"up",xyz(look.up)},
+            {"distance",m_trackball->distance()},{"near",p.nearDistance},{"far",p.farDistance},
+            {"recoveries",int(m_trackball->recoveries())}};
 }
 
 bool RenderPipeline::setBackground(VkClearColorValue color)

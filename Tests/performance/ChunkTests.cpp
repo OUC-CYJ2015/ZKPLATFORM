@@ -27,6 +27,7 @@ int main()
     ChunkScene first,second;
     CHECK(model.insertBatch({a,b,c}) && first.sync(model,layers) && second.sync(model,layers));
     CHECK(first.rebuilt==2 && equivalent(model,layers,first));
+    CHECK(first.visibleBounds().min.x < -4 && first.visibleBounds().max.x > 4);
     const auto& grid=model.grid();
     CHECK(grid.locations.size()==3 && grid.locations.value(a.id)==grid.locations.value(b.id));
     auto stable = first.blocks.value(grid.locations.value(c.id)).batch;
@@ -54,6 +55,7 @@ int main()
     CHECK(model.update(a) && first.sync(model,layers) && !first.highlight && first.rebuilt==1);
     CHECK(equivalent(model,layers,first));
     CHECK(layers.setVisible(a.layer,false) && first.sync(model,layers) && !first.root);
+    CHECK(!first.visibleBounds().valid());
     CHECK(layers.setVisible(a.layer,true) && first.sync(model,layers) && equivalent(model,layers,first));
     CHECK(model.setLayerVisible(a.layer,false) && first.sync(model,layers) && !first.root);
     CHECK(model.setLayerVisible(a.layer,true) && first.sync(model,layers));
@@ -64,5 +66,6 @@ int main()
     CHECK(grid.cells.isEmpty() && grid.locations.isEmpty());
     CHECK(first.sync(model,layers) && !first.root && first.blocks.isEmpty());
     CHECK(model.insertBatch({b}) && first.sync(model,layers) && equivalent(model,layers,first));
+    CHECK(first.visibleBounds().max.x < 0);
     return 0;
 }

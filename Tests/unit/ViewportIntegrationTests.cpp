@@ -7,6 +7,7 @@
 #include <QEventLoop>
 #include <QElapsedTimer>
 #include <QLabel>
+#include <QKeyEvent>
 #include <QMdiArea>
 #include <QMdiSubWindow>
 #include <QMouseEvent>
@@ -36,12 +37,12 @@ static bool waitFor(Predicate ready)
     return ready();
 }
 
-static void sendMouse(QWindow* window, QEvent::Type type, QPointF pos)
+static void sendMouse(QWindow* window, QEvent::Type type, QPointF pos, Qt::MouseButton button = Qt::LeftButton)
 {
     const bool move = type == QEvent::MouseMove;
     QMouseEvent event(type, pos, window->mapToGlobal(pos.toPoint()),
-                      move ? Qt::NoButton : Qt::LeftButton,
-                      type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                      move ? Qt::NoButton : button,
+                      type == QEvent::MouseButtonRelease ? Qt::NoButton : button,
                       Qt::NoModifier);
     QCoreApplication::sendEvent(window, &event);
 }
@@ -78,6 +79,62 @@ int main(int argc, char** argv)
     area->setViewMode(QMdiArea::SubWindowView);
     area->tileSubWindows();
     pump();
+    if (app.arguments().contains("--camera")) {
+        auto* reset = frame.findChild<QAction*>("zk.action.reset_camera");
+        auto* fit = frame.findChild<QAction*>("zk.action.fit_scene");
+        auto* demo = frame.findChild<QAction*>("zk.action.scene_example");
+        auto* a = qobject_cast<RenderViewWidget*>(first->widget());
+        auto* b = qobject_cast<RenderViewWidget*>(second->widget());
+        CHECK(reset && fit && demo && a && b && reset->isEnabled() && fit->isEnabled());
+        CHECK(!a->fitScene());
+        demo->trigger();
+        CHECK(waitFor([&] { return a->objectAt(a->rect().center())=="demo.building" &&
+                                   b->objectAt(b->rect().center())=="demo.building"; }));
+        const auto homeA = a->cameraDiagnostics(), homeB = b->cameraDiagnostics();
+        const auto revision = a->sceneRevision();
+        const auto start = a->completedFrames();
+        const QPointF pos(input->width()*.5,input->height()*.25);
+        const QPointF end(input->width()*.5,input->height()*.5);
+        sendMouse(input,QEvent::MouseButtonPress,pos,Qt::RightButton);
+        sendMouse(input,QEvent::MouseMove,end,Qt::RightButton);
+        sendMouse(input,QEvent::MouseButtonRelease,end,Qt::RightButton);
+        CHECK(waitFor([&] { return a->completedFrames()>start && a->cameraDiagnostics()!=homeA; }));
+        const auto zoomed = a->cameraDiagnostics();
+        CHECK(zoomed.value("distance").toDouble()>zoomed.value("near").toDouble() &&
+              zoomed.value("distance").toDouble()<homeA.value("distance").toDouble());
+        CHECK(area->currentSubWindow()==first && b->cameraDiagnostics()==homeB);
+        CHECK(a->objectAt(a->rect().center())=="demo.building");
+        const auto zoomFrame = a->completedFrames();
+        fit->trigger();
+        CHECK(waitFor([&]{return a->completedFrames()>zoomFrame && a->cameraDiagnostics()!=zoomed;}));
+        CHECK(b->cameraDiagnostics()==homeB);
+        const auto fitted = a->cameraDiagnostics();
+        reset->trigger();
+        CHECK(a->cameraDiagnostics()==homeA);
+        QKeyEvent all(QEvent::KeyPress,Qt::Key_Home,Qt::ShiftModifier);
+        QCoreApplication::sendEvent(input,&all);
+        CHECK(qAbs(a->cameraDiagnostics().value("distance").toDouble()-
+                   fitted.value("distance").toDouble())<1.e-7);
+        CHECK(a->cameraDiagnostics().value("center")==fitted.value("center"));
+        QKeyEvent home(QEvent::KeyPress,Qt::Key_Home,Qt::NoModifier);
+        QCoreApplication::sendEvent(input,&home);
+        CHECK(a->cameraDiagnostics()==homeA && a->sceneRevision()==revision);
+        area->setActiveSubWindow(second);
+        fit->trigger();
+        auto surviving = b->cameraDiagnostics();
+        CHECK(surviving!=homeB && a->cameraDiagnostics()==homeA);
+        first->close();
+        CHECK(waitFor([&]{return !first;}));
+        CHECK(b->cameraDiagnostics()==surviving);
+        add->trigger();
+        pump();
+        auto* c = qobject_cast<RenderViewWidget*>(area->currentSubWindow()->widget());
+        CHECK(c && c!=b && waitFor([&]{return c->objectAt(c->rect().center())=="demo.building";}));
+        CHECK(c->cameraDiagnostics()==homeA && b->cameraDiagnostics()==surviving);
+        plan->trigger();
+        CHECK(!fit->isEnabled() && !reset->isEnabled());
+        return 0;
+    }
     if (app.arguments().contains("--project-scale")) {
         using namespace ZKApp;
         const auto args = app.arguments();

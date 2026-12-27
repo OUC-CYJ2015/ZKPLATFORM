@@ -239,6 +239,15 @@ void ZKMainWindow::setupRibbonViewPage()
 	m_actionSyncCameraPlaceholder->setObjectName(QStringLiteral("zk.action.sync_camera_placeholder"));
 	panelLayout->addLargeAction(m_actionSyncCameraPlaceholder);
 
+    m_resetCamera = new QAction(tr("视图复位"), this);
+    m_resetCamera->setObjectName(QStringLiteral("zk.action.reset_camera"));
+    m_resetCamera->setToolTip(tr("恢复初始相机（视口内 Home）"));
+    panelLayout->addSmallAction(m_resetCamera);
+    m_fitScene = new QAction(tr("全景显示"), this);
+    m_fitScene->setObjectName(QStringLiteral("zk.action.fit_scene"));
+    m_fitScene->setToolTip(tr("保持观察方向并显示全部可见工程对象（视口内 Shift+Home）"));
+    panelLayout->addSmallAction(m_fitScene);
+
 	ZKRibbonPanel* panelTheme = pageView->addPanel(tr("主题"));
 	panelTheme->setObjectName(QStringLiteral("zk.view.theme"));
 
@@ -408,7 +417,9 @@ void ZKMainWindow::retranslateUi()
 	if (m_actionCloseViewport) m_actionCloseViewport->setText(tr("关闭当前视口"));
 	if (m_actionTileViewports) m_actionTileViewports->setText(tr("平铺视口"));
 	if (m_actionCascadeViewports) m_actionCascadeViewports->setText(tr("层叠视口"));
-	if (m_actionSyncCameraPlaceholder) m_actionSyncCameraPlaceholder->setText(tr("同步视图(预留)"));
+	if (m_resetCamera) m_resetCamera->setText(tr("视图复位"));
+    if (m_fitScene) m_fitScene->setText(tr("全景显示"));
+    if (m_actionSyncCameraPlaceholder) m_actionSyncCameraPlaceholder->setText(tr("同步视图(预留)"));
 	if (m_actionThemeLight) m_actionThemeLight->setText(tr("明亮主题"));
 	if (m_actionThemeDark) m_actionThemeDark->setText(tr("暗黑主题"));
 	if (m_actionBackgroundBlack) m_actionBackgroundBlack->setText(tr("视口背景-黑色"));
@@ -642,7 +653,17 @@ void ZKMainWindow::setupConnections()
 		setStatusText(tr("已层叠全部视口"));
 	});
 
-	connect(m_actionSyncCameraPlaceholder, &QAction::triggered, this, [this]() {
+	connect(m_resetCamera, &QAction::triggered, this, [this] {
+        auto* sub = currentRenderViewport();
+        if (auto* view = sub ? qobject_cast<RenderViewWidget*>(sub->widget()) : nullptr)
+            view->resetCamera();
+    });
+    connect(m_fitScene, &QAction::triggered, this, [this] {
+        auto* sub = currentRenderViewport();
+        if (auto* view = sub ? qobject_cast<RenderViewWidget*>(sub->widget()) : nullptr)
+            if (!view->fitScene()) setStatusText(tr("暂无可见工程对象或场景正在更新"));
+    });
+    connect(m_actionSyncCameraPlaceholder, &QAction::triggered, this, [this]() {
 		setStatusText(tr("同步视图能力预留，后续接入渲染相机联动"));
 		ZKApp::zkLog(QStringLiteral("sync viewport placeholder triggered"), QStringLiteral("M1.5"), QtInfoMsg, true);
 	});
@@ -991,7 +1012,9 @@ void ZKMainWindow::syncViewportUi()
 	auto* target = currentRenderViewport();
 	m_sceneExample->setEnabled(target && m_renderViewService->scene()->objects().isEmpty());
 	auto* view = target ? qobject_cast<RenderViewWidget*>(target->widget()) : nullptr;
-	const auto preset = m_backgrounds.value(target, RenderBackgroundPreset::Black);
+	m_resetCamera->setEnabled(view != nullptr);
+    m_fitScene->setEnabled(view != nullptr);
+    const auto preset = m_backgrounds.value(target, RenderBackgroundPreset::Black);
 	for (auto* action : m_viewportBackgroundGroup->actions()) action->setEnabled(view != nullptr);
 	m_actionBackgroundBlack->setChecked(view && preset == RenderBackgroundPreset::Black);
 	m_actionBackgroundWhite->setChecked(view && preset == RenderBackgroundPreset::White);

@@ -5,7 +5,8 @@
 #include <QSize>
 #include <vsg/app/Camera.h>
 #include <vsg/app/RenderGraph.h>
-#include <vsg/app/Trackball.h>
+#include "CameraController_p.h"
+#include <QJsonObject>
 #include "ScheduledViewer_p.h"
 
 namespace ZKRender
@@ -30,6 +31,8 @@ public:
     double syncMs = 0, compileMs = 0;
     BufferStats bufferStats(uint32_t id) const { return m_batch.bufferStats(id); }
     void resetCamera();
+    bool fitScene();
+    QJsonObject cameraDiagnostics() const;
     bool setBackground(VkClearColorValue color);
 
 private:
@@ -38,7 +41,7 @@ private:
     ChunkScene m_batch;
     vsg::ref_ptr<ScheduledViewer> m_viewer = ScheduledViewer::create();
     vsg::ref_ptr<vsg::Camera> m_camera;
-    vsg::ref_ptr<vsg::Trackball> m_trackball;
+    vsg::ref_ptr<CameraController> m_trackball;
     vsg::ref_ptr<vsg::RenderGraph> m_renderGraph;
 };
 }
