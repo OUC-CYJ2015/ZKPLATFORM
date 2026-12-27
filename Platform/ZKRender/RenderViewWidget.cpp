@@ -5,6 +5,7 @@
 #include <vsg/core/Exception.h>
 #include <vsg/vk/PhysicalDevice.h>
 #include <QDebug>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QApplication>
 #include <QMouseEvent>
@@ -66,6 +67,7 @@ struct RenderViewWidget::Impl
     ZKRender::RenderPipeline pipeline;
     QPointer<QWindow> input;
     QPointer<ZKRender::SceneModel> scene;
+    double windowMs = 0, deviceMs = 0, pipelineMs = 0;
     bool pending = false;
     bool clicking = false;
     QPointF press;
@@ -104,7 +106,11 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
 
     try {
         ZKRender::traceStage(id, "window.initialize.begin");
+        QElapsedTimer timer;
+        timer.start();
         window->initializeWindow();
+        m_impl->windowMs = timer.nsecsElapsed()/1.e6;
+        timer.restart();
         ZKRender::traceStage(id, "window.initialize.end");
         auto adapter = window->windowAdapter;
         if (!adapter) return;
@@ -122,7 +128,10 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
         }
 
         ZKRender::traceStage(id, "pipeline.initialize.begin");
+        m_impl->deviceMs = timer.nsecsElapsed()/1.e6;
+        timer.restart();
         m_impl->pipeline.initialize(adapter);
+        m_impl->pipelineMs = timer.nsecsElapsed()/1.e6;
         ZKRender::traceStage(id, "pipeline.initialize.end");
         if (!m_impl->pipeline.ready()) return;
         if (context && !context->accept(device)) {
@@ -156,6 +165,19 @@ void RenderViewWidget::bindScene(ZKRender::SceneModel* scene)
     };
     connect(scene, &ZKRender::SceneModel::changed, this, schedule);
     if (scene->revision()) schedule();
+}
+
+QJsonObject RenderViewWidget::sceneDiagnostics() const
+{
+    if (!isReady()) return {};
+    const auto& p = m_impl->pipeline;
+    const auto gpu = p.bufferStats(m_impl->device->deviceID);
+    return {{"windowMs",m_impl->windowMs},{"deviceSurfaceMs",m_impl->deviceMs},
+            {"pipelineMs",m_impl->pipelineMs},{"sceneSyncMs",p.syncMs},
+            {"compileTransferMs",p.compileMs},{"sceneCpuMs",p.syncMs-p.compileMs},
+            {"gpuRangeBytes",double(gpu.ranges)},{"gpuReservedBytes",double(gpu.reserved)},
+            {"gpuBufferBytes",double(gpu.buffers)},{"gpuPoolBytes",double(gpu.allocations)},
+            {"missingBuffers",gpu.missing}};
 }
 
 int RenderViewWidget::rebuiltBlocks() const

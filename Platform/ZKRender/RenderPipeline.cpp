@@ -4,6 +4,7 @@
 
 #include <vsg/all.h>
 #include <QDebug>
+#include <QElapsedTimer>
 
 namespace ZKRender
 {
@@ -88,15 +89,21 @@ bool RenderPipeline::syncScene(const SceneModel& model)
 {
     if (!ready()) return false;
     try {
+        QElapsedTimer sync;
+        sync.start();
+        compileMs = 0;
         const bool attached = bool(m_batch.root);
         auto prepare = [this,attached](vsg::ref_ptr<vsg::Group> uploads) {
             if (!uploads->children.empty()) {
+                QElapsedTimer compile;
+                compile.start();
                 auto result = m_viewer->compileManager->compile(uploads);
                 if (!result) {
                     qWarning() << "ZKRender: chunk compilation failed:" << result.message.c_str();
                     return false;
                 }
                 vsg::updateViewer(*m_viewer, result);
+                compileMs = compile.nsecsElapsed()/1.e6;
             }
             // Only this viewport submitted the replaced buffers. Keep the old
             // graph alive until its outstanding submissions have completed.
@@ -115,6 +122,7 @@ bool RenderPipeline::syncScene(const SceneModel& model)
             return true;
         };
         if (!m_batch.sync(model,m_layers,prepare)) return false;
+        syncMs = sync.nsecsElapsed()/1.e6;
         if (attached) m_root->children.pop_back();
         if (m_batch.root) m_root->addChild(m_batch.root);
         m_viewer->request();

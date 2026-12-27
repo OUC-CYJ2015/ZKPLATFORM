@@ -1,4 +1,5 @@
 #include "SceneBatch_p.h"
+#include "BenchmarkScene.h"
 #include <vsg/all.h>
 #include <vsg/vk/SubmitCommands.h>
 #include <array>
@@ -8,7 +9,7 @@ using namespace ZKRender;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"failed line %d: %s\n",__LINE__,#x); return 1; } } while(false)
 
 // Read back two instances from one draw. No swapchain, GUI or screen capture required.
-int main() try
+int main(int argc, char** argv) try
 {
     auto instance = vsg::Instance::create(vsg::Names{},vsg::Names{});
     auto [gpu,family] = instance->getPhysicalDeviceAndQueueFamily(VK_QUEUE_GRAPHICS_BIT);
@@ -58,6 +59,12 @@ int main() try
         if (step==1) { a.color=Qt::blue; a.rotation=QQuaternion::fromAxisAndAngle(0,0,1,90); CHECK(model.update(a)); }
         if (step==2) CHECK(model.select(b.id));
         CHECK(chunks.sync(model,layers,prepare));
+        const auto gpuStats = chunks.bufferStats(id);
+        CHECK(gpuStats.missing==0);
+        CHECK(gpuStats.ranges==chunks.stats().payload()+(step==2 ? 56 : 0));
+        CHECK(gpuStats.reserved>=gpuStats.ranges && gpuStats.buffers>=gpuStats.reserved);
+        CHECK(gpuStats.allocations>=gpuStats.buffers);
+        std::printf("ranges=%llu reserved=%llu buffers=%llu pools=%llu\n",gpuStats.ranges,gpuStats.reserved,gpuStats.buffers,gpuStats.allocations);
         const auto block = chunks.blocks.value(model.grid().locations.value(a.id)).batch;
         CHECK(block && block->graph);
         auto* state = block->graph->children.front()->cast<vsg::StateGroup>();
@@ -117,6 +124,23 @@ int main() try
         CHECK(gap==QColor(Qt::black));
         CHECK(step==0 ? (left.red()>150 && !left.blue()) : (left.blue()>150 && !left.red()));
         CHECK(step<2 ? (right.green()>150 && !right.red()) : (right.red()>150 && right.green()>120 && right.blue()<20));
+    }
+    if (argc==2 && QByteArray(argv[1])=="--buffers") {
+        CHECK(model.replaceAll(Benchmark::generate(100000,false),{}));
+        quint64 baseline = 0;
+        for (bool enabled : {false,true}) {
+            ChunkScene scene;
+            scene.instancing = enabled;
+            CHECK(scene.sync(model,layers,prepare));
+            const auto gpuStats = scene.bufferStats(id);
+            CHECK(!gpuStats.missing && gpuStats.ranges==scene.stats().payload());
+            CHECK(gpuStats.reserved>=gpuStats.ranges && gpuStats.buffers>=gpuStats.reserved);
+            CHECK(gpuStats.allocations>=gpuStats.buffers);
+            std::printf("array=100000 instancing=%d ranges=%llu reserved=%llu buffers=%llu pools=%llu\n",
+                        int(enabled),gpuStats.ranges,gpuStats.reserved,gpuStats.buffers,gpuStats.allocations);
+            if (!enabled) baseline = gpuStats.reserved;
+            else CHECK(gpuStats.reserved*5<=baseline*2);
+        }
     }
     return 0;
 }

@@ -113,27 +113,32 @@ void waitUntil(const std::function<bool()>& done)
     }
 }
 
-void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples)
+void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples, bool startupOnly = false)
 {
     m.data["instancing"] = qgetenv("ZK_RENDER_INSTANCING")!="0";
     QWidget host;
     auto* grid = new QGridLayout(&host);
     QVector<RenderViewWidget*> views;
+    QStringList ids;
     m.start();
     for (int i=0;i<n;++i) {
-        auto* view = qobject_cast<RenderViewWidget*>(service.widget(service.create()));
+        ids.append(service.create());
+        auto* view = qobject_cast<RenderViewWidget*>(service.widget(ids.last()));
         require(view && view->isReady(),"view initialization");
         if (i) require(view->sharesDeviceWith(*views.first()),"device mismatch");
         view->setFixedSize(360,260);
         grid->addWidget(view,i/3,i%3);
         views.append(view);
     }
+    const double created = m.elapsed();
     host.show();
+    const double shown = m.elapsed();
     auto* model = service.scene();
     auto all = [&](auto predicate) { return std::all_of(views.begin(),views.end(),predicate); };
     waitUntil([&] { return all([&](auto* v) {
         return v->sceneRevision()==model->revision() && v->completedFrames()>0;
     }); });
+    const double first = m.elapsed();
     auto cycle = [&] {
         QVector<quint64> marks;
         for (auto* v : views) {
@@ -148,9 +153,29 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
     // Fence the first measurement with a fresh frame after all scene revisions arrived.
     cycle();
     m.finish("createAndReady");
+    m.data["createWidgetsMs"] = created;
+    m.data["showMs"] = shown-created;
+    m.data["waitRevisionFrameMs"] = first-shown;
+    m.data["confirmFrameMs"] = m.data["createAndReadyMs"].toDouble()-first;
+    m.data["orderedBuild"] = qgetenv("ZK_RENDER_ORDERED_BUILD")!="0";
+    QJsonArray diagnostics;
+    for (auto* v : views) {
+        const auto view = v->sceneDiagnostics();
+        require(view.value("missingBuffers").toInt(-1)==0 && view.value("gpuReservedBytes").toDouble()>0,
+                "incomplete GPU buffer inventory");
+        diagnostics.append(view);
+    }
+    m.data["perView"] = diagnostics;
     m.data["gpu"] = views.first()->deviceName();
     m.data["dpr"] = views.first()->devicePixelRatioF();
     m.data["logicalSize"] = "360x260";
+    if (startupOnly) {
+        for (auto* v : views)
+            require(v->objectAt(QPointF(v->width()/2.,v->height()/2.))=="0","startup center");
+        m.data["centerId"] = "0";
+        for (const auto& id : ids) service.dispose(id);
+        return;
+    }
     QVector<double> picks, cycles;
     m.data["expectedCenterId"] = "0";
     for (int i = 0; i < (std::max)(samples, n); ++i) {
@@ -222,6 +247,7 @@ int run(QCoreApplication& app, Metrics& m)
     parser.addOption({"samples","Pick repetitions","n","20"});
     parser.addOption({"frames","Redraw cycles","n","120"});
     parser.addOption({"stress","Allow more than 100000 objects"});
+    parser.addOption({"startup-pair","Measure first and recreated viewport on one service"});
     parser.process(app);
     bool ok=false;
     int views=parser.value("views").toInt(&ok);
@@ -243,7 +269,15 @@ int run(QCoreApplication& app, Metrics& m)
     require(model->insertBatch(input),"registration");
     m.finish("register");
     input.clear();
-    if (views) windowed(m,*service,views,frames,samples);
+    if (parser.isSet("startup-pair")) {
+        require(views==1,"startup-pair requires one viewport");
+        windowed(m,*service,1,frames,samples,true);
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+        Metrics warm;
+        windowed(warm,*service,1,frames,samples,true);
+        require(m.data["gpu"]==warm.data["gpu"] && m.data["dpr"]==warm.data["dpr"],"startup pair mismatch");
+        m.data["warm"] = warm.data;
+    } else if (views) windowed(m,*service,views,frames,samples);
     else cpu(m,*model,count,samples);
     return 0;
 }

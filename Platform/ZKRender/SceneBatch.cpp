@@ -286,9 +286,57 @@ GeometryStats ChunkScene::stats(bool changedOnly) const
     return result;
 }
 
+// Count live backing objects once per viewport, even for templates referenced
+// by hundreds of draws. Do not attribute the entire pool to scene geometry.
+BufferStats ChunkScene::bufferStats(uint32_t deviceID) const
+{
+    struct Counter : vsg::ConstVisitor {
+        uint32_t device = 0;
+        BufferStats totals;
+        QSet<const vsg::BufferInfo*> ranges, reservations;
+        QSet<const vsg::Buffer*> buffers;
+        QSet<const vsg::DeviceMemory*> allocations;
+        void count(const vsg::BufferInfoList& arrays)
+        {
+            for (const auto& info : arrays) {
+                auto* buffer = info->buffer.get();
+                if (!buffer || device>=buffer->sizeVulkanData() || !buffer->vk(device) ||
+                    !buffer->getDeviceMemory(device)) {
+                    ++totals.missing;
+                    continue;
+                }
+                if (ranges.contains(info.get())) continue;
+                ranges.insert(info.get());
+                totals.ranges += info->range;
+                auto* parent = info->parent ? info->parent.get() : info.get();
+                if (!reservations.contains(parent)) {
+                    reservations.insert(parent);
+                    totals.reserved += parent->range;
+                }
+                if (buffers.contains(buffer)) continue;
+                buffers.insert(buffer);
+                totals.buffers += buffer->size;
+                auto* memory = buffer->getDeviceMemory(device);
+                if (!allocations.contains(memory)) {
+                    allocations.insert(memory);
+                    totals.allocations += memory->totalMemorySize();
+                }
+            }
+        }
+        void apply(const vsg::Object& object) override { object.traverse(*this); }
+        void apply(const vsg::VertexDraw& draw) override { count(draw.arrays); }
+        void apply(const vsg::BindVertexBuffers& bind) override { count(bind.arrays); }
+    } counter;
+    counter.device = deviceID;
+    if (root) root->accept(counter);
+    return counter.totals;
+}
+
+using OrderedObjects = std::vector<const SceneObject*>;
+
 static SceneBatch buildRange(const SceneModel& model, const SceneLayers& layers,
                              const vsg::StateGroup* previous, const QSet<QString>* subset, bool tint,
-                             InstanceLibrary* library = nullptr)
+                             InstanceLibrary* library = nullptr, const OrderedObjects* ordered = nullptr)
 {
     SceneBatch result;
     result.revision = model.revision();
@@ -305,7 +353,9 @@ static SceneBatch buildRange(const SceneModel& model, const SceneLayers& layers,
         if (mesh.positions.size() > UINT32_MAX) throw vsg::Exception{"Scene vertex limit exceeded"};
         result.ends.emplace(static_cast<uint32_t>(mesh.positions.size()), o.id);
     };
-    if (subset) {
+    if (ordered) {
+        for (auto* object : *ordered) append(*object);
+    } else if (subset) {
         auto ids = subset->values();
         std::sort(ids.begin(),ids.end());
         for (const auto& id : ids) append(*model.objects().constFind(id));
@@ -372,6 +422,7 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
 {
     ChunkScene next;
     next.instancing = instancing;
+    next.orderedBuild = orderedBuild;
     if (instancing) next.library = library ? std::make_shared<InstanceLibrary>(*library)
                                            : std::make_shared<InstanceLibrary>();
     const bool compatible = bool(library)==instancing;
@@ -382,6 +433,15 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
         if (b.batch->node) { pipeline = b.batch->node; break; }
     }
     const auto& grid = model.grid();
+    // The model map already iterates in stable ID order. Distribute pointers
+    // only during initial construction, never on the single-edit path.
+    std::map<SceneGrid::Key,OrderedObjects> ordered;
+    if (orderedBuild && instancing && blocks.isEmpty() && model.objects().size()>=1000) {
+        for (auto it=grid.cells.cbegin(); it!=grid.cells.cend(); ++it)
+            ordered[it.key()].reserve(it->ids.size());
+        for (const auto& object : model.objects())
+            ordered.at(*grid.locations.constFind(object.id)).push_back(&object);
+    }
     for (auto it=grid.cells.cbegin(); it!=grid.cells.cend(); ++it) {
         auto layer = std::get<0>(it.key());
         if (!layers.visible(layer) || !model.layerVisible(layer)) continue;
@@ -391,7 +451,8 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
             ++next.reused;
             continue;
         }
-        auto batch = std::make_shared<SceneBatch>(buildRange(model,layers,pipeline.get(),&it->ids,false,next.library.get()));
+        auto batch = std::make_shared<SceneBatch>(buildRange(model,layers,pipeline.get(),&it->ids,false,next.library.get(),
+            ordered.empty() ? nullptr : &ordered.at(it.key())));
         if (batch->graph) uploads->addChild(batch->graph);
         if (batch->node) pipeline = batch->node;
         next.changed.insert(batch.get());

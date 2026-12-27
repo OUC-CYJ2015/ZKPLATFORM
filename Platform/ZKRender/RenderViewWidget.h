@@ -3,6 +3,7 @@
 #include "zkrender_global.h"
 #include "SceneLayer.h"
 #include <QString>
+#include <QJsonObject>
 #include <QWidget>
 #include <memory>
 
@@ -23,6 +24,7 @@ public:
     quint64 sceneRevision() const;
     QString objectAt(const QPoint& position) const;
     QString objectAt(const QPointF& position) const;
+    QJsonObject sceneDiagnostics() const;
     QString deviceName() const;
     unsigned diagnosticId() const;
     quint64 completedFrames() const;

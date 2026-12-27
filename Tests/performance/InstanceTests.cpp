@@ -64,6 +64,7 @@ int main()
         for (bool enabled : {false,true}) {
             ChunkScene scene;
             scene.instancing = enabled;
+            scene.orderedBuild = true;
             QElapsedTimer t;
             t.start();
             CHECK(scene.sync(model,layers));
@@ -71,6 +72,15 @@ int main()
             const auto stats = scene.stats();
             if (!enabled) reference = stats.payload();
             else {
+                ChunkScene legacy;
+                legacy.instancing = true;
+                legacy.orderedBuild = false;
+                t.restart();
+                CHECK(legacy.sync(model,layers));
+                const double legacyMs = t.nsecsElapsed()/1.e6;
+                CHECK(legacy.stats().payload()==stats.payload() && legacy.stats().draws==stats.draws);
+                CHECK(pick(legacy,0,0)=="0");
+                std::printf("mixed=%d oldInstancedMs=%.3f orderedMs=%.3f\n",int(mixed),legacyMs,build);
                 CHECK(stats.instances==(mixed ? 80000 : 100000));
                 CHECK(stats.payload()<reference);
                 if (!mixed) CHECK(stats.payload()*5<reference && stats.draws==quint64(scene.blocks.size()));

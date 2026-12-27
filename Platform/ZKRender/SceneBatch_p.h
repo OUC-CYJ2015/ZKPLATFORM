@@ -37,6 +37,12 @@ SceneBatch buildBatch(const SceneModel& model, const SceneLayers& layers,
 
 namespace ZKRender
 {
+struct BufferStats
+{
+    quint64 ranges = 0, reserved = 0, buffers = 0, allocations = 0;
+    int missing = 0;
+};
+
 struct ChunkScene
 {
     struct Entry {
@@ -48,6 +54,8 @@ struct ChunkScene
     vsg::ref_ptr<vsg::Group> highlight;
     std::shared_ptr<InstanceLibrary> library;
     bool instancing = qgetenv("ZK_RENDER_INSTANCING") != "0";
+    bool orderedBuild = qgetenv("ZK_RENDER_ORDERED_BUILD") != "0";
+    BufferStats bufferStats(uint32_t deviceID) const;
     GeometryStats stats(bool changedOnly = false) const;
     QString selected;
     quint64 revision = 0;

@@ -40,6 +40,13 @@ if(ZK_TEST_VULKAN_DEVICE OR ZK_TEST_VULKAN_VIEW)
     add_executable(ZKInstanceDeviceTests InstanceDeviceTests.cpp
         "${CMAKE_CURRENT_SOURCE_DIR}/../../Platform/ZKRender/SceneBatch.cpp")
     target_link_libraries(ZKInstanceDeviceTests PRIVATE ZKRender vsg::vsg)
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/InstanceDevice-$<CONFIG>.txt"
+         CONTENT "$<TARGET_FILE:ZKInstanceDeviceTests>")
     add_test(NAME ZKInstanceDeviceTests COMMAND ZKInstanceDeviceTests)
     set_tests_properties(ZKInstanceDeviceTests PROPERTIES TIMEOUT 60)
+endif()
+
+if(ZK_TEST_VULKAN_VIEW)
+    add_test(NAME ZKStartupPairTests COMMAND ZKSceneBenchmark --count 1000 --pattern array --views 1 --startup-pair)
+    set_tests_properties(ZKStartupPairTests PROPERTIES TIMEOUT 90)
 endif()
