@@ -53,7 +53,7 @@ struct Mesh
         }
     }
 
-    void append(const SceneObject& o, bool selected)
+    void append(const SceneObject& o, bool selected, int sides = 24)
     {
         color = selected ? QColor(255,191,12) : o.color;
         const V p = o.vertices.front();
@@ -86,9 +86,9 @@ struct Mesh
         case Primitive::Cylinder: {
             const V z(0,0,o.size.z()/2);
             V a(r,0,0);
-            for (int i = 1; i <= 24; ++i) {
-                const float t = i * 6.283185307f / 24;
-                const V b = i == 24 ? V(r,0,0) : V(r*std::cos(t),r*std::sin(t),0);
+            for (int i = 1; i <= sides; ++i) {
+                const float t = i * 6.283185307f / sides;
+                const V b = i == sides ? V(r,0,0) : V(r*std::cos(t),r*std::sin(t),0);
                 quad(p+a-z,p+b-z,p+b+z,p+a+z);
                 triangle(p+z,p+a+z,p+b+z);
                 triangle(p-z,p+b-z,p+a-z);
@@ -145,6 +145,7 @@ struct InstanceLibrary
     struct Shape {
         vsg::ref_ptr<vsg::vec3Array> positions;
         vsg::ref_ptr<vsg::BindVertexBuffers> binding;
+        uint32_t coarseCount = 0;
     };
     std::map<Primitive,Shape> shapes;
     vsg::ref_ptr<vsg::BindGraphicsPipeline> pipeline;
@@ -162,8 +163,16 @@ struct InstanceLibrary
             mesh.normals = true;
             mesh.append(unit,false);
             shape.positions = arrayOf(mesh.positions);
+            // Keep CPU picking on the original 24-sided template. Append
+            // the 8-sided template once in the same GPU vertex binding.
+            auto gpuPositions = shape.positions;
+            if (primitive==Primitive::Cylinder) {
+                mesh.append(unit,false,8);
+                gpuPositions = arrayOf(mesh.positions);
+                shape.coarseCount = uint32_t(gpuPositions->size()-shape.positions->size());
+            }
             shape.binding = vsg::BindVertexBuffers::create(0,
-                vsg::DataList{shape.positions,arrayOf(mesh.colors)});
+                vsg::DataList{gpuPositions,arrayOf(mesh.colors)});
         }
         return shape;
     }
@@ -177,6 +186,9 @@ struct InstanceSet
         vsg::ref_ptr<vsg::vec4Array> rotations;
     };
     std::map<Primitive,Stream> streams;
+    vsg::ref_ptr<vsg::Commands> coarse;
+    size_t cylinderSlot = 0;
+    double maxRadius = 0.;
 };
 
 static void addInstances(SceneBatch& batch, InstanceLibrary& library,
@@ -219,6 +231,20 @@ static void addInstances(SceneBatch& batch, InstanceLibrary& library,
         auto commands = vsg::Commands::create();
         commands->addChild(shape.binding);
         commands->addChild(draw);
+        if (shape.coarseCount && !tint) {
+            auto low = vsg::VertexDraw::create();
+            low->firstBinding = draw->firstBinding;
+            low->firstVertex = draw->vertexCount;
+            low->vertexCount = shape.coarseCount;
+            low->instanceCount = n;
+            low->arrays = draw->arrays;
+            auto& set = *batch.instances;
+            set.cylinderSlot = state->children.size();
+            set.coarse = vsg::Commands::create();
+            set.coarse->addChild(shape.binding);
+            set.coarse->addChild(low);
+            for (const auto* o : objects) set.maxRadius = (std::max)(set.maxRadius,double(o->radius));
+        }
         state->addChild(commands);
     }
     batch.graph = vsg::Group::create();
@@ -294,7 +320,7 @@ GeometryStats ChunkScene::stats(bool changedOnly) const
     }
     result.instanceBytes = result.instances*(2*sizeof(vsg::vec3)+2*sizeof(vsg::vec4));
     if (library && !changedOnly) for (const auto& entry : library->shapes)
-        result.templateBytes += entry.second.positions->size()*(sizeof(vsg::vec3)+sizeof(vsg::vec4));
+        result.templateBytes += (entry.second.positions->size()+entry.second.coarseCount)*(sizeof(vsg::vec3)+sizeof(vsg::vec4));
     return result;
 }
 
@@ -493,6 +519,52 @@ vsg::dbox ChunkScene::visibleBounds() const
         if (box.valid()) bounds.add(box);
     }
     return bounds;
+}
+
+vsg::ref_ptr<SceneDisplay> ChunkScene::display(vsg::ref_ptr<vsg::Camera> camera, bool cull, bool lod) const
+{
+    auto result = SceneDisplay::create(camera,cull,lod);
+    if (root) result->addChild(root);
+    result->highlight = highlight;
+    result->blocks.reserve(blocks.size());
+    result->visible.reserve(blocks.size()+1);
+    for (const auto& entry : blocks) {
+        const auto& batch = *entry.batch;
+        if (!entry.presentation || !batch.index->bounds.valid()) continue;
+        SceneDisplay::Block block;
+        block.box = batch.index->bounds;
+        block.full = entry.presentation;
+        if (!batch.ends.empty()) {
+            block.vertices = batch.ends.rbegin()->first;
+            ++block.draws;
+        }
+        if (batch.instances) {
+            const auto& set = *batch.instances;
+            for (const auto& pair : set.streams) {
+                ++block.draws;
+                block.vertices += pair.second.positions->size()*pair.second.ids.size();
+            }
+            if (lod && set.coarse) {
+                const auto& cylinders = set.streams.at(Primitive::Cylinder);
+                block.selected = !selected.isEmpty() && cylinders.ids.contains(selected);
+                if (!block.selected) {
+                    auto* source = block.full->children.front()->cast<vsg::StateGroup>();
+                    auto state = vsg::StateGroup::create();
+                    state->stateCommands = source->stateCommands;
+                    state->children = source->children;
+                    state->children[set.cylinderSlot] = set.coarse;
+                    block.coarse = vsg::Group::create();
+                    block.coarse->children = block.full->children;
+                    block.coarse->children.front() = state;
+                    block.radius = set.maxRadius;
+                    const auto count = set.coarse->children.back()->cast<vsg::VertexDraw>()->vertexCount;
+                    block.savings = (cylinders.positions->size()-count)*cylinders.ids.size();
+                }
+            }
+        }
+        result->blocks.push_back(std::move(block));
+    }
+    return result;
 }
 
 struct BlockIndex : PickBvh<std::shared_ptr<const SceneBatch>> {};
@@ -698,6 +770,10 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
             ordered.empty() ? nullptr : &ordered.at(it.key())));
         batch->index = std::make_shared<ObjectIndex>(*batch);
         if (batch->graph) uploads->addChild(batch->graph);
+        if (batch->instances && batch->instances->coarse) {
+            if (pool) pending->addChild(batch->instances->coarse);
+            else uploads->addChild(batch->instances->coarse);
+        }
         if (pool && instancing) {
             if (batch->instances) {
                 auto* state = batch->graph->children.front()->cast<vsg::StateGroup>();

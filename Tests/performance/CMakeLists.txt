@@ -71,3 +71,18 @@ file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/Bvh-$<CONFIG>.txt"
      CONTENT "$<TARGET_FILE:ZKBvhTests>")
 add_test(NAME ZKBvhTests COMMAND ZKBvhTests)
 set_tests_properties(ZKBvhTests PROPERTIES TIMEOUT 180)
+
+add_executable(ZKVisibilityTests VisibilityTests.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../Platform/ZKRender/SceneBatch.cpp")
+target_link_libraries(ZKVisibilityTests PRIVATE ZKRender vsg::vsg)
+add_test(NAME ZKVisibilityTests COMMAND ZKVisibilityTests)
+set_tests_properties(ZKVisibilityTests PROPERTIES TIMEOUT 90)
+if(TARGET ZKInstanceDeviceTests)
+    add_test(NAME ZKVisibilityDeviceTests COMMAND ZKInstanceDeviceTests --visibility)
+    set_tests_properties(ZKVisibilityDeviceTests PROPERTIES TIMEOUT 60)
+endif()
+if(ZK_TEST_VULKAN_VIEW)
+    add_test(NAME ZKVisibilityWindowTests COMMAND ZKSceneBenchmark --count 100000 --pattern mixed --views 1 --frames 5 --visibility)
+    set_tests_properties(ZKVisibilityWindowTests PROPERTIES TIMEOUT 120
+        ENVIRONMENT "ZK_RENDER_CULL=1;ZK_RENDER_LOD=1;ZK_RENDER_INSTANCING=1")
+endif()

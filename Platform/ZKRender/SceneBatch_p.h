@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SceneModel.h"
+#include "SceneDisplay_p.h"
 #include "SceneLayers_p.h"
 #include <vsg/nodes/StateGroup.h>
 #include <vsg/utils/LineSegmentIntersector.h>
@@ -68,6 +69,7 @@ struct ChunkScene
     bool instancing = qgetenv("ZK_RENDER_INSTANCING") != "0";
     bool orderedBuild = qgetenv("ZK_RENDER_ORDERED_BUILD") != "0";
     BufferStats bufferStats(uint32_t deviceID) const;
+    vsg::ref_ptr<SceneDisplay> display(vsg::ref_ptr<vsg::Camera> camera, bool cull, bool lod) const;
     vsg::dbox visibleBounds() const;
     GeometryStats stats(bool changedOnly = false) const;
     QString selected;

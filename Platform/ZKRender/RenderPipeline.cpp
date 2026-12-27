@@ -125,9 +125,11 @@ bool RenderPipeline::syncScene(const SceneModel& model)
         };
         if (!m_batch.sync(model,m_layers,prepare)) return false;
         compileMs += m_batch.transferMs;
-        syncMs = sync.nsecsElapsed()/1.e6;
+
         if (attached) m_root->children.pop_back();
-        if (m_batch.root) m_root->addChild(m_batch.root);
+        m_display = m_batch.display(m_camera,qgetenv("ZK_RENDER_CULL")!="0",qgetenv("ZK_RENDER_LOD")!="0");
+        if (m_batch.root) m_root->addChild(m_display);
+        syncMs = sync.nsecsElapsed()/1.e6;
         m_viewer->request();
         return true;
     } catch (const vsg::Exception& error) {

@@ -28,6 +28,7 @@ public:
     int rebuiltBlocks() const { return m_batch.rebuilt; }
     void setPool(std::shared_ptr<GeometryPool> pool) { m_batch.pool = std::move(pool); }
     const ChunkScene& chunks() const { return m_batch; }
+    vsg::ref_ptr<SceneDisplay> display() const { return m_display; }
     double syncMs = 0, compileMs = 0;
     BufferStats bufferStats(uint32_t id) const { return m_batch.bufferStats(id); }
     void resetCamera();
@@ -39,6 +40,7 @@ private:
     SceneLayers m_layers;
     vsg::ref_ptr<vsg::Group> m_root = vsg::Group::create();
     ChunkScene m_batch;
+    vsg::ref_ptr<SceneDisplay> m_display;
     vsg::ref_ptr<ScheduledViewer> m_viewer = ScheduledViewer::create();
     vsg::ref_ptr<vsg::Camera> m_camera;
     vsg::ref_ptr<CameraController> m_trackball;

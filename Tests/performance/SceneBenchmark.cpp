@@ -9,6 +9,8 @@
 #include <QJsonDocument>
 #include <QThread>
 #include <QTimer>
+#include <QMouseEvent>
+#include <QWindow>
 #include <vsg/core/Exception.h>
 #include <cstdio>
 #include <stdexcept>
@@ -113,7 +115,7 @@ void waitUntil(const std::function<bool()>& done)
     }
 }
 
-void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples, bool startupOnly = false, int reopen = 0)
+void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples, bool startupOnly = false, int reopen = 0, bool visibility = false)
 {
     m.data["instancing"] = qgetenv("ZK_RENDER_INSTANCING")!="0";
     QWidget host;
@@ -188,6 +190,43 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
     m.data["gpu"] = views.first()->deviceName();
     m.data["dpr"] = views.first()->devicePixelRatioF();
     m.data["logicalSize"] = "360x260";
+    if (visibility) {
+        require(n==1 && !startupOnly,"visibility probe requires one viewport");
+        auto* view = views.front();
+        QWindow* input = nullptr;
+        for (auto* w : QApplication::allWindows())
+            if (w->objectName()==QStringLiteral("zk.render.input")) input=w;
+        require(input,"no viewport input");
+        const auto home = diagnostics.first().toObject();
+        require(home.value("displayBlocks").toInt()>0,"missing display statistics");
+        const auto framesBefore = view->completedFrames();
+        auto send = [&](QEvent::Type type,double y) {
+            const QPointF point(input->width()*.5,input->height()*y);
+            QMouseEvent event(type,point,input->mapToGlobal(point.toPoint()),
+                type==QEvent::MouseMove ? Qt::NoButton : Qt::RightButton,
+                type==QEvent::MouseButtonRelease ? Qt::NoButton : Qt::RightButton,Qt::NoModifier);
+            QCoreApplication::sendEvent(input,&event);
+        };
+        send(QEvent::MouseButtonPress,.25);
+        send(QEvent::MouseMove,.75);
+        send(QEvent::MouseButtonRelease,.75);
+        waitUntil([&]{return view->completedFrames()>framesBefore &&
+                            view->cameraDiagnostics().value("distance").toDouble()<3.;});
+        const auto zoom = view->sceneDiagnostics();
+        m.data["zoom"] = zoom;
+        require(view->objectAt(QPointF(180,130))=="0","zoom center");
+        if (home.value("culling").toBool()) {
+            require(zoom.value("culledBlocks").toInt()>0 &&
+                    zoom.value("submittedDraws").toInt()<home.value("submittedDraws").toInt(),"no zoom culling");
+        } else require(!zoom.value("culledBlocks").toInt(),"unexpected culling");
+        if (home.value("lod").toBool() && m.data["pattern"].toString()=="mixed" && m.data["instancing"].toBool())
+            require(home.value("lodBlocks").toInt()>0,"missing distant cylinders");
+        if (!home.value("lod").toBool()) require(!home.value("lodBlocks").toInt(),"unexpected LOD");
+        cycle();
+        const auto restored = view->sceneDiagnostics();
+        require(restored.value("submittedDraws")==home.value("submittedDraws") &&
+                restored.value("submittedVertices")==home.value("submittedVertices"),"home display mismatch");
+    }
     if (startupOnly) {
         for (auto* v : views)
             require(v->objectAt(QPointF(v->width()/2.,v->height()/2.))=="0","startup center");
@@ -290,6 +329,7 @@ int run(QCoreApplication& app, Metrics& m)
     parser.addOption({"samples","Pick repetitions","n","20"});
     parser.addOption({"frames","Redraw cycles","n","120"});
     parser.addOption({"stress","Allow more than 100000 objects"});
+    parser.addOption({"visibility","Compare home, right-drag zoom and home again"});
     parser.addOption({"startup-pair","Measure first and recreated viewport on one service"});
     parser.addOption({"reopen","Rotate first viewport through close and recreate","n","0"});
     parser.process(app);
@@ -315,6 +355,8 @@ int run(QCoreApplication& app, Metrics& m)
     require(model->insertBatch(input),"registration");
     m.finish("register");
     input.clear();
+    const bool visibility = parser.isSet("visibility");
+    require(!visibility || (views==1 && !parser.isSet("startup-pair")),"visibility needs one viewport");
     if (parser.isSet("startup-pair")) {
         require(views==1,"startup-pair requires one viewport");
         windowed(m,*service,1,frames,samples,true);
@@ -323,7 +365,7 @@ int run(QCoreApplication& app, Metrics& m)
         windowed(warm,*service,1,frames,samples,true);
         require(m.data["gpu"]==warm.data["gpu"] && m.data["dpr"]==warm.data["dpr"],"startup pair mismatch");
         m.data["warm"] = warm.data;
-    } else if (views) windowed(m,*service,views,frames,samples,false,reopen);
+    } else if (views) windowed(m,*service,views,frames,samples,false,reopen,visibility);
     else cpu(m,*model,count,samples);
     return 0;
 }

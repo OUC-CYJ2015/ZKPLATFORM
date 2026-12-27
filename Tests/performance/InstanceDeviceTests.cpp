@@ -44,11 +44,17 @@ int main(int argc, char** argv) try
     auto readback = vsg::createBufferAndMemory(device.get(),bytes,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         VK_SHARING_MODE_EXCLUSIVE,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
+    const bool visibility = argc==2 && QByteArray(argv[1])=="--visibility";
     SceneModel model;
     SceneLayers layers;
     SceneObject a;
     a.id="left"; a.primitive=Primitive::Box; a.vertices={{.5f,0,.5f}};
     a.size={.6f,.2f,.4f}; a.color=Qt::red;
+    if (visibility) {
+        a.primitive=Primitive::Cylinder;
+        a.size.setZ(.1f);
+        a.radius=.05f;
+    }
     auto b=a; b.id="right"; b.vertices[0].setX(1.5f); b.color=Qt::green;
     auto farBox=a; farBox.id="outside"; farBox.vertices[0].setX(100.f);
     CHECK(model.insertBatch({a,b,farBox}));
@@ -81,6 +87,11 @@ int main(int argc, char** argv) try
         CHECK(commands && commands->children.size()==2);
         auto* draw = commands->children.back()->cast<vsg::VertexDraw>();
         CHECK(draw && draw->instanceCount==2);
+        auto camera = vsg::Camera::create(vsg::Perspective::create(36.86989765,1.,.1,200.),
+            vsg::LookAt::create(vsg::dvec3(1.,0.,3.5),vsg::dvec3(1.,0.,.5),vsg::dvec3(0.,1.,0.)),
+            vsg::ViewportState::create(VkExtent2D{side,side}));
+        auto display = chunks.display(camera,true,step!=1);
+        auto traversal = vsg::RecordTraversal::create(vsg::Slots{8,8});
         auto result = vsg::submitCommandsToQueue(pool.get(),queue.get(),[&](vsg::CommandBuffer& cb) {
             VkClearValue clear[2]{};
             VkRenderPassBeginInfo begin{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
@@ -99,8 +110,17 @@ int main(int argc, char** argv) try
                 vkCmdPushConstants(cb,bind->pipeline->layout->vk(id),VK_SHADER_STAGE_VERTEX_BIT,0,128,matrices.data());
                 node->children.front()->cast<vsg::Commands>()->record(cb);
             };
-            if (chunks.highlight) render(*chunks.highlight);
-            render(*block);
+            if (visibility) {
+                cb.viewID = context->viewID;
+                auto* renderState = traversal->getState();
+                renderState->connect(vsg::ref_ptr<vsg::CommandBuffer>(&cb));
+                renderState->setProjectionAndViewMatrix(camera->projectionMatrix->transform(),
+                                                        camera->viewMatrix->transform());
+                display->accept(*traversal);
+            } else {
+                if (chunks.highlight) render(*chunks.highlight);
+                render(*block);
+            }
             vkCmdEndRenderPass(cb);
             VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
             barrier.srcAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
@@ -128,7 +148,12 @@ int main(int argc, char** argv) try
         auto left=pixel(16), right=pixel(48), gap=pixel(32), edge=pixel(22);
         memory->unmap();
         std::printf("step=%d left=%s right=%s gap=%s\n",step,qPrintable(left.name()),qPrintable(right.name()),qPrintable(gap.name()));
-        CHECK(step==0 ? edge.red()>150 : edge==QColor(Qt::black));
+        if (visibility) {
+            CHECK(display->stats.blocks==2 && display->stats.culled==1);
+            CHECK(display->stats.reduced==uint64_t(step==0));
+            CHECK(display->stats.vertices==uint64_t(step==0 ? 192 : 576));
+            std::printf("display step=%d vertices=%llu\n",step,(unsigned long long)display->stats.vertices);
+        } else CHECK(step==0 ? edge.red()>150 : edge==QColor(Qt::black));
         CHECK(gap==QColor(Qt::black));
         CHECK(step==0 ? (left.red()>150 && !left.blue()) : (left.blue()>150 && !left.red()));
         CHECK(step<2 ? (right.green()>150 && !right.red()) : (right.red()>150 && right.green()>120 && right.blue()<20));

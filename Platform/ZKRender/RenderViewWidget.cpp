@@ -187,7 +187,13 @@ QJsonObject RenderViewWidget::sceneDiagnostics() const
     const auto& p = m_impl->pipeline;
     const auto gpu = p.bufferStats(m_impl->device->deviceID);
     const auto& scene = p.chunks();
-    return {{"sharing",bool(scene.pool) && scene.instancing},
+    const auto display = p.display();
+    const auto stats = display ? display->stats : ZKRender::SceneDisplay::Stats{};
+    return {{"culling",display && display->culling},{"lod",display && display->detail},
+            {"displayBlocks",double(stats.blocks)},{"culledBlocks",double(stats.culled)},
+            {"lodBlocks",double(stats.reduced)},{"submittedDraws",double(stats.draws)},
+            {"submittedVertices",double(stats.vertices)},{"fullVertices",double(stats.fullVertices)},
+            {"sharing",bool(scene.pool) && scene.instancing},
             {"sharedTransferMs",scene.transferMs},{"sharedTransferBytes",double(scene.transferBytes)},{"sharedBlocks",scene.sharedBlocks},
             {"builtBlocks",scene.rebuilt-scene.sharedBlocks},{"windowMs",m_impl->windowMs},{"deviceSurfaceMs",m_impl->deviceMs},
             {"pipelineMs",m_impl->pipelineMs},{"sceneSyncMs",p.syncMs},
