@@ -12,14 +12,15 @@ inline ZKRender::SceneLayer layer(ZKApp::ProjectLayer l)
 }
 
 // Called only with a validated document scene. Shift before narrowing to float.
-inline bool present(const ZKApp::ProjectScene& scene, ZKRender::SceneModel& model)
+inline bool present(const ZKApp::ProjectScene& scene, ZKRender::SceneModel& model,
+                    const ZKApp::SceneChange* change = nullptr)
 {
     using P = ZKRender::Primitive;
     constexpr P kinds[] = {P::Point,P::Polyline,P::TriangleMesh,P::Box,P::Cylinder};
     QSet<ZKRender::SceneLayer> hidden;
     for (auto l : scene.hidden) hidden.insert(layer(l));
     QVector<ZKRender::SceneObject> items;
-    for (const auto& o : scene.objects) {
+    auto append = [&](const ZKApp::ProjectObject& o) {
         ZKRender::SceneObject item;
         item.id = o.id;
         item.name = o.name;
@@ -36,7 +37,13 @@ inline bool present(const ZKApp::ProjectScene& scene, ZKRender::SceneModel& mode
             item.vertices.append(QVector3D(float(v.x),float(v.y),float(v.z)));
         }
         items.append(item);
+    };
+    if (change && !change->reset) {
+        for (const auto& id : change->added) append(*scene.objects.constFind(id));
+        for (const auto& id : change->modified) append(*scene.objects.constFind(id));
+        return model.applyPatch(items,change->removed,hidden);
     }
+    for (const auto& o : scene.objects) append(o);
     return model.replaceAll(items,hidden);
 }
 }

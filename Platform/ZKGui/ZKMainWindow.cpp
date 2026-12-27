@@ -1333,6 +1333,9 @@ void ZKMainWindow::closeAllViewports()
 void ZKMainWindow::updateDocumentPanelForProject(const QString& projectName, const QString& projectId)
 {
 	if (m_documentTree) {
+		m_sceneItems.clear();
+		m_dirtyItems.clear();
+		m_fullTreeSync = true;
 		m_documentTree->clear();
 		QTreeWidgetItem* root = new QTreeWidgetItem(QStringList() << QStringLiteral("%1 (%2)").arg(projectName, projectId));
 		QTreeWidgetItem* viewportRoot = new QTreeWidgetItem(QStringList() << tr("视口列表"));
@@ -1359,6 +1362,9 @@ void ZKMainWindow::updateDocumentPanelForProject(const QString& projectName, con
 void ZKMainWindow::showDocumentPanelPlaceholder()
 {
 	if (m_documentTree) {
+		m_sceneItems.clear();
+		m_dirtyItems.clear();
+		m_fullTreeSync = true;
 		m_documentTree->clear();
 		m_documentTree->addTopLevelItem(new QTreeWidgetItem(QStringList() << tr("当前暂无文档")));
 	}
@@ -1374,6 +1380,10 @@ void ZKMainWindow::highlightActiveViewportInDocumentTree(QMdiSubWindow* subWindo
 		return;
 	}
 	const auto selected = m_renderViewService->scene()->selectedId();
+	if (auto* item = m_sceneItems.value(selected)) {
+		m_documentTree->setCurrentItem(item);
+		return;
+	}
 	const ZKViewportManager::ViewportInfo info = m_viewportManager.viewportInfo(subWindow);
 	if (info.id.isEmpty()) {
 		return;
@@ -1387,6 +1397,7 @@ void ZKMainWindow::highlightActiveViewportInDocumentTree(QMdiSubWindow* subWindo
 		stack.append(root);
 		while (!stack.isEmpty()) {
 			QTreeWidgetItem* item = stack.takeLast();
+			if (item->data(0, Qt::UserRole + 3).toBool()) continue;
 			const bool match = selected.isEmpty()
 				? item->data(0, Qt::UserRole).toString() == info.id
 				: item->data(0, Qt::UserRole + 1).toString() == selected;

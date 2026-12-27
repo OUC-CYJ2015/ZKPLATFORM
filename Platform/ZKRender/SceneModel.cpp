@@ -1,4 +1,4 @@
-#include "SceneModel.h"
+#include "SceneGrid_p.h"
 #include <QThread>
 #include <cmath>
 
@@ -9,6 +9,13 @@ namespace
 bool managed(SceneLayer layer)
 {
     return layer >= SceneLayer::Terrain && layer < SceneLayer::Count;
+}
+
+bool sameGeometry(const SceneObject& a, const SceneObject& b)
+{
+    return a.layer==b.layer && a.visible==b.visible && a.color==b.color &&
+           a.primitive==b.primitive && a.vertices==b.vertices && a.indices==b.indices &&
+           a.size==b.size && a.radius==b.radius;
 }
 
 bool valid(const SceneObject& o)
@@ -42,6 +49,9 @@ bool valid(const SceneObject& o)
 }
 }
 
+SceneModel::SceneModel(QObject* parent) : QObject(parent), m_grid(new SceneGrid) {}
+SceneModel::~SceneModel() = default;
+
 bool SceneModel::layerVisible(SceneLayer layer) const
 {
     return managed(layer) && !m_hidden.contains(layer);
@@ -70,6 +80,7 @@ bool SceneModel::replaceAll(const QVector<SceneObject>& objects, const QSet<Scen
         next.insert(o.id, o);
     }
     m_objects.swap(next);
+    m_grid->reset(m_objects,m_revision+1);
     m_hidden = hidden;
     publish();
     return true;
@@ -78,12 +89,34 @@ bool SceneModel::replaceAll(const QVector<SceneObject>& objects, const QSet<Scen
 bool SceneModel::insertBatch(const QVector<SceneObject>& objects)
 {
     if (QThread::currentThread() != thread() || objects.isEmpty()) return false;
-    QSet<QString> ids;
-    for (const auto& o : objects) {
-        if (!valid(o) || ids.contains(o.id) || m_objects.contains(o.id)) return false;
-        ids.insert(o.id);
+    for (const auto& o : objects) if (m_objects.contains(o.id)) return false;
+    return applyPatch(objects,{},m_hidden);
+}
+
+bool SceneModel::applyPatch(const QVector<SceneObject>& upserts, const QSet<QString>& removed,
+                            const QSet<SceneLayer>& hidden)
+{
+    if (QThread::currentThread() != thread()) return false;
+    for (auto layer : hidden) if (!managed(layer)) return false;
+    QSet<QString> seen;
+    for (const auto& o : upserts) {
+        if (!valid(o) || removed.contains(o.id) || seen.contains(o.id)) return false;
+        seen.insert(o.id);
     }
-    for (const auto& o : objects) m_objects.insert(o.id, o);
+    for (const auto& id : removed) {
+        m_grid->erase(id,m_revision+1);
+        m_objects.remove(id);
+    }
+    const bool first = m_objects.isEmpty();
+    for (const auto& o : upserts) {
+        if (!first) {
+            const auto previous = m_objects.constFind(o.id);
+            if (previous==m_objects.cend() || !sameGeometry(*previous,o)) m_grid->put(o,m_revision+1);
+        }
+        m_objects.insert(o.id,o);
+    }
+    if (first) m_grid->reset(m_objects,m_revision+1);
+    m_hidden = hidden;
     publish();
     return true;
 }
@@ -91,6 +124,7 @@ bool SceneModel::insertBatch(const QVector<SceneObject>& objects)
 bool SceneModel::update(const SceneObject& o)
 {
     if (QThread::currentThread() != thread() || !m_objects.contains(o.id) || !valid(o)) return false;
+    if (!sameGeometry(*m_objects.constFind(o.id),o)) m_grid->put(o,m_revision+1);
     m_objects[o.id] = o;
     publish();
     return true;
@@ -98,7 +132,10 @@ bool SceneModel::update(const SceneObject& o)
 
 bool SceneModel::remove(const QString& id)
 {
-    if (QThread::currentThread() != thread() || !m_objects.remove(id)) return false;
+    if (QThread::currentThread() != thread() || !m_objects.contains(id)) return false;
+    const auto key = id;
+    m_grid->erase(key,m_revision+1);
+    m_objects.remove(key);
     publish();
     return true;
 }
@@ -126,6 +163,7 @@ void SceneModel::clear()
 {
     if (QThread::currentThread() != thread() || (m_objects.isEmpty() && m_hidden.isEmpty())) return;
     m_objects.clear();
+    m_grid->reset(m_objects,m_revision+1);
     m_hidden.clear();
     publish();
 }

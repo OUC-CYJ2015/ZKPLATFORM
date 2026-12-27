@@ -14,7 +14,7 @@ static QString hit(const SceneBatch& batch, double x)
     return batch.pick(*ray);
 }
 
-static int deviceTest(const SceneBatch& batch)
+static int deviceTest(const SceneBatch& batch, SceneModel& model, const SceneLayers& layers)
 {
     auto instance = vsg::Instance::create(vsg::Names{}, vsg::Names{});
     auto [gpu, family] = instance->getPhysicalDeviceAndQueueFamily(VK_QUEUE_GRAPHICS_BIT);
@@ -30,6 +30,25 @@ static int deviceTest(const SceneBatch& batch)
     auto* draw = batch.node->children.front()->cast<vsg::VertexDraw>();
     CHECK(draw && draw->arrays.size() == 2);
     for (const auto& array : draw->arrays) CHECK(array->buffer && array->buffer->vk(device->deviceID));
+    ChunkScene chunks;
+    size_t uploaded=0;
+    auto prepare = [&](vsg::ref_ptr<vsg::Group> uploads) {
+        uploaded = uploads->children.size();
+        if (uploaded) traversal->compile(uploads);
+        return true;
+    };
+    CHECK(chunks.sync(model,layers,prepare) && uploaded>1);
+    const auto key=model.grid().locations.value("box");
+    const auto original=chunks.blocks.value(key).batch;
+    CHECK(model.select("box") && chunks.sync(model,layers,prepare));
+    CHECK(chunks.highlight && chunks.rebuilt==0 && uploaded==1 && chunks.blocks.value(key).batch==original);
+    CHECK(model.select({}) && chunks.sync(model,layers,prepare) && uploaded==0);
+    auto object=model.objects().value("box");
+    object.color=QColor("#36142b");
+    CHECK(model.update(object) && chunks.sync(model,layers,prepare));
+    CHECK(uploaded==1 && chunks.rebuilt==1 && chunks.blocks.value(key).batch!=original);
+    auto* revised=chunks.blocks.value(key).batch->node->children.front()->cast<vsg::VertexDraw>();
+    CHECK(revised && revised->arrays[1]->buffer && revised->arrays[1]->buffer->vk(device->deviceID));
     return 0;
 }
 
@@ -78,7 +97,7 @@ int main(int argc, char** argv) try
         vsg::ViewportState::create(VkExtent2D{960,640}));
     auto center = vsg::LineSegmentIntersector::create(*camera,480,320);
     CHECK(batch.pick(*center) == "box");
-    if (argc > 1 && QString::fromLatin1(argv[1]) == "--device") return deviceTest(batch);
+    if (argc > 1 && QString::fromLatin1(argv[1]) == "--device") return deviceTest(batch,model,layers);
     CHECK(model.select("box") && !model.select("missing"));
     auto highlighted = buildBatch(model,layers,batch.node.get());
     auto colors = [](const auto& b) {

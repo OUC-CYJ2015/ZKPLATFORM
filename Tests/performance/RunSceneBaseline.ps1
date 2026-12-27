@@ -88,6 +88,10 @@ foreach ($n in $Counts) {
         centerId=$result.centerId; failedView=$result.failedView; error=$result.error
         peakRssMiB=$result.peakRssMiB
         buildMs=$result.buildMs; rebuildMs=$result.editRebuildMs; hitP95=$result.hitMs.p95
+        gridBuildMs=$result.gridBuildMs; incrementalEditMs=$result.incrementalEditMs
+        rebuiltBlocks=$result.rebuiltBlocks; reusedBlocks=$result.reusedBlocks
+        selectionMs=$result.selectionMs; hideMs=$result.hideMs; chunkHitP95=$result.chunkHitMs.p95
+        selectRedrawMs=$result.selectAndRedrawMs; hideRedrawMs=$result.hideAndRedrawMs
         readyMs=$result.createAndReadyMs; editMs=$result.editAndRedrawMs; picksP95=$result.viewportPickMs.p95
         cyclesPerSec=$result.allViewCyclesPerSec; redrawP95=$result.redrawMs.p95
         idleFrames=$result.idleFrames500ms; gpuSamples=$gpu.Count}

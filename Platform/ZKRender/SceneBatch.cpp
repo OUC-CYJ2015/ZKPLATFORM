@@ -96,16 +96,24 @@ auto arrayOf(const std::vector<T>& data)
 }
 }
 
-SceneBatch buildBatch(const SceneModel& model, const SceneLayers& layers, const vsg::StateGroup* previous)
+static SceneBatch buildRange(const SceneModel& model, const SceneLayers& layers,
+                             const vsg::StateGroup* previous, const QSet<QString>* subset, bool tint)
 {
     SceneBatch result;
     result.revision = model.revision();
     Mesh mesh;
-    for (const auto& o : model.objects()) {
-        if (!o.visible || !model.layerVisible(o.layer) || !layers.visible(o.layer)) continue;
-        mesh.append(o, o.id == model.selectedId());
+    auto append = [&](const SceneObject& o) {
+        if (!o.visible || !model.layerVisible(o.layer) || !layers.visible(o.layer)) return;
+        mesh.append(o,tint && o.id==model.selectedId());
         if (mesh.positions.size() > UINT32_MAX) throw vsg::Exception{"Scene vertex limit exceeded"};
         result.ends.emplace(static_cast<uint32_t>(mesh.positions.size()), o.id);
+    };
+    if (subset) {
+        auto ids = subset->values();
+        std::sort(ids.begin(),ids.end());
+        for (const auto& id : ids) append(*model.objects().constFind(id));
+    } else {
+        for (const auto& o : model.objects()) append(o);
     }
     if (result.ends.empty()) return result;
 
@@ -139,20 +147,93 @@ SceneBatch buildBatch(const SceneModel& model, const SceneLayers& layers, const 
     return result;
 }
 
-QString SceneBatch::pick(vsg::LineSegmentIntersector& ray) const
+SceneBatch buildBatch(const SceneModel& model, const SceneLayers& layers, const vsg::StateGroup* previous)
 {
-    if (!node) return {};
+    return buildRange(model,layers,previous,nullptr,true);
+}
+
+static void closest(const SceneBatch& batch, vsg::LineSegmentIntersector& ray, QString& id, double& nearest)
+{
+    if (!batch.node) return;
     ray.intersections.clear();
-    node->accept(ray);
-    QString id;
-    double nearest = 2;
+    batch.node->accept(ray);
     for (const auto& hit : ray.intersections) {
-        if (hit->ratio >= nearest || hit->indexRatios.empty()) continue;
-        auto it = ends.upper_bound(hit->indexRatios.front().index);
-        if (it == ends.end()) continue;
+        if (hit->ratio > nearest || hit->indexRatios.empty()) continue;
+        auto it = batch.ends.upper_bound(hit->indexRatios.front().index);
+        if (it == batch.ends.end() || (nearest==hit->ratio && it->second>=id)) continue;
         nearest = hit->ratio;
         id = it->second;
     }
+}
+
+QString SceneBatch::pick(vsg::LineSegmentIntersector& ray) const
+{
+    QString id;
+    double distance = 2;
+    closest(*this,ray,id,distance);
     return id;
+}
+
+QString ChunkScene::pick(vsg::LineSegmentIntersector& ray) const
+{
+    QString id;
+    double distance = 2;
+    for (const auto& block : blocks) closest(*block.batch,ray,id,distance);
+    return id;
+}
+
+bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const Prepare& prepare)
+{
+    ChunkScene next;
+    next.revision = model.revision();
+    auto uploads = vsg::Group::create();
+    vsg::ref_ptr<vsg::StateGroup> pipeline;
+    for (const auto& b : std::as_const(blocks)) {
+        if (b.batch->node) { pipeline = b.batch->node; break; }
+    }
+    const auto& grid = model.grid();
+    for (auto it=grid.cells.cbegin(); it!=grid.cells.cend(); ++it) {
+        auto layer = std::get<0>(it.key());
+        if (!layers.visible(layer) || !model.layerVisible(layer)) continue;
+        const auto old = blocks.constFind(it.key());
+        if (old!=blocks.cend() && old->version==it->version) {
+            next.blocks.insert(it.key(),*old);
+            ++next.reused;
+            continue;
+        }
+        auto batch = std::make_shared<SceneBatch>(buildRange(model,layers,pipeline.get(),&it->ids,false));
+        if (batch->node) {
+            uploads->addChild(batch->node);
+            pipeline = batch->node;
+        }
+        next.blocks.insert(it.key(),Entry{it->version,batch});
+        ++next.rebuilt;
+    }
+
+    const auto id = model.selectedId();
+    const auto owner = grid.locations.constFind(id);
+    if (owner!=grid.locations.cend() && next.blocks.contains(owner.value())) {
+        next.selected = id;
+        auto old = blocks.constFind(owner.value());
+        if (selected==id && old!=blocks.cend() && old->version==grid.cells.value(owner.value()).version) {
+            next.highlight = highlight;
+        } else {
+            QSet<QString> one{id};
+            next.highlight = buildRange(model,layers,pipeline.get(),&one,true).node;
+            if (next.highlight) uploads->addChild(next.highlight);
+        }
+    }
+
+    // Draw the tint first. Equal depth fails the base pipeline's strict reverse-Z
+    // comparison, while genuinely closer geometry still occludes the selection.
+    if (!next.blocks.isEmpty()) {
+        next.root = vsg::Group::create();
+        if (next.highlight) next.root->addChild(next.highlight);
+        for (const auto& block : std::as_const(next.blocks))
+            if (block.batch->node) next.root->addChild(block.batch->node);
+    }
+    if (prepare && !prepare(uploads)) return false;
+    *this = std::move(next);
+    return true;
 }
 }

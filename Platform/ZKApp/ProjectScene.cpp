@@ -65,6 +65,12 @@ bool validGeometry(const ProjectScene& scene, const ProjectObject& o)
 }
 }
 
+bool ProjectScene::canUpdate(const ProjectObject& object) const
+{
+    auto current = objects.constFind(object.id);
+    return current!=objects.cend() && current->parentId==object.parentId && validGeometry(*this,object);
+}
+
 bool ProjectScene::valid(QString* error) const
 {
     auto fail = [error](QString msg) { if (error) *error = msg; return false; };

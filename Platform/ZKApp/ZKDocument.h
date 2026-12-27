@@ -24,6 +24,8 @@ namespace ZKApp
 		QString filePath() const { return m_filePath; }
 		const ProjectScene& scene() const { return m_history.at(m_cursor); }
 		bool applyScene(const ProjectScene& next, QString* error = nullptr);
+		bool updateObject(const ProjectObject& object);
+		const SceneChange& lastChange() const { return m_change; }
 		bool canUndo() const { return m_cursor > 0; }
 		bool canRedo() const { return m_cursor+1 < m_history.size(); }
 		bool undo();
@@ -36,6 +38,9 @@ namespace ZKApp
 	private:
 		friend class ProjectDocumentService;
 		friend class DocumentManager;
+		bool commitScene(const ProjectScene& next, SceneChange change);
+		SceneChange m_change;
+		QVector<SceneChange> m_changes{SceneChange{}};
 		void notifyScene();
 		QString m_projectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
 		QString m_filePath;

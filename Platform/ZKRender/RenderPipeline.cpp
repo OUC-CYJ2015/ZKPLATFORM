@@ -88,21 +88,35 @@ bool RenderPipeline::syncScene(const SceneModel& model)
 {
     if (!ready()) return false;
     try {
-        auto next = buildBatch(model, m_layers, m_batch.node.get());
-        if (next.node) {
-            auto result = m_viewer->compileManager->compile(next.node);
-            if (!result) {
-                qWarning() << "ZKRender: object compilation failed:" << result.message.c_str();
-                return false;
+        const bool attached = bool(m_batch.root);
+        auto prepare = [this,attached](vsg::ref_ptr<vsg::Group> uploads) {
+            if (!uploads->children.empty()) {
+                auto result = m_viewer->compileManager->compile(uploads);
+                if (!result) {
+                    qWarning() << "ZKRender: chunk compilation failed:" << result.message.c_str();
+                    return false;
+                }
+                vsg::updateViewer(*m_viewer, result);
             }
-            vsg::updateViewer(*m_viewer, result);
-        }
-        if (m_batch.node) {
-            m_viewer->deviceWaitIdle();
-            m_root->children.pop_back();
-        }
-        if (next.node) m_root->addChild(next.node);
-        m_batch = std::move(next);
+            // Only this viewport submitted the replaced buffers. Keep the old
+            // graph alive until its outstanding submissions have completed.
+            if (attached) {
+                for (const auto& task : m_viewer->recordAndSubmitTasks) {
+                    for (size_t i=0; ; ++i) {
+                        auto fence = task->fence(i);
+                        if (!fence) break;
+                        if (fence->hasDependencies() && fence->wait(3000000000ULL)!=VK_SUCCESS) {
+                            qWarning() << "ZKRender: viewport fence wait failed";
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        };
+        if (!m_batch.sync(model,m_layers,prepare)) return false;
+        if (attached) m_root->children.pop_back();
+        if (m_batch.root) m_root->addChild(m_batch.root);
         m_viewer->request();
         return true;
     } catch (const vsg::Exception& error) {
@@ -113,7 +127,7 @@ bool RenderPipeline::syncScene(const SceneModel& model)
 
 QString RenderPipeline::pick(QPointF pos, QSize logical) const
 {
-    if (!ready() || !m_batch.node) return {};
+    if (!ready() || !m_batch.root) return {};
     auto ray = viewportRay(*m_camera, pos, logical);
     return ray ? m_batch.pick(*ray) : QString{};
 }

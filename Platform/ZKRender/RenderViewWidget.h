@@ -19,6 +19,7 @@ public:
 
     // GUI thread only. Supply a ref-counted VSG subtree, or nullptr to clear.
     bool isReady() const;
+    int rebuiltBlocks() const;
     quint64 sceneRevision() const;
     QString objectAt(const QPoint& position) const;
     QString objectAt(const QPointF& position) const;

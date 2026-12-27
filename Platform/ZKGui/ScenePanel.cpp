@@ -70,11 +70,16 @@ void ZKMainWindow::setupScenePanel()
 {
     auto* model = m_renderViewService->scene();
     connect(m_projectDocuments, &ZKApp::DocumentManager::documentCreated, this, [this,model](ZKApp::ZKDocument* doc) {
-        auto project = [this,doc,model] {
-            if (!ProjectSceneAdapter::present(doc->scene(),*model)) setStatusText(tr("工程场景显示失败"));
-        };
-        connect(doc,&ZKApp::ZKDocument::sceneChanged,this,project);
-        if (!doc->scene().objects.isEmpty() || !doc->scene().hidden.isEmpty()) project();
+        connect(doc,&ZKApp::ZKDocument::sceneChanged,this,[this,doc,model] {
+            const auto& change = doc->lastChange();
+            m_fullTreeSync |= change.reset || change.layersChanged;
+            m_dirtyItems.unite(change.added);
+            m_dirtyItems.unite(change.modified);
+            m_dirtyItems.unite(change.removed);
+            if (!ProjectSceneAdapter::present(doc->scene(),*model,&change)) setStatusText(tr("工程场景显示失败"));
+        });
+        if (!doc->scene().objects.isEmpty() || !doc->scene().hidden.isEmpty())
+            ProjectSceneAdapter::present(doc->scene(),*model);
     });
     connect(m_sceneExample, &QAction::triggered, this, [this, model] {
         auto* doc = m_projectDocuments->currentProject();
@@ -120,8 +125,9 @@ void ZKMainWindow::setupScenePanel()
                 return;
             }
         } else if (next.objects.contains(id) && next.objects.value(id).visible != checked) {
-            next.objects[id].visible = checked;
-            doc->applyScene(next);
+            auto object = next.objects.value(id);
+            object.visible = checked;
+            doc->updateObject(object);
         }
     });
     m_documentTree->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -153,17 +159,22 @@ void ZKMainWindow::syncScenePanel()
     m_sceneExample->setEnabled(currentRenderViewport() && model->objects().isEmpty());
     const QSignalBlocker block(m_documentTree);
     QHash<int,QTreeWidgetItem*> layers;
-    QHash<QString,QTreeWidgetItem*> items;
     for (int i = 0; i < group->childCount(); ++i) {
         auto* layer = group->child(i);
-        layers.insert(layer->data(0, LayerRole).toInt(), layer);
-        for (int j = 0; j < layer->childCount(); ++j) {
-            auto* item = layer->child(j);
-            items.insert(item->data(0, ObjectRole).toString(), item);
-        }
+        layers.insert(layer->data(0,LayerRole).toInt(),layer);
     }
-    QTreeWidgetItem* selected = nullptr;
-    for (const auto& o : model->objects()) {
+    if (m_fullTreeSync) {
+        for (const auto& o : model->objects()) m_dirtyItems.insert(o.id);
+        for (auto it=m_sceneItems.cbegin(); it!=m_sceneItems.cend(); ++it) m_dirtyItems.insert(it.key());
+        m_fullTreeSync = false;
+    }
+    for (const auto& id : std::as_const(m_dirtyItems)) {
+        auto it = model->objects().constFind(id);
+        if (it == model->objects().cend()) {
+            delete m_sceneItems.take(id);
+            continue;
+        }
+        const auto& o = *it;
         auto*& layer = layers[int(o.layer)];
         if (!layer) {
             layer = new QTreeWidgetItem(group, QStringList{layerName(o.layer)});
@@ -172,7 +183,7 @@ void ZKMainWindow::syncScenePanel()
         }
         const bool enabled = model->layerVisible(o.layer);
         layer->setCheckState(0, enabled ? Qt::Checked : Qt::Unchecked);
-        auto* item = items.take(o.id);
+        auto*& item = m_sceneItems[o.id];
         if (item && item->parent() != layer) {
             item->parent()->removeChild(item);
             layer->addChild(item);
@@ -182,9 +193,9 @@ void ZKMainWindow::syncScenePanel()
         item->setData(0, ObjectRole, o.id);
         item->setCheckState(0, o.visible ? Qt::Checked : Qt::Unchecked);
         item->setDisabled(!enabled);
-        if (o.id == model->selectedId()) selected = item;
     }
-    qDeleteAll(items);
+    m_dirtyItems.clear();
+    auto* selected = m_sceneItems.value(model->selectedId());
     for (auto* layer : layers) if (!layer->childCount()) delete layer;
     if (selected) {
         group->setExpanded(true);

@@ -11,6 +11,7 @@ namespace ZKApp
 struct ProjectPoint
 {
     double x = 0, y = 0, z = 0;
+    bool operator==(ProjectPoint p) const { return x==p.x && y==p.y && z==p.z; }
     ProjectPoint operator-(ProjectPoint p) const { return {x-p.x,y-p.y,z-p.z}; }
     ProjectPoint operator+(ProjectPoint p) const { return {x+p.x,y+p.y,z+p.z}; }
 };
@@ -32,6 +33,20 @@ struct ProjectObject
     QString color = QStringLiteral("#2f9ccd");
     bool visible = true;
     QJsonObject attributes;
+    bool operator==(const ProjectObject& b) const
+    {
+        return id==b.id && name==b.name && parentId==b.parentId && type==b.type &&
+               geometry==b.geometry && layer==b.layer && size==b.size && radius==b.radius &&
+               color==b.color && visible==b.visible && attributes==b.attributes &&
+               indices==b.indices && vertices==b.vertices;
+    }
+};
+
+struct SceneChange
+{
+    QSet<QString> added, modified, removed;
+    bool reset = false;
+    bool layersChanged = false;
 };
 
 struct ZKAPP_EXPORT ProjectScene
@@ -42,6 +57,7 @@ struct ZKAPP_EXPORT ProjectScene
     QSet<ProjectLayer> hidden;
     ProjectPoint local(ProjectPoint world) const { return world - origin; }
     ProjectPoint world(ProjectPoint localPoint) const { return localPoint + origin; }
+    bool canUpdate(const ProjectObject& object) const;
     bool valid(QString* error = nullptr) const;
     bool removeSubtree(const QString& id);
 };

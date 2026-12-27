@@ -3,6 +3,7 @@
 #include "SceneLayer.h"
 #include "zkrender_global.h"
 #include <QColor>
+#include <memory>
 #include <QMap>
 #include <QObject>
 #include <QSet>
@@ -12,6 +13,7 @@
 
 namespace ZKRender
 {
+struct SceneGrid;
 enum class Primitive { Point, Polyline, TriangleMesh, Box, Cylinder };
 
 struct SceneObject
@@ -35,6 +37,11 @@ class ZKRENDER_EXPORT SceneModel final : public QObject
 {
     Q_OBJECT
 public:
+    explicit SceneModel(QObject* parent = nullptr);
+    ~SceneModel() override;
+    const SceneGrid& grid() const { return *m_grid; }
+    bool applyPatch(const QVector<SceneObject>& upserts, const QSet<QString>& removed,
+                    const QSet<SceneLayer>& hidden);
     using Objects = QMap<QString, SceneObject>;
     const Objects& objects() const { return m_objects; }
     QString selectedId() const { return m_selected; }
@@ -54,6 +61,7 @@ signals:
 
 private:
     void publish();
+    std::unique_ptr<SceneGrid> m_grid;
     Objects m_objects;
     QSet<SceneLayer> m_hidden;
     QString m_selected;

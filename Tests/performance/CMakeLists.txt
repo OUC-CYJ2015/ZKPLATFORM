@@ -16,3 +16,16 @@ add_executable(ZKViewportRayTests ViewportRayTests.cpp
 target_link_libraries(ZKViewportRayTests PRIVATE ZKRender vsg::vsg)
 add_test(NAME ZKViewportRayTests COMMAND ZKViewportRayTests)
 set_tests_properties(ZKViewportRayTests PROPERTIES TIMEOUT 120)
+
+add_executable(ZKChunkTests ChunkTests.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../Platform/ZKRender/SceneBatch.cpp")
+target_link_libraries(ZKChunkTests PRIVATE ZKRender vsg::vsg)
+add_test(NAME ZKChunkTests COMMAND ZKChunkTests)
+set_tests_properties(ZKChunkTests PROPERTIES TIMEOUT 30)
+
+if(TARGET ZKViewportIntegrationTests)
+    add_test(NAME ZKChunkIntegrationTests COMMAND ZKViewportIntegrationTests --project-scale 10000)
+    set_tests_properties(ZKChunkIntegrationTests PROPERTIES TIMEOUT 120)
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/ChunkIntegration-$<CONFIG>.txt"
+         CONTENT "$<TARGET_FILE:ZKViewportIntegrationTests>")
+endif()

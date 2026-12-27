@@ -2,6 +2,7 @@
 
 #include <QString>
 #include <QHash>
+#include <QSet>
 #include <QByteArray>
 #include <QPointer>
 #include <zkgui_global.h>
@@ -14,6 +15,7 @@ class QAction;
 class QMdiSubWindow;
 class QDockWidget;
 class QTreeWidget;
+class QTreeWidgetItem;
 class QTableWidget;
 class QCloseEvent;
 class QEvent;
@@ -106,6 +108,9 @@ private:
 	QAction* m_actionNew3DViewport;
 	QAction* m_sceneExample = nullptr;
 	bool m_sceneRefreshPending = false;
+	bool m_fullTreeSync = true;
+	QSet<QString> m_dirtyItems;
+	QHash<QString,QTreeWidgetItem*> m_sceneItems;
 	QAction* m_actionCloseViewport;
 	QAction* m_actionTileViewports;
 	QAction* m_actionCascadeViewports;

@@ -1,4 +1,5 @@
 #include "ZKMainWindow.h"
+#include "../performance/BenchmarkScene.h"
 #include "ProjectDocumentService.h"
 #include "RenderViewWidget.h"
 #include <QAction>
@@ -77,6 +78,55 @@ int main(int argc, char** argv)
     area->setViewMode(QMdiArea::SubWindowView);
     area->tileSubWindows();
     pump();
+    if (app.arguments().contains("--project-scale")) {
+        using namespace ZKApp;
+        const auto args = app.arguments();
+        const int count = args.value(args.indexOf("--project-scale")+1).toInt();
+        CHECK(count>0 && count<=100000);
+        auto* left = qobject_cast<RenderViewWidget*>(first->widget());
+        auto* right = qobject_cast<RenderViewWidget*>(second->widget());
+        auto* doc = frame.projectDocumentService()->currentProject();
+        CHECK(left && right && doc);
+        ProjectScene scene;
+        for (const auto& src : Benchmark::generate(count,true)) {
+            ProjectObject o;
+            o.id = src.id;
+            o.name = src.id;
+            o.color = src.color.name();
+            o.geometry = GeometryKind(int(src.primitive));
+            o.layer = ProjectLayer(int(src.layer)-int(ZKRender::SceneLayer::Terrain));
+            o.size = {src.size.x(),src.size.y(),src.size.z()};
+            o.radius = src.radius;
+            o.indices = src.indices;
+            for (auto p : src.vertices) o.vertices.append(ProjectPoint{p.x(),p.y(),p.z()});
+            scene.objects.insert(o.id,o);
+        }
+        CHECK(doc->applyScene(scene));
+        CHECK(waitFor([&]{ return left->sceneRevision() && left->sceneRevision()==right->sceneRevision(); }));
+        pump();
+        CHECK(left->completedFrames() && right->completedFrames());
+        for (int i=0;i<3;++i) {
+            auto object = doc->scene().objects.value("0");
+            object.name = QString("panel-%1").arg(i);
+            object.color = i%2 ? "#165035" : "#ef8844";
+            const auto revision = left->sceneRevision();
+            QElapsedTimer elapsed;
+            elapsed.start();
+            CHECK(doc->updateObject(object));
+            const double commit = elapsed.nsecsElapsed()/1.e6;
+            auto framesA = left->completedFrames(), framesB = right->completedFrames();
+            while (elapsed.elapsed()<10000 && (left->sceneRevision()<=revision || right->sceneRevision()<=revision ||
+                   left->completedFrames()<=framesA || right->completedFrames()<=framesB))
+                QCoreApplication::processEvents(QEventLoop::AllEvents,2);
+            const double wall = elapsed.nsecsElapsed()/1.e6;
+            CHECK(left->sceneRevision()>revision && left->sceneRevision()==right->sceneRevision());
+            CHECK(left->completedFrames()>framesA && right->completedFrames()>framesB);
+            CHECK(left->rebuiltBlocks()==1 && right->rebuiltBlocks()==1);
+            CHECK(tree->findItems(object.name, Qt::MatchExactly|Qt::MatchRecursive).size()==1);
+            std::printf("objects=%d round=%d documentMs=%.3f twoViewMs=%.3f\n",count,i+1,commit,wall);
+        }
+        return 0;
+    }
     if (app.arguments().contains("--project")) {
         QTemporaryDir dir;
         auto* service = frame.projectDocumentService();
@@ -95,6 +145,26 @@ int main(int argc, char** argv)
         CHECK(doc->scene().objects.isEmpty() && doc->isDirty() && redo->isEnabled());
         redo->trigger();
         CHECK(!doc->isDirty() && doc->scene().objects.size()==5);
+        auto* left = qobject_cast<RenderViewWidget*>(first->widget());
+        auto* right = qobject_cast<RenderViewWidget*>(second->widget());
+        CHECK(left && right && waitFor([&] {
+            return left->objectAt(left->rect().center())=="demo.building" &&
+                   right->objectAt(right->rect().center())=="demo.building";
+        }));
+        const auto rev = left->sceneRevision();
+        const auto frameA = left->completedFrames(), frameB = right->completedFrames();
+        auto building = doc->scene().objects.value("demo.building");
+        building.color = "#349f36";
+        QElapsedTimer elapsed;
+        elapsed.start();
+        CHECK(doc->updateObject(building));
+        while (elapsed.elapsed()<5000 && (left->sceneRevision()<=rev || right->sceneRevision()<=rev ||
+               left->completedFrames()<=frameA || right->completedFrames()<=frameB))
+            QCoreApplication::processEvents(QEventLoop::AllEvents,2);
+        CHECK(left->sceneRevision()>rev && left->sceneRevision()==right->sceneRevision());
+        CHECK(left->completedFrames()>frameA && right->completedFrames()>frameB);
+        CHECK(left->rebuiltBlocks()==1 && right->rebuiltBlocks()==1);
+        std::printf("demo document edit to two view frames: %.3f ms\n",elapsed.nsecsElapsed()/1.e6);
         auto next = doc->scene();
         next.objects["demo.building"].visible = false;
         CHECK(doc->applyScene(next));
@@ -138,6 +208,7 @@ int main(int argc, char** argv)
             return a->sceneRevision() > initial && a->sceneRevision() == b->sceneRevision() &&
                    table->rowCount() >= 7 && table->item(4,1) && table->item(4,1)->text() == "demo.building";
         }));
+        CHECK(a->rebuiltBlocks()==0 && b->rebuiltBlocks()==0);
         CHECK(area->currentSubWindow() == first && tree->currentItem());
         auto* item = tree->currentItem();
         CHECK(item->data(0,Qt::UserRole+1).toString() == "demo.building");
@@ -150,6 +221,8 @@ int main(int argc, char** argv)
         CHECK(waitFor([&] { return a->objectAt(center) == "demo.building"; }));
         item->setCheckState(0,Qt::Unchecked);
         CHECK(waitFor([&] { return b->objectAt(b->rect().center()) == "demo.ground"; }));
+        CHECK(waitFor([&]{return a->sceneRevision()==b->sceneRevision();}));
+        CHECK(a->rebuiltBlocks()==1 && b->rebuiltBlocks()==1);
         item->setCheckState(0,Qt::Checked);
         tree->itemActivated(item,0);
         CHECK(waitFor([&] { return table->rowCount() >= 7 && b->objectAt(b->rect().center()) == "demo.building"; }));

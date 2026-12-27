@@ -158,6 +158,11 @@ void RenderViewWidget::bindScene(ZKRender::SceneModel* scene)
     if (scene->revision()) schedule();
 }
 
+int RenderViewWidget::rebuiltBlocks() const
+{
+    return m_impl->pipeline.rebuiltBlocks();
+}
+
 quint64 RenderViewWidget::sceneRevision() const
 {
     return m_impl->pipeline.sceneRevision();

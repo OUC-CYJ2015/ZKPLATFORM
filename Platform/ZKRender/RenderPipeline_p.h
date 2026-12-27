@@ -24,13 +24,14 @@ public:
     bool syncScene(const SceneModel& model);
     QString pick(QPointF pos, QSize logical) const;
     quint64 sceneRevision() const { return m_batch.revision; }
+    int rebuiltBlocks() const { return m_batch.rebuilt; }
     void resetCamera();
     bool setBackground(VkClearColorValue color);
 
 private:
     SceneLayers m_layers;
     vsg::ref_ptr<vsg::Group> m_root = vsg::Group::create();
-    SceneBatch m_batch;
+    ChunkScene m_batch;
     vsg::ref_ptr<ScheduledViewer> m_viewer = ScheduledViewer::create();
     vsg::ref_ptr<vsg::Camera> m_camera;
     vsg::ref_ptr<vsg::Trackball> m_trackball;

@@ -84,8 +84,17 @@ int main(int argc,char** argv)
     const auto item=model.objects().value(line.id);
     CHECK(!item.visible && qAbs(item.vertices.last().x()-.001f)<1e-7f);
     CHECK(model.select(box.id) && !doc->isDirty());
+    auto edit=box;
+    edit.color="#118833";
+    CHECK(doc->updateObject(edit) && doc->lastChange().modified.contains(box.id));
+    CHECK(ProjectSceneAdapter::present(doc->scene(),model,&doc->lastChange()));
+    CHECK(model.objects().value(box.id).color==QColor(edit.color));
+    CHECK(doc->undo() && !doc->isDirty());
+    CHECK(ProjectSceneAdapter::present(doc->scene(),model,&doc->lastChange()));
+    CHECK(model.objects().value(box.id).color==QColor(box.color));
     CHECK(doc->applyScene(data) && service.saveProject(dir.filePath("b.zkproj")));
-    CHECK(doc->undo() && doc->isDirty());
+    CHECK(doc->lastChange().removed.size()==2);
+    CHECK(doc->undo() && doc->isDirty() && doc->lastChange().added.size()==2);
     CHECK(doc->applyScene(data) && !doc->canRedo() && doc->isDirty());
     for (int i=0;i<105;++i) CHECK(doc->applyScene(data));
     int n=0;

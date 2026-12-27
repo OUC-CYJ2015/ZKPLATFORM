@@ -47,12 +47,52 @@ void cpu(Metrics& m, SceneModel& model, int count, int samples)
     m.samples("hit",hits);
     m.samples("miss",misses);
     auto edited = model.objects().value("0");
+    const auto original = edited;
     edited.size.setZ(edited.size.z()*2);
     m.start();
     require(model.update(edited),"update");
     auto next = buildBatch(model,layers,batch.node.get());
     m.finish("editRebuild");
     require(next.revision==model.revision() && next.ends==batch.ends,"edit lost geometry");
+    batch = {};
+    next = {};
+    require(model.update(original),"restore");
+    ChunkScene chunks;
+    m.start();
+    require(chunks.sync(model,layers),"partition");
+    m.finish("gridBuild");
+    m.data["blockCount"] = int(chunks.blocks.size());
+    m.start();
+    require(model.update(edited) && chunks.sync(model,layers),"incremental edit");
+    m.finish("incrementalEdit");
+    m.data["rebuiltBlocks"] = chunks.rebuilt;
+    m.data["reusedBlocks"] = chunks.reused;
+    require(chunks.rebuilt==1 && chunks.rebuilt+chunks.reused==chunks.blocks.size(),"unrelated block rebuilt");
+    quint64 total=0;
+    for (const auto& entry : chunks.blocks)
+        if (!entry.batch->ends.empty()) total+=entry.batch->ends.rbegin()->first;
+    require(total==vertices,"vertex count differs");
+    m.start();
+    require(model.select("0") && chunks.sync(model,layers),"selection");
+    m.finish("selection");
+    require(chunks.rebuilt==0 && chunks.highlight,"selection changed base geometry");
+    edited.visible=false;
+    m.start();
+    require(model.update(edited) && chunks.sync(model,layers),"hide");
+    m.finish("hide");
+    require(!chunks.highlight && chunks.rebuilt==1,"hidden selection retained");
+    edited.visible=true;
+    require(model.update(edited) && chunks.sync(model,layers),"restore visibility");
+    QVector<double> chunkHits;
+    for (int i=0; i<samples; ++i) {
+        m.start();
+        const double x = .1/std::sqrt(double(count));
+        auto ray = vsg::LineSegmentIntersector::create(vsg::dvec3(x,0,5),vsg::dvec3(x,0,-5));
+        auto id=chunks.pick(*ray);
+        chunkHits.append(m.elapsed());
+        require(id=="0","wrong chunk hit");
+    }
+    m.samples("chunkHit",chunkHits);
 }
 
 void waitUntil(const std::function<bool()>& done)
@@ -125,6 +165,27 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
     waitUntil([&] { return all([&](auto* v){ return v->sceneRevision()==model->revision(); }); });
     cycle();
     m.finish("editAndRedraw");
+    require(all([](auto* v){ return v->rebuiltBlocks()==1; }),"view rebuilt extra blocks");
+    m.data["rebuiltBlocks"] = 1;
+    auto refresh = [&](int expected) {
+        waitUntil([&]{return all([&](auto* v){return v->sceneRevision()==model->revision();});});
+        cycle();
+        require(all([&](auto* v){return v->rebuiltBlocks()==expected;}),"view block mismatch");
+    };
+    m.start();
+    require(model->select("0"),"select");
+    refresh(0);
+    m.finish("selectAndRedraw");
+    edit.visible=false;
+    m.start();
+    require(model->update(edit),"hide");
+    refresh(1);
+    m.finish("hideAndRedraw");
+    edit.visible=true;
+    require(model->update(edit),"show");
+    refresh(1);
+    require(all([](auto* v){return v->objectAt(QPointF(v->width()/2.,v->height()/2.))=="0";}),
+            "wrong ID after restore");
     for (int i=0;i<3;++i) cycle();
     QElapsedTimer wall;
     wall.start();
