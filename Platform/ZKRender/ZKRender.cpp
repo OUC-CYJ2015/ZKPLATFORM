@@ -3,6 +3,7 @@
 #include "IRenderViewService.h"
 #include "RenderViewWidget.h"
 #include "RenderDeviceContext_p.h"
+#include "SceneBatch_p.h"
 #include <QApplication>
 #include <QThread>
 #include "IShaderService.h"
@@ -14,6 +15,14 @@
 
 namespace ZKRender
 {
+std::shared_ptr<GeometryPool> RenderDeviceContext::geometry()
+{
+    if (qgetenv("ZK_RENDER_SHARE_GEOMETRY")=="0") return {};
+    auto pool = m_geometry.lock();
+    if (!pool) m_geometry = pool = makeGeometryPool(m_device);
+    return pool;
+}
+
 class RenderViewService final : public IRenderViewService
 {
 public:

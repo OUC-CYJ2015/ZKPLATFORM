@@ -1,11 +1,13 @@
 #pragma once
 
-#include "SceneBatch_p.h"
+#include <memory>
 #include <vsg/app/WindowTraits.h>
 #include <vsg/vk/Device.h>
 
 namespace ZKRender
 {
+class GeometryPool;
+
 // GUI-thread only. A service retains the first successfully initialized logical
 // device, never the first window, its swapchain or its viewer.
 class RenderDeviceContext
@@ -25,13 +27,8 @@ public:
         return true;
     }
 
-    std::shared_ptr<GeometryPool> geometry()
-    {
-        if (qgetenv("ZK_RENDER_SHARE_GEOMETRY")=="0") return {};
-        auto pool = m_geometry.lock();
-        if (!pool) m_geometry = pool = makeGeometryPool(m_device);
-        return pool;
-    }
+    // Keep the device-only test independent of Qt and scene implementation.
+    std::shared_ptr<GeometryPool> geometry();
 
 private:
     std::weak_ptr<GeometryPool> m_geometry;
