@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SceneBatch_p.h"
 #include <vsg/app/WindowTraits.h>
 #include <vsg/vk/Device.h>
 
@@ -24,7 +25,16 @@ public:
         return true;
     }
 
+    std::shared_ptr<GeometryPool> geometry()
+    {
+        if (qgetenv("ZK_RENDER_SHARE_GEOMETRY")=="0") return {};
+        auto pool = m_geometry.lock();
+        if (!pool) m_geometry = pool = makeGeometryPool(m_device);
+        return pool;
+    }
+
 private:
+    std::weak_ptr<GeometryPool> m_geometry;
     vsg::ref_ptr<vsg::Device> m_device;
 };
 }

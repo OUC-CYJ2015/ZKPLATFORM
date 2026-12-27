@@ -54,20 +54,28 @@ int main(int argc, char** argv) try
     CHECK(model.insertBatch({a,b,farBox}));
     ChunkScene chunks;
     chunks.instancing = true;
+    ChunkScene producer;
+    producer.instancing = true;
+    producer.pool = chunks.pool = makeGeometryPool(device);
     auto prepare = [&](vsg::ref_ptr<vsg::Group> uploads) { compiler->compile(uploads); return true; };
     for (int step=0;step<3;++step) {
         if (step==1) { a.color=Qt::blue; a.rotation=QQuaternion::fromAxisAndAngle(0,0,1,90); CHECK(model.update(a)); }
         if (step==2) CHECK(model.select(b.id));
+        if (step==0) CHECK(producer.sync(model,layers,prepare));
         CHECK(chunks.sync(model,layers,prepare));
+        if (step==0) {
+            CHECK(chunks.sharedBlocks==chunks.blocks.size());
+            producer = {};
+        }
         const auto gpuStats = chunks.bufferStats(id);
         CHECK(gpuStats.missing==0);
         CHECK(gpuStats.ranges==chunks.stats().payload()+(step==2 ? 56 : 0));
         CHECK(gpuStats.reserved>=gpuStats.ranges && gpuStats.buffers>=gpuStats.reserved);
         CHECK(gpuStats.allocations>=gpuStats.buffers);
         std::printf("ranges=%llu reserved=%llu buffers=%llu pools=%llu\n",gpuStats.ranges,gpuStats.reserved,gpuStats.buffers,gpuStats.allocations);
-        const auto block = chunks.blocks.value(model.grid().locations.value(a.id)).batch;
-        CHECK(block && block->graph);
-        auto* state = block->graph->children.front()->cast<vsg::StateGroup>();
+        const auto block = chunks.blocks.value(model.grid().locations.value(a.id)).presentation;
+        CHECK(block);
+        auto* state = block->children.front()->cast<vsg::StateGroup>();
         CHECK(state);
         auto* commands = state->children.front()->cast<vsg::Commands>();
         CHECK(commands && commands->children.size()==2);
@@ -92,7 +100,7 @@ int main(int argc, char** argv) try
                 node->children.front()->cast<vsg::Commands>()->record(cb);
             };
             if (chunks.highlight) render(*chunks.highlight);
-            render(*block->graph);
+            render(*block);
             vkCmdEndRenderPass(cb);
             VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
             barrier.srcAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
@@ -124,6 +132,71 @@ int main(int argc, char** argv) try
         CHECK(gap==QColor(Qt::black));
         CHECK(step==0 ? (left.red()>150 && !left.blue()) : (left.blue()>150 && !left.red()));
         CHECK(step<2 ? (right.green()>150 && !right.red()) : (right.red()>150 && right.green()>120 && right.blue()<20));
+    }
+    if (argc==2 && QByteArray(argv[1])=="--sharing") {
+        for (bool mixed : {false,true}) {
+            CHECK(model.replaceAll(Benchmark::generate(100000,mixed),{}));
+            // Independent one-view copies establish a measured five-view baseline.
+            quint64 independent = 0;
+            for (int i=0;i<5;++i) {
+                ChunkScene isolated;
+                isolated.instancing = true;
+                CHECK(isolated.sync(model,layers,prepare));
+                independent += isolated.bufferStats(id).reserved;
+            }
+            std::array<ChunkScene,5> scenes;
+            auto geometry = makeGeometryPool(device);
+            QVector<const ChunkScene*> live;
+            for (auto& view : scenes) {
+                view.instancing = true;
+                view.pool = geometry;
+                CHECK(view.sync(model,layers,prepare));
+                CHECK(view.sharedBlocks==(live.isEmpty() ? 0 : view.blocks.size()));
+                live.append(&view);
+                auto total = ChunkScene::uniqueBuffers(id,live);
+                CHECK(view.transferBytes==(live.size()==1 ? total.ranges : 0));
+                CHECK(!total.missing && total.reserved==scenes.front().bufferStats(id).reserved);
+                CHECK(total.ranges==view.stats().payload());
+                std::printf("mixed=%d views=%d reserved=%llu shared=%d built=%d\n",
+                            int(mixed),int(live.size()),total.reserved,view.sharedBlocks,view.rebuilt-view.sharedBlocks);
+            }
+            const auto combined = ChunkScene::uniqueBuffers(id,live);
+            CHECK(combined.reserved*10<=independent*3);
+            std::printf("fiveIndependent=%llu fiveShared=%llu\n",independent,combined.reserved);
+            auto key = model.grid().locations.value("0");
+            const auto old = scenes[0].blocks.value(key).batch;
+            scenes[0] = {};
+            auto edit = model.objects().value("0");
+            edit.color=Qt::red;
+            CHECK(model.update(edit));
+            CHECK(!scenes[1].sync(model,layers,[](auto){ return false; }));
+            CHECK(scenes[1].blocks.value(key).batch==old);
+            CHECK(scenes[2].sync(model,layers,prepare));
+            CHECK(scenes[2].rebuilt==1 && scenes[2].sharedBlocks==0);
+            CHECK(scenes[3].blocks.value(key).batch==old);
+            for (int i : {1,3,4}) {
+                CHECK(scenes[i].sync(model,layers,prepare));
+                CHECK(scenes[i].sharedBlocks==1 && scenes[i].rebuilt==1);
+                CHECK(scenes[i].blocks.value(key).batch==scenes[2].blocks.value(key).batch);
+            }
+            SceneLayers hidden;
+            CHECK(hidden.setVisible(edit.layer,false) && scenes[1].sync(model,hidden,prepare));
+            CHECK(!scenes[1].blocks.contains(key) && scenes[2].blocks.contains(key));
+            CHECK(scenes[1].sync(model,layers,prepare));
+            for (int i=0;i<50;++i) {
+                ChunkScene replacement;
+                replacement.instancing = true;
+                replacement.pool = geometry;
+                CHECK(replacement.sync(model,layers,prepare));
+                CHECK(replacement.sharedBlocks==replacement.blocks.size() && replacement.transferBytes==0);
+                auto ray = vsg::LineSegmentIntersector::create(vsg::dvec3(0,0,5),vsg::dvec3(0,0,-5));
+                CHECK(replacement.pick(*ray)=="0");
+            }
+            SceneModel unrelated;
+            CHECK(!scenes[2].sync(unrelated,layers,prepare));
+            model.clear();
+            for (int i=1;i<5;++i) CHECK(scenes[i].sync(model,layers,prepare) && !scenes[i].root);
+        }
     }
     if (argc==2 && QByteArray(argv[1])=="--buffers") {
         CHECK(model.replaceAll(Benchmark::generate(100000,false),{}));

@@ -50,3 +50,13 @@ if(ZK_TEST_VULKAN_VIEW)
     add_test(NAME ZKStartupPairTests COMMAND ZKSceneBenchmark --count 1000 --pattern array --views 1 --startup-pair)
     set_tests_properties(ZKStartupPairTests PROPERTIES TIMEOUT 90)
 endif()
+
+if(ZK_TEST_VULKAN_DEVICE OR ZK_TEST_VULKAN_VIEW)
+    add_test(NAME ZKSharedGeometryTests COMMAND ZKInstanceDeviceTests --sharing)
+    set_tests_properties(ZKSharedGeometryTests PROPERTIES TIMEOUT 180)
+endif()
+if(ZK_TEST_VULKAN_VIEW)
+    add_test(NAME ZKSharedWindowTests COMMAND ZKSceneBenchmark --count 1000 --pattern mixed --views 3 --frames 5 --reopen 50)
+    set_tests_properties(ZKSharedWindowTests PROPERTIES TIMEOUT 240
+        ENVIRONMENT "ZK_RENDER_SHARE_GEOMETRY=1;ZK_RENDER_INSTANCING=1")
+endif()

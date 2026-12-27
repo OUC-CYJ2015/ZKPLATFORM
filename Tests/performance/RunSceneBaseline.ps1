@@ -95,6 +95,9 @@ foreach ($n in $Counts) {
     if ($StartupPair -and $status -eq 'pass' -and (!$warm -or $result.warm.centerId -cne '0')) { $status='missing-warm' }
     $rows += [pscustomobject]@{caseId=$tag; status=$status; exitCode=$exitCode
         centerId=$result.centerId; failedView=$result.failedView; error=$result.error
+        sharing=$result.sharing; uniqueGeometryBytes=$result.uniqueGeometryBytes; geometryRatio=$result.geometryRatio
+        sharedTransferBytes=$result.sharedTransferBytes
+        initialBuilds=$result.initialBuilds; editBuilds=$result.editBuilds
         orderedBuild=$result.orderedBuild; createWidgetsMs=$result.createWidgetsMs; showMs=$result.showMs
         waitRevisionFrameMs=$result.waitRevisionFrameMs; confirmFrameMs=$result.confirmFrameMs
         windowMs=$first.windowMs; deviceSurfaceMs=$first.deviceSurfaceMs; pipelineMs=$first.pipelineMs

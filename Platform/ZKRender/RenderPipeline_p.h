@@ -25,6 +25,8 @@ public:
     QString pick(QPointF pos, QSize logical) const;
     quint64 sceneRevision() const { return m_batch.revision; }
     int rebuiltBlocks() const { return m_batch.rebuilt; }
+    void setPool(std::shared_ptr<GeometryPool> pool) { m_batch.pool = std::move(pool); }
+    const ChunkScene& chunks() const { return m_batch; }
     double syncMs = 0, compileMs = 0;
     BufferStats bufferStats(uint32_t id) const { return m_batch.bufferStats(id); }
     void resetCamera();

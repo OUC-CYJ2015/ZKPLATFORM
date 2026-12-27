@@ -138,6 +138,7 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
             qWarning() << "ZKRender: viewport did not reuse the service device";
             return;
         }
+        if (context) m_impl->pipeline.setPool(context->geometry());
         m_impl->device = device;
         m_impl->pipeline.viewer()->attach(window);
         ZKRender::traceStage(id, "window.create.end");
@@ -167,12 +168,27 @@ void RenderViewWidget::bindScene(ZKRender::SceneModel* scene)
     if (scene->revision()) schedule();
 }
 
+quint64 RenderViewWidget::uniqueGeometryBytes(const QVector<RenderViewWidget*>& views)
+{
+    QVector<const ZKRender::ChunkScene*> scenes;
+    for (auto* view : views) {
+        if (!view || !view->sharesDeviceWith(*views.first())) return 0;
+        scenes.append(&view->m_impl->pipeline.chunks());
+    }
+    if (scenes.isEmpty()) return 0;
+    const auto stats = ZKRender::ChunkScene::uniqueBuffers(views.first()->m_impl->device->deviceID,scenes);
+    return stats.missing ? 0 : stats.reserved;
+}
+
 QJsonObject RenderViewWidget::sceneDiagnostics() const
 {
     if (!isReady()) return {};
     const auto& p = m_impl->pipeline;
     const auto gpu = p.bufferStats(m_impl->device->deviceID);
-    return {{"windowMs",m_impl->windowMs},{"deviceSurfaceMs",m_impl->deviceMs},
+    const auto& scene = p.chunks();
+    return {{"sharing",bool(scene.pool) && scene.instancing},
+            {"sharedTransferMs",scene.transferMs},{"sharedTransferBytes",double(scene.transferBytes)},{"sharedBlocks",scene.sharedBlocks},
+            {"builtBlocks",scene.rebuilt-scene.sharedBlocks},{"windowMs",m_impl->windowMs},{"deviceSurfaceMs",m_impl->deviceMs},
             {"pipelineMs",m_impl->pipelineMs},{"sceneSyncMs",p.syncMs},
             {"compileTransferMs",p.compileMs},{"sceneCpuMs",p.syncMs-p.compileMs},
             {"gpuRangeBytes",double(gpu.ranges)},{"gpuReservedBytes",double(gpu.reserved)},

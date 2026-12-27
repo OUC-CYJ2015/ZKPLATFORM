@@ -5,6 +5,7 @@
 #include <vsg/nodes/StateGroup.h>
 #include <vsg/utils/LineSegmentIntersector.h>
 #include <map>
+#include <vsg/vk/Device.h>
 
 namespace ZKRender
 {
@@ -43,11 +44,15 @@ struct BufferStats
     int missing = 0;
 };
 
+class GeometryPool;
+std::shared_ptr<GeometryPool> makeGeometryPool(vsg::ref_ptr<vsg::Device> device);
+
 struct ChunkScene
 {
     struct Entry {
         quint64 version;
         std::shared_ptr<const SceneBatch> batch;
+        vsg::ref_ptr<vsg::Group> presentation;
     };
     QMap<SceneGrid::Key,Entry> blocks;
     vsg::ref_ptr<vsg::Group> root;
@@ -60,6 +65,11 @@ struct ChunkScene
     QString selected;
     quint64 revision = 0;
     QSet<const SceneBatch*> changed;
+    std::shared_ptr<GeometryPool> pool;
+    double transferMs = 0;
+    quint64 transferBytes = 0;
+    int sharedBlocks = 0;
+    static BufferStats uniqueBuffers(uint32_t deviceID, const QVector<const ChunkScene*>& scenes);
     int rebuilt = 0;
     int reused = 0;
     using Prepare = std::function<bool(vsg::ref_ptr<vsg::Group>)>;

@@ -24,6 +24,7 @@ public:
     quint64 sceneRevision() const;
     QString objectAt(const QPoint& position) const;
     QString objectAt(const QPointF& position) const;
+    static quint64 uniqueGeometryBytes(const QVector<RenderViewWidget*>& views);
     QJsonObject sceneDiagnostics() const;
     QString deviceName() const;
     unsigned diagnosticId() const;

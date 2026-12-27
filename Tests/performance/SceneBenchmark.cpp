@@ -113,7 +113,7 @@ void waitUntil(const std::function<bool()>& done)
     }
 }
 
-void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples, bool startupOnly = false)
+void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples, bool startupOnly = false, int reopen = 0)
 {
     m.data["instancing"] = qgetenv("ZK_RENDER_INSTANCING")!="0";
     QWidget host;
@@ -166,6 +166,25 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
         diagnostics.append(view);
     }
     m.data["perView"] = diagnostics;
+    const bool sharing = diagnostics.first().toObject().value("sharing").toBool() &&
+                         m.data["instancing"].toBool();
+    const double single = diagnostics.first().toObject().value("gpuReservedBytes").toDouble();
+    const auto unique = RenderViewWidget::uniqueGeometryBytes(views);
+    require(unique && double(unique)==single*(sharing ? 1 : n),"unexpected unique geometry reservation");
+    m.data["sharing"] = sharing;
+    m.data["uniqueGeometryBytes"] = double(unique);
+    m.data["geometryRatio"] = double(unique)/single;
+    double transferBytes = 0;
+    for (const auto& item : std::as_const(diagnostics))
+        transferBytes += item.toObject().value("sharedTransferBytes").toDouble();
+    m.data["sharedTransferBytes"] = transferBytes;
+    if (sharing) require(transferBytes==diagnostics.first().toObject().value("gpuRangeBytes").toDouble(),
+                         "missing or duplicate base transfer");
+    int initialBuilds = 0;
+    for (const auto& item : std::as_const(diagnostics))
+        initialBuilds += item.toObject().value("builtBlocks").toInt();
+    m.data["initialBuilds"] = initialBuilds;
+    if (sharing) require(initialBuilds==model->grid().cells.size(),"duplicate initial build");
     m.data["gpu"] = views.first()->deviceName();
     m.data["dpr"] = views.first()->devicePixelRatioF();
     m.data["logicalSize"] = "360x260";
@@ -176,6 +195,26 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
         for (const auto& id : ids) service.dispose(id);
         return;
     }
+    for (int round=0;round<reopen;++round) {
+        service.dispose(ids.takeFirst());
+        views.removeFirst();
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+        ids.append(service.create());
+        auto* replacement = qobject_cast<RenderViewWidget*>(service.widget(ids.last()));
+        require(replacement && replacement->sharesDeviceWith(*views.first()),"replacement device");
+        replacement->setFixedSize(360,260);
+        grid->addWidget(replacement,(round%n)/3,(round%n)%3);
+        replacement->show();
+        views.append(replacement);
+        waitUntil([&]{ return replacement->sceneRevision()==model->revision() && replacement->completedFrames()>0; });
+        cycle();
+        require(replacement->objectAt(QPointF(180,130))=="0","replacement pick");
+        if (sharing) {
+            require(replacement->sceneDiagnostics().value("builtBlocks").toInt(-1)==0,"replacement rebuilt geometry");
+            require(RenderViewWidget::uniqueGeometryBytes(views)==unique,"replacement allocation");
+        }
+    }
+    m.data["reopenRounds"] = reopen;
     QVector<double> picks, cycles;
     m.data["expectedCenterId"] = "0";
     for (int i = 0; i < (std::max)(samples, n); ++i) {
@@ -200,6 +239,10 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
     m.finish("editAndRedraw");
     require(all([](auto* v){ return v->rebuiltBlocks()==1; }),"view rebuilt extra blocks");
     m.data["rebuiltBlocks"] = 1;
+    int builds = 0;
+    for (auto* view : views) builds += view->sceneDiagnostics().value("builtBlocks").toInt(-1);
+    m.data["editBuilds"] = builds;
+    require(builds==(sharing ? 1 : n),"wrong geometry build count");
     auto refresh = [&](int expected) {
         waitUntil([&]{return all([&](auto* v){return v->sceneRevision()==model->revision();});});
         cycle();
@@ -248,10 +291,13 @@ int run(QCoreApplication& app, Metrics& m)
     parser.addOption({"frames","Redraw cycles","n","120"});
     parser.addOption({"stress","Allow more than 100000 objects"});
     parser.addOption({"startup-pair","Measure first and recreated viewport on one service"});
+    parser.addOption({"reopen","Rotate first viewport through close and recreate","n","0"});
     parser.process(app);
     bool ok=false;
     int views=parser.value("views").toInt(&ok);
     require(ok && (views==0 || views==1 || views==3 || views==5),"invalid views");
+    const int reopen=parser.value("reopen").toInt(&ok);
+    require(ok && reopen>=0 && reopen<=100 && (!reopen || views>=3),"invalid reopen count");
     int count=parser.value("count").toInt();
     int samples=parser.value("samples").toInt(), frames=parser.value("frames").toInt();
     const auto pattern=parser.value("pattern");
@@ -277,7 +323,7 @@ int run(QCoreApplication& app, Metrics& m)
         windowed(warm,*service,1,frames,samples,true);
         require(m.data["gpu"]==warm.data["gpu"] && m.data["dpr"]==warm.data["dpr"],"startup pair mismatch");
         m.data["warm"] = warm.data;
-    } else if (views) windowed(m,*service,views,frames,samples);
+    } else if (views) windowed(m,*service,views,frames,samples,false,reopen);
     else cpu(m,*model,count,samples);
     return 0;
 }

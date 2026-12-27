@@ -122,6 +122,7 @@ bool RenderPipeline::syncScene(const SceneModel& model)
             return true;
         };
         if (!m_batch.sync(model,m_layers,prepare)) return false;
+        compileMs += m_batch.transferMs;
         syncMs = sync.nsecsElapsed()/1.e6;
         if (attached) m_root->children.pop_back();
         if (m_batch.root) m_root->addChild(m_batch.root);

@@ -2,6 +2,8 @@
 #include "SceneShaders_p.h"
 #include <vsg/all.h>
 #include <cmath>
+#include <QPointer>
+#include <QElapsedTimer>
 
 namespace ZKRender
 {
@@ -134,7 +136,7 @@ static vsg::ref_ptr<vsg::BindGraphicsPipeline> makePipeline(bool instanced)
     return vsg::BindGraphicsPipeline::create(pipeline);
 }
 
-// Immutable per-view template bindings are separate from each block's streams.
+// Immutable template bindings are separate from each block's streams.
 // Replacing a VertexDraw therefore never rebinds an in-flight template buffer.
 struct InstanceLibrary
 {
@@ -290,6 +292,11 @@ GeometryStats ChunkScene::stats(bool changedOnly) const
 // by hundreds of draws. Do not attribute the entire pool to scene geometry.
 BufferStats ChunkScene::bufferStats(uint32_t deviceID) const
 {
+    return uniqueBuffers(deviceID,{this});
+}
+
+BufferStats ChunkScene::uniqueBuffers(uint32_t deviceID, const QVector<const ChunkScene*>& scenes)
+{
     struct Counter : vsg::ConstVisitor {
         uint32_t device = 0;
         BufferStats totals;
@@ -328,7 +335,7 @@ BufferStats ChunkScene::bufferStats(uint32_t deviceID) const
         void apply(const vsg::BindVertexBuffers& bind) override { count(bind.arrays); }
     } counter;
     counter.device = deviceID;
-    if (root) root->accept(counter);
+    for (auto* scene : scenes) if (scene->root) scene->root->accept(counter);
     return counter.totals;
 }
 
@@ -418,25 +425,120 @@ QString ChunkScene::pick(vsg::LineSegmentIntersector& ray) const
     return id;
 }
 
+// GUI thread only. A cache entry is published only after transfer and viewport
+// preparation succeed. A slow view keeps its previous version alive independently.
+class GeometryPool
+{
+public:
+    explicit GeometryPool(vsg::ref_ptr<vsg::Device> d) : device(d) {}
+    vsg::ref_ptr<vsg::Device> device;
+    vsg::ref_ptr<vsg::CompileTraversal> transfer;
+    QPointer<const SceneModel> owner;
+    struct Record {
+        quint64 version;
+        std::weak_ptr<const SceneBatch> batch;
+    };
+    std::map<SceneGrid::Key,Record> records;
+    std::map<Primitive,InstanceLibrary::Shape> shapes;
+
+    // Compile only the immutable buffer commands, without a window's deferred
+    // TransferTask. Consumers may render before the producer's first frame.
+    bool upload(vsg::Group& pending, ChunkScene& next)
+    {
+        if (pending.children.empty()) return true;
+        QElapsedTimer timer;
+        timer.start();
+        if (!transfer) transfer = vsg::CompileTraversal::create(device);
+        struct Streams : vsg::ConstVisitor {
+            QSet<const vsg::BufferInfo*> arrays;
+            void apply(const vsg::Object& object) override { object.traverse(*this); }
+            void apply(const vsg::VertexDraw& draw) override
+            {
+                for (const auto& info : draw.arrays) arrays.insert(info.get());
+            }
+            void apply(const vsg::BindVertexBuffers& bind) override
+            {
+                for (const auto& info : bind.arrays) arrays.insert(info.get());
+            }
+        } streams;
+        pending.accept(streams);
+        const auto id = device->deviceID;
+        for (auto* info : std::as_const(streams.arrays))
+            if (info->requiresCopy(id)) next.transferBytes += info->data->dataSize();
+        transfer->compile(&pending,true);
+        for (auto* info : std::as_const(streams.arrays)) {
+            if (!info->buffer || !info->buffer->vk(id) || !info->buffer->getDeviceMemory(id) ||
+                !info->range || info->requiresCopy(id)) return false;
+        }
+        next.transferMs = timer.nsecsElapsed()/1.e6;
+        return true;
+    }
+};
+
+std::shared_ptr<GeometryPool> makeGeometryPool(vsg::ref_ptr<vsg::Device> device)
+{
+    return std::make_shared<GeometryPool>(device);
+}
+
+// Keep Vulkan pipelines and view IDs local. Only the immutable draw commands,
+// template bindings and CPU hit data are reused by the new viewport.
+static vsg::ref_ptr<vsg::Group> localGraph(const SceneBatch& batch, InstanceLibrary& library,
+                                          vsg::ref_ptr<vsg::StateGroup>& ordinary)
+{
+    if (!batch.graph) return {};
+    auto graph = vsg::Group::create();
+    if (batch.instances) {
+        if (!library.pipeline) library.pipeline = makePipeline(true);
+        auto state = vsg::StateGroup::create();
+        state->add(library.pipeline);
+        state->children = batch.graph->children.front()->cast<vsg::StateGroup>()->children;
+        graph->addChild(state);
+    }
+    if (batch.node) {
+        auto state = vsg::StateGroup::create();
+        if (ordinary) state->stateCommands = ordinary->stateCommands;
+        else state->add(makePipeline(false));
+        state->children = batch.node->children;
+        ordinary = state;
+        graph->addChild(state);
+    }
+    return graph;
+}
+
 bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const Prepare& prepare)
 {
     ChunkScene next;
+    next.pool = pool;
+    if (pool) {
+        if (pool->owner && pool->owner!=&model) return false;
+        if (!pool->owner) {
+            pool->records.clear();
+            pool->owner = &model;
+        }
+    }
+    auto pending = vsg::Group::create();
     next.instancing = instancing;
     next.orderedBuild = orderedBuild;
     if (instancing) next.library = library ? std::make_shared<InstanceLibrary>(*library)
                                            : std::make_shared<InstanceLibrary>();
+    if (pool && next.library) next.library->shapes = pool->shapes;
     const bool compatible = bool(library)==instancing;
     next.revision = model.revision();
     auto uploads = vsg::Group::create();
     vsg::ref_ptr<vsg::StateGroup> pipeline;
     for (const auto& b : std::as_const(blocks)) {
-        if (b.batch->node) { pipeline = b.batch->node; break; }
+        if (b.batch->node) {
+            pipeline = b.presentation==b.batch->node ? b.batch->node :
+                vsg::ref_ptr<vsg::StateGroup>(b.presentation->children.back()->cast<vsg::StateGroup>());
+            break;
+        }
     }
     const auto& grid = model.grid();
     // The model map already iterates in stable ID order. Distribute pointers
     // only during initial construction, never on the single-edit path.
     std::map<SceneGrid::Key,OrderedObjects> ordered;
-    if (orderedBuild && instancing && blocks.isEmpty() && model.objects().size()>=1000) {
+    if (orderedBuild && instancing && blocks.isEmpty() && model.objects().size()>=1000 &&
+        (!pool || pool->records.empty())) {
         for (auto it=grid.cells.cbegin(); it!=grid.cells.cend(); ++it)
             ordered[it.key()].reserve(it->ids.size());
         for (const auto& object : model.objects())
@@ -451,12 +553,32 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
             ++next.reused;
             continue;
         }
+        if (pool && instancing) {
+            auto found = pool->records.find(it.key());
+            if (found!=pool->records.end() && found->second.version==it->version) {
+                if (auto shared = found->second.batch.lock()) {
+                    auto graph = localGraph(*shared,*next.library,pipeline);
+                    if (graph) uploads->addChild(graph);
+                    next.blocks.insert(it.key(),Entry{it->version,shared,graph});
+                    ++next.sharedBlocks;
+                    ++next.rebuilt; // existing API counts installed blocks in this view
+                    continue;
+                }
+            }
+        }
         auto batch = std::make_shared<SceneBatch>(buildRange(model,layers,pipeline.get(),&it->ids,false,next.library.get(),
             ordered.empty() ? nullptr : &ordered.at(it.key())));
         if (batch->graph) uploads->addChild(batch->graph);
+        if (pool && instancing) {
+            if (batch->instances) {
+                auto* state = batch->graph->children.front()->cast<vsg::StateGroup>();
+                for (auto& child : state->children) pending->addChild(child);
+            }
+            if (batch->node) pending->addChild(batch->node->children.front());
+        }
         if (batch->node) pipeline = batch->node;
         next.changed.insert(batch.get());
-        next.blocks.insert(it.key(),Entry{it->version,batch});
+        next.blocks.insert(it.key(),Entry{it->version,batch,batch->graph});
         ++next.rebuilt;
     }
 
@@ -480,9 +602,20 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
         next.root = vsg::Group::create();
         if (next.highlight) next.root->addChild(next.highlight);
         for (const auto& block : std::as_const(next.blocks))
-            if (block.batch->graph) next.root->addChild(block.batch->graph);
+            if (block.presentation) next.root->addChild(block.presentation);
     }
+    if (pool && instancing && !pool->upload(*pending,next)) return false;
     if (prepare && !prepare(uploads)) return false;
+    if (pool && instancing) {
+        pool->shapes = next.library->shapes;
+        for (auto it=next.blocks.cbegin();it!=next.blocks.cend();++it)
+            if (next.changed.contains(it->batch.get()))
+                pool->records.insert_or_assign(it.key(),GeometryPool::Record{it->version,it->batch});
+        for (auto it=pool->records.begin();it!=pool->records.end();) {
+            if (it->second.batch.expired() || !grid.cells.contains(it->first)) it=pool->records.erase(it);
+            else ++it;
+        }
+    }
     *this = std::move(next);
     return true;
 }
