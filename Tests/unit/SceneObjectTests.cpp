@@ -47,8 +47,27 @@ static int deviceTest(const SceneBatch& batch, SceneModel& model, const SceneLay
     object.color=QColor("#36142b");
     CHECK(model.update(object) && chunks.sync(model,layers,prepare));
     CHECK(uploaded==1 && chunks.rebuilt==1 && chunks.blocks.value(key).batch!=original);
-    auto* revised=chunks.blocks.value(key).batch->node->children.front()->cast<vsg::VertexDraw>();
-    CHECK(revised && revised->arrays[1]->buffer && revised->arrays[1]->buffer->vk(device->deviceID));
+    const auto revised = chunks.blocks.value(key).batch;
+    if (chunks.instancing) {
+        auto commands = [](const auto& block) {
+            return block->graph->children.front()->template cast<vsg::StateGroup>()
+                ->children.front()->template cast<vsg::Commands>();
+        };
+        auto* before = commands(original);
+        auto* after = commands(revised);
+        CHECK(before && after && after->children.size()==2);
+        CHECK(before->children.front()==after->children.front());
+        CHECK(before->children.back()!=after->children.back());
+        auto* geometry = after->children.front()->cast<vsg::BindVertexBuffers>();
+        auto* streams = after->children.back()->cast<vsg::VertexDraw>();
+        CHECK(geometry && geometry->arrays.size()==2);
+        CHECK(streams && streams->firstBinding==2 && streams->arrays.size()==4);
+        for (const auto& array : geometry->arrays) CHECK(array->buffer && array->buffer->vk(device->deviceID));
+        for (const auto& array : streams->arrays) CHECK(array->buffer && array->buffer->vk(device->deviceID));
+    } else {
+        auto* draw2 = revised->node->children.front()->cast<vsg::VertexDraw>();
+        CHECK(draw2 && draw2->arrays[1]->buffer && draw2->arrays[1]->buffer->vk(device->deviceID));
+    }
     return 0;
 }
 

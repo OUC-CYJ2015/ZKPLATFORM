@@ -3,6 +3,7 @@
 #include "SceneLayer.h"
 #include "zkrender_global.h"
 #include <QColor>
+#include <QQuaternion>
 #include <memory>
 #include <QMap>
 #include <QObject>
@@ -29,6 +30,8 @@ struct SceneObject
     QColor color{47, 156, 205};
     bool visible = true;
     QVariantMap attributes;
+    // Local rotation about the center of Box, Cylinder or Point.
+    QQuaternion rotation;
 };
 
 // One transient presentation model per render service. GUI thread only.

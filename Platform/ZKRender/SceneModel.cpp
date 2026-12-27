@@ -13,7 +13,7 @@ bool managed(SceneLayer layer)
 
 bool sameGeometry(const SceneObject& a, const SceneObject& b)
 {
-    return a.layer==b.layer && a.visible==b.visible && a.color==b.color &&
+    return a.rotation==b.rotation && a.layer==b.layer && a.visible==b.visible && a.color==b.color &&
            a.primitive==b.primitive && a.vertices==b.vertices && a.indices==b.indices &&
            a.size==b.size && a.radius==b.radius;
 }
@@ -25,6 +25,10 @@ bool valid(const SceneObject& o)
     for (const auto& v : o.vertices)
         if (!std::isfinite(v.x()) || !std::isfinite(v.y()) || !std::isfinite(v.z())) return false;
     const auto positive = [](float v) { return std::isfinite(v) && v > 0; };
+    if (!std::isfinite(o.rotation.lengthSquared()) || std::abs(o.rotation.lengthSquared()-1.f)>1.e-5f)
+        return false;
+    if ((o.primitive==Primitive::Polyline || o.primitive==Primitive::TriangleMesh) && !o.rotation.isIdentity())
+        return false;
     const bool center = o.vertices.size() == 1;
     switch (o.primitive) {
     case Primitive::Point: return center && positive(o.radius);

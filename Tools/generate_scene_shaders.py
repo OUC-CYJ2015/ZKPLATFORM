@@ -15,6 +15,25 @@ void main() {
     vertexColor = color;
 }
 """,
+    "instance": """#version 450
+layout(push_constant) uniform Matrices { mat4 projection; mat4 modelView; } pc;
+layout(location=0) in vec3 position;
+layout(location=1) in vec4 faceNormal;
+layout(location=2) in vec3 center;
+layout(location=3) in vec3 scale;
+layout(location=4) in vec4 tint;
+layout(location=5) in vec4 q;
+vec3 rotateVector(vec3 p) {
+    return p + 2.0 * cross(q.xyz, cross(q.xyz, p) + q.w * p);
+}
+layout(location=0) out vec4 vertexColor;
+void main() {
+    precise vec3 world = center + rotateVector(position * scale);
+    gl_Position = pc.projection * pc.modelView * vec4(world, 1.0);
+    float light = 0.48 + 0.52 * abs(dot(rotateVector(faceNormal.xyz), vec3(0.36,-0.48,0.8)));
+    vertexColor = vec4(light * tint.rgb, 1.0);
+}
+""",
     "frag": """#version 450
 layout(location=0) in vec4 vertexColor;
 layout(location=0) out vec4 outputColor;
@@ -27,7 +46,7 @@ def main():
              "#include <vsg/state/ShaderModule.h>", "namespace ZKRender::Shaders", "{"]
     with tempfile.TemporaryDirectory() as folder:
         for stage, source in sources.items():
-            path = Path(folder) / ("scene." + stage)
+            path = Path(folder) / ("scene." + ("vert" if stage == "instance" else stage))
             path.write_text(source, encoding="ascii")
             binary = path.with_suffix(".spv")
             subprocess.run(["glslangValidator", "-V", "-g0", "-o", str(binary), str(path)], check=True)

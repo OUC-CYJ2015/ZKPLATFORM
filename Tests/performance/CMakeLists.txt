@@ -29,3 +29,17 @@ if(TARGET ZKViewportIntegrationTests)
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/ChunkIntegration-$<CONFIG>.txt"
          CONTENT "$<TARGET_FILE:ZKViewportIntegrationTests>")
 endif()
+
+add_executable(ZKInstanceTests InstanceTests.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../Platform/ZKRender/SceneBatch.cpp")
+target_link_libraries(ZKInstanceTests PRIVATE ZKRender vsg::vsg)
+add_test(NAME ZKInstanceTests COMMAND ZKInstanceTests)
+set_tests_properties(ZKInstanceTests PROPERTIES TIMEOUT 120)
+
+if(ZK_TEST_VULKAN_DEVICE OR ZK_TEST_VULKAN_VIEW)
+    add_executable(ZKInstanceDeviceTests InstanceDeviceTests.cpp
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../Platform/ZKRender/SceneBatch.cpp")
+    target_link_libraries(ZKInstanceDeviceTests PRIVATE ZKRender vsg::vsg)
+    add_test(NAME ZKInstanceDeviceTests COMMAND ZKInstanceDeviceTests)
+    set_tests_properties(ZKInstanceDeviceTests PROPERTIES TIMEOUT 60)
+endif()

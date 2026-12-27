@@ -14,14 +14,21 @@ struct Mesh
     std::vector<vsg::vec3> positions;
     std::vector<vsg::vec4> colors;
     QColor color;
+    bool normals = false;
+    QQuaternion rotation;
+    V pivot;
 
     void triangle(V a, V b, V c)
     {
+        if (!rotation.isIdentity()) {
+            for (auto* v : {&a,&b,&c}) *v = pivot + rotation.rotatedVector(*v-pivot);
+        }
         const V n = V::normal(b-a, c-a);
         const float light = 0.48f + 0.52f * std::abs(V::dotProduct(n, V(0.36f,-0.48f,0.8f)));
         for (auto p : {a,b,c}) {
             positions.emplace_back(p.x(), p.y(), p.z());
-            colors.emplace_back(light * color.redF(), light * color.greenF(), light * color.blueF(), 1.f);
+            if (normals) colors.emplace_back(n.x(),n.y(),n.z(),0.f);
+            else colors.emplace_back(light * color.redF(), light * color.greenF(), light * color.blueF(), 1.f);
         }
     }
 
@@ -46,6 +53,8 @@ struct Mesh
     {
         color = selected ? QColor(255,191,12) : o.color;
         const V p = o.vertices.front();
+        pivot = p;
+        rotation = o.rotation;
         const float r = o.radius;
         switch (o.primitive) {
         case Primitive::Point: {
@@ -96,14 +105,202 @@ auto arrayOf(const std::vector<T>& data)
 }
 }
 
+static vsg::ref_ptr<vsg::BindGraphicsPipeline> makePipeline(bool instanced)
+{
+    auto layout = vsg::PipelineLayout::create(vsg::DescriptorSetLayouts{},
+        vsg::PushConstantRanges{{VK_SHADER_STAGE_VERTEX_BIT, 0, 128}});
+    vsg::ShaderStages shaders{
+        vsg::ShaderStage::create(VK_SHADER_STAGE_VERTEX_BIT, "main", instanced ? Shaders::instance : Shaders::vert),
+        vsg::ShaderStage::create(VK_SHADER_STAGE_FRAGMENT_BIT, "main", Shaders::frag)};
+    auto input = vsg::VertexInputState::create();
+    input->vertexBindingDescriptions = {{0,sizeof(vsg::vec3),VK_VERTEX_INPUT_RATE_VERTEX},
+                                        {1,sizeof(vsg::vec4),VK_VERTEX_INPUT_RATE_VERTEX}};
+    input->vertexAttributeDescriptions = {{0,0,VK_FORMAT_R32G32B32_SFLOAT,0},
+                                          {1,1,VK_FORMAT_R32G32B32A32_SFLOAT,0}};
+    if (instanced) {
+        for (uint32_t binding=2;binding<=5;++binding) {
+            const bool wide = binding>=4;
+            input->vertexBindingDescriptions.push_back({binding,
+                uint32_t(wide ? sizeof(vsg::vec4) : sizeof(vsg::vec3)),VK_VERTEX_INPUT_RATE_INSTANCE});
+            input->vertexAttributeDescriptions.push_back({binding,binding,
+                wide ? VK_FORMAT_R32G32B32A32_SFLOAT : VK_FORMAT_R32G32B32_SFLOAT,0});
+        }
+    }
+    auto raster = vsg::RasterizationState::create();
+    raster->cullMode = VK_CULL_MODE_NONE;
+    vsg::GraphicsPipelineStates states{input, vsg::InputAssemblyState::create(), raster,
+        vsg::MultisampleState::create(), vsg::DepthStencilState::create(), vsg::ColorBlendState::create()};
+    auto pipeline = vsg::GraphicsPipeline::create(layout.get(), shaders, states);
+    return vsg::BindGraphicsPipeline::create(pipeline);
+}
+
+// Immutable per-view template bindings are separate from each block's streams.
+// Replacing a VertexDraw therefore never rebinds an in-flight template buffer.
+struct InstanceLibrary
+{
+    struct Shape {
+        vsg::ref_ptr<vsg::vec3Array> positions;
+        vsg::ref_ptr<vsg::BindVertexBuffers> binding;
+    };
+    std::map<Primitive,Shape> shapes;
+    vsg::ref_ptr<vsg::BindGraphicsPipeline> pipeline;
+
+    const Shape& get(Primitive primitive)
+    {
+        auto& shape = shapes[primitive];
+        if (!shape.binding) {
+            SceneObject unit;
+            unit.primitive = primitive;
+            unit.vertices = {{0,0,0}};
+            unit.radius = 1;
+            unit.color = Qt::white;
+            Mesh mesh;
+            mesh.normals = true;
+            mesh.append(unit,false);
+            shape.positions = arrayOf(mesh.positions);
+            shape.binding = vsg::BindVertexBuffers::create(0,
+                vsg::DataList{shape.positions,arrayOf(mesh.colors)});
+        }
+        return shape;
+    }
+};
+
+struct InstanceSet
+{
+    struct Stream {
+        QStringList ids;
+        vsg::ref_ptr<vsg::vec3Array> positions, centers, scales;
+        vsg::ref_ptr<vsg::vec4Array> rotations;
+    };
+    std::map<Primitive,Stream> streams;
+};
+
+static void addInstances(SceneBatch& batch, InstanceLibrary& library,
+                         const std::map<Primitive,std::vector<const SceneObject*>>& groups,
+                         bool tint)
+{
+    if (groups.empty()) return;
+    if (!library.pipeline) library.pipeline = makePipeline(true);
+    auto state = vsg::StateGroup::create();
+    state->add(library.pipeline);
+    batch.instances = std::make_shared<InstanceSet>();
+    for (const auto& [kind, objects] : groups) {
+        const auto& shape = library.get(kind);
+        auto& stream = batch.instances->streams[kind];
+        stream.positions = shape.positions;
+        const auto n = static_cast<uint32_t>(objects.size());
+        stream.centers = vsg::vec3Array::create(n);
+        stream.scales = vsg::vec3Array::create(n);
+        stream.rotations = vsg::vec4Array::create(n);
+        auto colors = vsg::vec4Array::create(n);
+        stream.ids.reserve(n);
+        for (uint32_t i=0; i<n; ++i) {
+            const auto& o = *objects[i];
+            stream.ids.append(o.id);
+            const auto q = o.rotation;
+            stream.rotations->at(i) = vsg::vec4(q.x(),q.y(),q.z(),q.scalar());
+            const auto p = o.vertices.front();
+            stream.centers->at(i) = vsg::vec3(p.x(),p.y(),p.z());
+            stream.scales->at(i) = kind==Primitive::Box ?
+                vsg::vec3(o.size.x(),o.size.y(),o.size.z()) :
+                vsg::vec3(o.radius,o.radius,kind==Primitive::Point ? o.radius : o.size.z());
+            const auto color = tint ? QColor(255,191,12) : o.color;
+            colors->at(i) = vsg::vec4(color.redF(),color.greenF(),color.blueF(),1.f);
+        }
+        auto draw = vsg::VertexDraw::create();
+        draw->firstBinding = 2;
+        draw->vertexCount = static_cast<uint32_t>(shape.positions->size());
+        draw->instanceCount = n;
+        draw->assignArrays({stream.centers,stream.scales,colors,stream.rotations});
+        auto commands = vsg::Commands::create();
+        commands->addChild(shape.binding);
+        commands->addChild(draw);
+        state->addChild(commands);
+    }
+    batch.graph = vsg::Group::create();
+    batch.graph->addChild(state);
+}
+
+static void closestInstance(const InstanceSet& set, vsg::LineSegmentIntersector& ray,
+                            QString& id, double& nearest)
+{
+    // VSG's non-indexed intersector cannot infer the custom shader transform.
+    // Expand just the candidates into a CPU-only draw, keeping the same triangles.
+    std::vector<vsg::vec3> vertices;
+    std::map<uint32_t,QString> ends;
+    for (const auto& entry : set.streams) {
+        const auto& stream = entry.second;
+        for (uint32_t i=0; i<stream.centers->size(); ++i) {
+            const auto p = stream.centers->at(i);
+            const auto s = stream.scales->at(i);
+            if (!ray.intersects(vsg::dsphere(vsg::dvec3(p),vsg::length(vsg::dvec3(s))))) continue;
+            const auto q = stream.rotations->at(i);
+            const QQuaternion rotation(q.w,q.x,q.y,q.z);
+            for (const auto& v : *stream.positions) {
+                const V offset(v.x*s.x,v.y*s.y,v.z*s.z);
+                const V d = rotation.isIdentity() ? offset : rotation.rotatedVector(offset);
+                vertices.emplace_back(p.x+d.x(),p.y+d.y(),p.z+d.z());
+            }
+            ends.emplace(static_cast<uint32_t>(vertices.size()),stream.ids.at(i));
+        }
+    }
+    if (vertices.empty()) return;
+    auto draw = vsg::VertexDraw::create();
+    draw->vertexCount = static_cast<uint32_t>(vertices.size());
+    draw->instanceCount = 1;
+    draw->assignArrays({arrayOf(vertices)});
+    ray.intersections.clear();
+    draw->accept(ray);
+    for (const auto& hit : ray.intersections) {
+        if (hit->ratio>nearest || hit->indexRatios.empty()) continue;
+        auto it = ends.upper_bound(hit->indexRatios.front().index);
+        if (it==ends.end() || (hit->ratio==nearest && it->second>=id)) continue;
+        nearest = hit->ratio;
+        id = it->second;
+    }
+    ray.intersections.clear();
+}
+
+GeometryStats ChunkScene::stats(bool changedOnly) const
+{
+    GeometryStats result;
+    for (const auto& block : blocks) {
+        const auto& batch = *block.batch;
+        if (changedOnly && !changed.contains(&batch)) continue;
+        if (!batch.ends.empty()) {
+            const auto n = batch.ends.rbegin()->first;
+            result.ordinaryBytes += quint64(n)*(sizeof(vsg::vec3)+sizeof(vsg::vec4));
+            result.vertices += n;
+            ++result.draws;
+        }
+        if (batch.instances) for (const auto& entry : batch.instances->streams) {
+            const auto& stream = entry.second;
+            result.instances += stream.ids.size();
+            result.vertices += stream.positions->size()*stream.ids.size();
+            ++result.draws;
+        }
+    }
+    result.instanceBytes = result.instances*(2*sizeof(vsg::vec3)+2*sizeof(vsg::vec4));
+    if (library && !changedOnly) for (const auto& entry : library->shapes)
+        result.templateBytes += entry.second.positions->size()*(sizeof(vsg::vec3)+sizeof(vsg::vec4));
+    return result;
+}
+
 static SceneBatch buildRange(const SceneModel& model, const SceneLayers& layers,
-                             const vsg::StateGroup* previous, const QSet<QString>* subset, bool tint)
+                             const vsg::StateGroup* previous, const QSet<QString>* subset, bool tint,
+                             InstanceLibrary* library = nullptr)
 {
     SceneBatch result;
     result.revision = model.revision();
     Mesh mesh;
+    std::map<Primitive,std::vector<const SceneObject*>> groups;
     auto append = [&](const SceneObject& o) {
         if (!o.visible || !model.layerVisible(o.layer) || !layers.visible(o.layer)) return;
+        if (library && (o.primitive==Primitive::Box || o.primitive==Primitive::Cylinder ||
+                        o.primitive==Primitive::Point)) {
+            groups[o.primitive].push_back(&o);
+            return;
+        }
         mesh.append(o,tint && o.id==model.selectedId());
         if (mesh.positions.size() > UINT32_MAX) throw vsg::Exception{"Scene vertex limit exceeded"};
         result.ends.emplace(static_cast<uint32_t>(mesh.positions.size()), o.id);
@@ -115,6 +312,7 @@ static SceneBatch buildRange(const SceneModel& model, const SceneLayers& layers,
     } else {
         for (const auto& o : model.objects()) append(o);
     }
+    if (library) addInstances(result,*library,groups,tint);
     if (result.ends.empty()) return result;
 
     result.node = vsg::StateGroup::create();
@@ -122,28 +320,15 @@ static SceneBatch buildRange(const SceneModel& model, const SceneLayers& layers,
         result.node->stateCommands = previous->stateCommands;
         result.node->prototypeArrayState = previous->prototypeArrayState;
     } else {
-        auto layout = vsg::PipelineLayout::create(vsg::DescriptorSetLayouts{},
-            vsg::PushConstantRanges{{VK_SHADER_STAGE_VERTEX_BIT, 0, 128}});
-        vsg::ShaderStages shaders{
-            vsg::ShaderStage::create(VK_SHADER_STAGE_VERTEX_BIT, "main", Shaders::vert),
-            vsg::ShaderStage::create(VK_SHADER_STAGE_FRAGMENT_BIT, "main", Shaders::frag)};
-        auto input = vsg::VertexInputState::create();
-        input->vertexBindingDescriptions = {{0,sizeof(vsg::vec3),VK_VERTEX_INPUT_RATE_VERTEX},
-                                            {1,sizeof(vsg::vec4),VK_VERTEX_INPUT_RATE_VERTEX}};
-        input->vertexAttributeDescriptions = {{0,0,VK_FORMAT_R32G32B32_SFLOAT,0},
-                                              {1,1,VK_FORMAT_R32G32B32A32_SFLOAT,0}};
-        auto raster = vsg::RasterizationState::create();
-        raster->cullMode = VK_CULL_MODE_NONE;
-        vsg::GraphicsPipelineStates states{input, vsg::InputAssemblyState::create(), raster,
-            vsg::MultisampleState::create(), vsg::DepthStencilState::create(), vsg::ColorBlendState::create()};
-        auto pipeline = vsg::GraphicsPipeline::create(layout.get(), shaders, states);
-        result.node->add(vsg::BindGraphicsPipeline::create(pipeline));
+        result.node->add(makePipeline(false));
     }
     auto draw = vsg::VertexDraw::create();
     draw->vertexCount = result.ends.rbegin()->first;
     draw->instanceCount = 1;
     draw->assignArrays({arrayOf(mesh.positions), arrayOf(mesh.colors)});
     result.node->addChild(draw);
+    if (result.graph) result.graph->addChild(result.node);
+    else result.graph = result.node;
     return result;
 }
 
@@ -154,6 +339,7 @@ SceneBatch buildBatch(const SceneModel& model, const SceneLayers& layers, const 
 
 static void closest(const SceneBatch& batch, vsg::LineSegmentIntersector& ray, QString& id, double& nearest)
 {
+    if (batch.instances) closestInstance(*batch.instances,ray,id,nearest);
     if (!batch.node) return;
     ray.intersections.clear();
     batch.node->accept(ray);
@@ -185,6 +371,10 @@ QString ChunkScene::pick(vsg::LineSegmentIntersector& ray) const
 bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const Prepare& prepare)
 {
     ChunkScene next;
+    next.instancing = instancing;
+    if (instancing) next.library = library ? std::make_shared<InstanceLibrary>(*library)
+                                           : std::make_shared<InstanceLibrary>();
+    const bool compatible = bool(library)==instancing;
     next.revision = model.revision();
     auto uploads = vsg::Group::create();
     vsg::ref_ptr<vsg::StateGroup> pipeline;
@@ -196,16 +386,15 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
         auto layer = std::get<0>(it.key());
         if (!layers.visible(layer) || !model.layerVisible(layer)) continue;
         const auto old = blocks.constFind(it.key());
-        if (old!=blocks.cend() && old->version==it->version) {
+        if (compatible && old!=blocks.cend() && old->version==it->version) {
             next.blocks.insert(it.key(),*old);
             ++next.reused;
             continue;
         }
-        auto batch = std::make_shared<SceneBatch>(buildRange(model,layers,pipeline.get(),&it->ids,false));
-        if (batch->node) {
-            uploads->addChild(batch->node);
-            pipeline = batch->node;
-        }
+        auto batch = std::make_shared<SceneBatch>(buildRange(model,layers,pipeline.get(),&it->ids,false,next.library.get()));
+        if (batch->graph) uploads->addChild(batch->graph);
+        if (batch->node) pipeline = batch->node;
+        next.changed.insert(batch.get());
         next.blocks.insert(it.key(),Entry{it->version,batch});
         ++next.rebuilt;
     }
@@ -215,11 +404,11 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
     if (owner!=grid.locations.cend() && next.blocks.contains(owner.value())) {
         next.selected = id;
         auto old = blocks.constFind(owner.value());
-        if (selected==id && old!=blocks.cend() && old->version==grid.cells.value(owner.value()).version) {
+        if (compatible && selected==id && old!=blocks.cend() && old->version==grid.cells.value(owner.value()).version) {
             next.highlight = highlight;
         } else {
             QSet<QString> one{id};
-            next.highlight = buildRange(model,layers,pipeline.get(),&one,true).node;
+            next.highlight = buildRange(model,layers,pipeline.get(),&one,true,next.library.get()).graph;
             if (next.highlight) uploads->addChild(next.highlight);
         }
     }
@@ -230,7 +419,7 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
         next.root = vsg::Group::create();
         if (next.highlight) next.root->addChild(next.highlight);
         for (const auto& block : std::as_const(next.blocks))
-            if (block.batch->node) next.root->addChild(block.batch->node);
+            if (block.batch->graph) next.root->addChild(block.batch->graph);
     }
     if (prepare && !prepare(uploads)) return false;
     *this = std::move(next);

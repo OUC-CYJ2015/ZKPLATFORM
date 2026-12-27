@@ -26,6 +26,7 @@ void require(bool ok, const char* reason)
 void cpu(Metrics& m, SceneModel& model, int count, int samples)
 {
     SceneLayers layers;
+    m.data["instancing"] = qgetenv("ZK_RENDER_INSTANCING")!="0";
     m.start();
     auto batch = buildBatch(model,layers);
     m.finish("build");
@@ -68,10 +69,16 @@ void cpu(Metrics& m, SceneModel& model, int count, int samples)
     m.data["rebuiltBlocks"] = chunks.rebuilt;
     m.data["reusedBlocks"] = chunks.reused;
     require(chunks.rebuilt==1 && chunks.rebuilt+chunks.reused==chunks.blocks.size(),"unrelated block rebuilt");
-    quint64 total=0;
-    for (const auto& entry : chunks.blocks)
-        if (!entry.batch->ends.empty()) total+=entry.batch->ends.rbegin()->first;
-    require(total==vertices,"vertex count differs");
+    const auto stats = chunks.stats();
+    require(stats.vertices==vertices,"vertex count differs");
+    m.data["instances"] = double(stats.instances);
+    m.data["templateBytes"] = double(stats.templateBytes);
+    m.data["instanceBytes"] = double(stats.instanceBytes);
+    m.data["ordinaryBytes"] = double(stats.ordinaryBytes);
+    m.data["geometryBytes"] = double(stats.payload());
+    m.data["baseDraws"] = double(stats.draws);
+    m.data["editStreamBytes"] = double(chunks.stats(true).payload());
+    if (chunks.instancing) require(stats.instances>0,"missing instances");
     m.start();
     require(model.select("0") && chunks.sync(model,layers),"selection");
     m.finish("selection");
@@ -108,6 +115,7 @@ void waitUntil(const std::function<bool()>& done)
 
 void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples)
 {
+    m.data["instancing"] = qgetenv("ZK_RENDER_INSTANCING")!="0";
     QWidget host;
     auto* grid = new QGridLayout(&host);
     QVector<RenderViewWidget*> views;

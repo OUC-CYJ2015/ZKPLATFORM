@@ -86,6 +86,10 @@ foreach ($n in $Counts) {
     finally { if (!$p.HasExited) { $p.Kill() }; $p.Dispose() }
     $rows += [pscustomobject]@{caseId=$tag; status=$status; exitCode=$exitCode
         centerId=$result.centerId; failedView=$result.failedView; error=$result.error
+        instancing=$result.instancing; instances=$result.instances; baseDraws=$result.baseDraws
+        templateBytes=$result.templateBytes; instanceBytes=$result.instanceBytes
+        ordinaryBytes=$result.ordinaryBytes; geometryBytes=$result.geometryBytes
+        editStreamBytes=$result.editStreamBytes; vertexPayloadMiB=$result.vertexPayloadMiB
         peakRssMiB=$result.peakRssMiB
         buildMs=$result.buildMs; rebuildMs=$result.editRebuildMs; hitP95=$result.hitMs.p95
         gridBuildMs=$result.gridBuildMs; incrementalEditMs=$result.incrementalEditMs

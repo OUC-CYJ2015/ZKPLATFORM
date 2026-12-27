@@ -27,10 +27,12 @@ int main()
             SceneModel model;
             CHECK(model.insertBatch(Benchmark::generate(count,mixed)));
             auto batch = buildBatch(model,SceneLayers{});
+            ChunkScene chunks;
+            CHECK(chunks.sync(model,SceneLayers{}));
             for (double scale : {1.,1.25,1.5,1.75,2.}) {
                 auto view = home(qRound(360*scale),qRound(260*scale));
                 auto ray = viewportRay(*view,center,size);
-                CHECK(ray && batch.pick(*ray)=="0");
+                CHECK(ray && batch.pick(*ray)=="0" && chunks.pick(*ray)=="0");
             }
             const auto odd = home(632,457);
             CHECK(batch.pick(*viewportRay(*odd,{180.5,130.5},{361,261}))=="0");
