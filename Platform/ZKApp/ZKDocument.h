@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 #include <QObject>
-#include "ProjectScene.h"
+#include "ProjectEdit.h"
 #include <QString>
 #include <zkapp_global.h>
 
@@ -22,12 +22,16 @@ namespace ZKApp
 		void setDirty(bool dirty);
 		QString projectId() const { return m_projectId; }
 		QString filePath() const { return m_filePath; }
-		const ProjectScene& scene() const { return m_history.at(m_cursor); }
+		const ProjectScene& scene() const { return m_scene; }
 		bool applyScene(const ProjectScene& next, QString* error = nullptr);
+		bool commit(const ProjectEdit& edit, QString* error = nullptr);
+		qint64 historyBytes() const { return m_bytes; }
+		void setHistoryBudget(qint64 bytes);
+		void clearHistory();
 		bool updateObject(const ProjectObject& object);
 		const SceneChange& lastChange() const { return m_change; }
 		bool canUndo() const { return m_cursor > 0; }
-		bool canRedo() const { return m_cursor+1 < m_history.size(); }
+		bool canRedo() const { return m_cursor < m_history.size(); }
 		bool undo();
 		bool redo();
 
@@ -38,13 +42,23 @@ namespace ZKApp
 	private:
 		friend class ProjectDocumentService;
 		friend class DocumentManager;
-		bool commitScene(const ProjectScene& next, SceneChange change);
+		// Only touched objects are stored. Metadata is complete in both directions.
+		struct Delta {
+			ProjectScene before, after;
+			qint64 bytes = 0;
+		};
+		void writeObject(const QString& id, const ProjectObject* value);
+		void replay(const ProjectScene& from, const ProjectScene& to);
+		void record(Delta delta);
+		void trimHistory();
+		ProjectScene m_scene;
+		QHash<QString,QSet<QString>> m_children;
 		SceneChange m_change;
-		QVector<SceneChange> m_changes{SceneChange{}};
+		qint64 m_bytes = 0, m_budget = 128LL*1024*1024;
 		void notifyScene();
 		QString m_projectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
 		QString m_filePath;
-		QVector<ProjectScene> m_history{ProjectScene{}};
+		QVector<Delta> m_history;
 		int m_cursor = 0, m_saved = 0;
 		QString m_id;
 		QString m_name;

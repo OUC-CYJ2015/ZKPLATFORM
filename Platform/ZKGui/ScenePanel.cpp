@@ -84,13 +84,13 @@ void ZKMainWindow::setupScenePanel()
     connect(m_sceneExample, &QAction::triggered, this, [this, model] {
         auto* doc = m_projectDocuments->currentProject();
         if (!doc || !currentRenderViewport() || !model->objects().isEmpty()) return;
-        auto next = doc->scene();
+        ZKApp::ProjectEdit edit;
         for (auto o : examples()) {
-            for (auto& p : o.vertices) p = next.world(p);
-            next.objects.insert(o.id,o);
-            next.hidden.remove(o.layer);
+            for (auto& p : o.vertices) p = doc->scene().world(p);
+            edit.add(o);
+            edit.setLayerVisible(o.layer,true);
         }
-        doc->applyScene(next);
+        doc->commit(edit);
     });
     // Defer removal until the tree has finished processing its input event.
     connect(model, &SceneModel::changed, this, [this] {
@@ -113,15 +113,15 @@ void ZKMainWindow::setupScenePanel()
         const bool checked = item->checkState(0) == Qt::Checked;
         const auto layer = item->data(0, LayerRole);
         const auto id = item->data(0, ObjectRole).toString();
-        auto next = doc->scene();
+        const auto& next = doc->scene();
         if (layer.isValid()) {
             for (int i=0; i<=int(ZKApp::ProjectLayer::Helpers); ++i) {
                 auto l = ZKApp::ProjectLayer(i);
                 if (int(ProjectSceneAdapter::layer(l)) != layer.toInt()) continue;
                 if (next.hidden.contains(l) != checked) return;
-                if (checked) next.hidden.remove(l);
-                else next.hidden.insert(l);
-                doc->applyScene(next);
+                ZKApp::ProjectEdit edit;
+                edit.setLayerVisible(l,checked);
+                doc->commit(edit);
                 return;
             }
         } else if (next.objects.contains(id) && next.objects.value(id).visible != checked) {
@@ -140,8 +140,9 @@ void ZKMainWindow::setupScenePanel()
         menu->setAttribute(Qt::WA_DeleteOnClose);
         auto* doc = m_projectDocuments->currentProject();
         if (doc) menu->addAction(tr("删除对象及子对象"), doc, [doc,id] {
-            auto next = doc->scene();
-            if (next.removeSubtree(id)) doc->applyScene(next);
+            ZKApp::ProjectEdit edit;
+            edit.removeSubtree(id);
+            doc->commit(edit);
         });
         menu->popup(m_documentTree->viewport()->mapToGlobal(pos));
     });

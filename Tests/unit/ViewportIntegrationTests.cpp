@@ -1,5 +1,5 @@
 #include "ZKMainWindow.h"
-#include "../performance/BenchmarkScene.h"
+#include "ProjectFixture.h"
 #include "ProjectDocumentService.h"
 #include "RenderViewWidget.h"
 #include <QAction>
@@ -87,32 +87,21 @@ int main(int argc, char** argv)
         auto* right = qobject_cast<RenderViewWidget*>(second->widget());
         auto* doc = frame.projectDocumentService()->currentProject();
         CHECK(left && right && doc);
-        ProjectScene scene;
-        for (const auto& src : Benchmark::generate(count,true)) {
-            ProjectObject o;
-            o.id = src.id;
-            o.name = src.id;
-            o.color = src.color.name();
-            o.geometry = GeometryKind(int(src.primitive));
-            o.layer = ProjectLayer(int(src.layer)-int(ZKRender::SceneLayer::Terrain));
-            o.size = {src.size.x(),src.size.y(),src.size.z()};
-            o.radius = src.radius;
-            o.indices = src.indices;
-            for (auto p : src.vertices) o.vertices.append(ProjectPoint{p.x(),p.y(),p.z()});
-            scene.objects.insert(o.id,o);
-        }
+        const auto scene = mixedProject(count);
         CHECK(doc->applyScene(scene));
         CHECK(waitFor([&]{ return left->sceneRevision() && left->sceneRevision()==right->sceneRevision(); }));
         pump();
         CHECK(left->completedFrames() && right->completedFrames());
-        for (int i=0;i<3;++i) {
+        for (int i=0;i<5;++i) {
             auto object = doc->scene().objects.value("0");
             object.name = QString("panel-%1").arg(i);
             object.color = i%2 ? "#165035" : "#ef8844";
             const auto revision = left->sceneRevision();
             QElapsedTimer elapsed;
             elapsed.start();
-            CHECK(doc->updateObject(object));
+            if (i<3) CHECK(doc->updateObject(object));
+            else if (i==3) CHECK(doc->undo());
+            else CHECK(doc->redo());
             const double commit = elapsed.nsecsElapsed()/1.e6;
             auto framesA = left->completedFrames(), framesB = right->completedFrames();
             while (elapsed.elapsed()<10000 && (left->sceneRevision()<=revision || right->sceneRevision()<=revision ||
@@ -122,7 +111,10 @@ int main(int argc, char** argv)
             CHECK(left->sceneRevision()>revision && left->sceneRevision()==right->sceneRevision());
             CHECK(left->completedFrames()>framesA && right->completedFrames()>framesB);
             CHECK(left->rebuiltBlocks()==1 && right->rebuiltBlocks()==1);
-            CHECK(tree->findItems(object.name, Qt::MatchExactly|Qt::MatchRecursive).size()==1);
+            const auto expected = QString("panel-%1").arg(i<3 ? i : i-2);
+            CHECK(doc->scene().objects.value("0").name==expected);
+            CHECK(tree->findItems(expected, Qt::MatchExactly|Qt::MatchRecursive).size()==1);
+            std::printf("op=%s ",i<3 ? "edit" : (i==3 ? "undo" : "redo"));
             std::printf("objects=%d round=%d documentMs=%.3f twoViewMs=%.3f\n",count,i+1,commit,wall);
         }
         return 0;

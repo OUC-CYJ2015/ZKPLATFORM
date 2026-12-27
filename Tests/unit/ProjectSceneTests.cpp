@@ -96,7 +96,10 @@ int main(int argc,char** argv)
     CHECK(doc->lastChange().removed.size()==2);
     CHECK(doc->undo() && doc->isDirty() && doc->lastChange().added.size()==2);
     CHECK(doc->applyScene(data) && !doc->canRedo() && doc->isDirty());
-    for (int i=0;i<105;++i) CHECK(doc->applyScene(data));
+    for (int i=0;i<105;++i) {
+        data.crs = QString("grid-%1").arg(i);
+        CHECK(doc->applyScene(data));
+    }
     int n=0;
     while (doc->undo()) ++n;
     CHECK(n==100 && doc->isDirty());

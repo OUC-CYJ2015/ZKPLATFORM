@@ -55,80 +55,6 @@ namespace ZKApp
 		emit changed();
 	}
 
-	bool ZKDocument::applyScene(const ProjectScene& next, QString* error)
-	{
-		if (!next.valid(error)) return false;
-		const auto& before = scene();
-		SceneChange change;
-		change.reset = !(before.origin==next.origin) || before.crs!=next.crs;
-		change.layersChanged = before.hidden!=next.hidden;
-		auto a = before.objects.cbegin(), b = next.objects.cbegin();
-		while (a!=before.objects.cend() || b!=next.objects.cend()) {
-			if (b==next.objects.cend() || (a!=before.objects.cend() && a.key()<b.key())) {
-				change.removed.insert(a.key());
-				++a;
-			} else if (a==before.objects.cend() || b.key()<a.key()) {
-				change.added.insert(b.key());
-				++b;
-			} else {
-				if (!(*a==*b)) change.modified.insert(a.key());
-				++a;
-				++b;
-			}
-		}
-		return commitScene(next,change);
-	}
-
-	bool ZKDocument::updateObject(const ProjectObject& object)
-	{
-		if (!scene().canUpdate(object)) return false;
-		if (*scene().objects.constFind(object.id)==object) return true;
-		ProjectScene next = scene();
-		next.objects.insert(object.id,object);
-		SceneChange change;
-		change.modified.insert(object.id);
-		return commitScene(next,change);
-	}
-
-	bool ZKDocument::commitScene(const ProjectScene& next, SceneChange change)
-	{
-		const ProjectScene copy = next;
-		m_change = change;
-		m_changes.resize(m_cursor+1);
-		m_changes.append(change);
-		if (m_saved > m_cursor) m_saved = -1;
-		m_history.resize(m_cursor+1);
-		m_history.append(copy);
-		++m_cursor;
-		if (m_history.size() > 101) {
-			m_history.removeFirst();
-			m_changes.removeFirst();
-			--m_cursor;
-			if (m_saved >= 0) --m_saved;
-		}
-		notifyScene();
-		return true;
-	}
-
-	bool ZKDocument::undo()
-	{
-		if (!canUndo()) return false;
-		m_change = m_changes.at(m_cursor);
-		m_change.added.swap(m_change.removed);
-		--m_cursor;
-		notifyScene();
-		return true;
-	}
-
-	bool ZKDocument::redo()
-	{
-		if (!canRedo()) return false;
-		m_change = m_changes.at(m_cursor+1);
-		++m_cursor;
-		notifyScene();
-		return true;
-	}
-
 	DocumentManager::DocumentManager(QObject* parent)
 		: QObject(parent)
 		, m_document(nullptr)
@@ -162,7 +88,9 @@ namespace ZKApp
 		m_document = new ZKDocument(docId, name, this);
 		if (!projectId.isEmpty()) m_document->m_projectId = projectId;
 		m_document->m_filePath = path;
-		m_document->m_history[0] = scene;
+		m_document->m_scene = scene;
+		for (const auto& o : scene.objects)
+			if (!o.parentId.isEmpty()) m_document->m_children[o.parentId].insert(o.id);
 		emit documentCreated(m_document);
 		emit documentActivated(m_document);
 		return m_document;
