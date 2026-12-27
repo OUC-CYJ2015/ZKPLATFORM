@@ -58,6 +58,8 @@ namespace ZKApp
 		void notifyScene();
 		QString m_projectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
 		QString m_filePath;
+        QString m_storageRevision;
+        QSet<QString> m_storageChanges;
 		QVector<Delta> m_history;
 		int m_cursor = 0, m_saved = 0;
 		QString m_id;
@@ -91,7 +93,7 @@ namespace ZKApp
 
 	protected:
 		ZKDocument* replaceDocument(const QString& name, const QString& projectId,
-		                           const QString& path, const ProjectScene& scene);
+		                           const QString& path, const ProjectScene& scene, const QString& revision = {});
 	private:
 		ZKDocument* m_document;
 		int m_nextId;

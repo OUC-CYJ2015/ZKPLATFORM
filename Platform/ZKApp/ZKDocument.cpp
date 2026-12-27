@@ -51,6 +51,11 @@ namespace ZKApp
 
 	void ZKDocument::notifyScene()
 	{
+        if (!m_storageRevision.isEmpty()) {
+            m_storageChanges.unite(m_change.added);
+            m_storageChanges.unite(m_change.modified);
+            m_storageChanges.unite(m_change.removed);
+        }
 		emit sceneChanged();
 		emit changed();
 	}
@@ -74,7 +79,7 @@ namespace ZKApp
 	}
 
 	ZKDocument* DocumentManager::replaceDocument(const QString& name, const QString& projectId,
-	                                             const QString& path, const ProjectScene& scene)
+	                                             const QString& path, const ProjectScene& scene, const QString& revision)
 	{
 		const QString docId = QStringLiteral("doc_%1").arg(m_nextId++);
 		if (m_document) {
@@ -88,6 +93,7 @@ namespace ZKApp
 		m_document = new ZKDocument(docId, name, this);
 		if (!projectId.isEmpty()) m_document->m_projectId = projectId;
 		m_document->m_filePath = path;
+		m_document->m_storageRevision = revision;
 		m_document->m_scene = scene;
 		for (const auto& o : scene.objects)
 			if (!o.parentId.isEmpty()) m_document->m_children[o.parentId].insert(o.id);

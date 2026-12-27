@@ -1456,15 +1456,21 @@ bool ZKMainWindow::saveCurrentProject(bool saveAs)
 	auto* doc = m_projectDocuments->currentProject();
 	if (!doc) return false;
 	auto path = doc->filePath();
+    auto format = ZKApp::ProjectFormat::Automatic;
 	if (saveAs || path.isEmpty()) {
-		QFileDialog dialog(this,tr("保存工程"),path,tr("工程文件 (*.zkproj)"));
+		const auto indexed = tr("索引工程 v2 (*.zkproj)");
+        const auto legacy = tr("兼容工程 JSON v1 (*.zkproj)");
+        QFileDialog dialog(this,tr("保存工程"),path);
+        dialog.setNameFilters({tr("工程文件（自动） (*.zkproj)"),indexed,legacy});
 		dialog.setAcceptMode(QFileDialog::AcceptSave);
 		dialog.setDefaultSuffix("zkproj");
 		if (!dialog.exec()) return false;
 		path = dialog.selectedFiles().value(0);
+        if (dialog.selectedNameFilter()==indexed) format = ZKApp::ProjectFormat::IndexedV2;
+        if (dialog.selectedNameFilter()==legacy) format = ZKApp::ProjectFormat::JsonV1;
 	}
 	QString error;
-	if (!m_projectDocuments->saveProject(path,&error)) {
+	if (!m_projectDocuments->saveProjectAs(path,format,&error)) {
 		QMessageBox::warning(this,tr("保存失败"),error);
 		return false;
 	}

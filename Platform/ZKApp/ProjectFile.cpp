@@ -1,4 +1,5 @@
 #include "ProjectDocumentService.h"
+#include "ProjectStore_p.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -90,20 +91,52 @@ bool decode(const QJsonObject& root, ProjectScene& scene)
 
 bool ProjectDocumentService::saveProject(const QString& path, QString* error)
 {
+    return saveProjectAs(path,ProjectFormat::Automatic,error);
+}
+
+bool ProjectDocumentService::saveProjectAs(const QString& path, ProjectFormat format, QString* error)
+{
     if (error) error->clear();
+    m_stored = 0;
     auto* doc = currentProject();
     if (!doc || path.isEmpty()) {
         if (error) *error = QStringLiteral("请选择工程和保存路径");
         return false;
     }
-    if (!doc->scene().valid(error)) return false;
+    const auto absolute = QFileInfo(path).absoluteFilePath();
+    const bool same = !doc->filePath().isEmpty() && QFileInfo(absolute)==QFileInfo(doc->filePath());
+    const bool indexed = format==ProjectFormat::IndexedV2 ||
+        (format==ProjectFormat::Automatic && (!doc->m_storageRevision.isEmpty() ||
+                                             (!same && doc->scene().objects.size()>=10000)));
+    const bool incremental = indexed && same && !doc->m_storageRevision.isEmpty();
+    if (!incremental && (QFileInfo::exists(absolute+"-journal") || QFileInfo::exists(absolute+"-wal") ||
+                         QFileInfo::exists(absolute+"-shm"))) {
+        if (error) *error = QStringLiteral("目标文件存在数据库日志，请先关闭并恢复该工程或另存为新文件");
+        return false;
+    }
+    // Document edits already validated geometry and hierarchy before publication.
+    if (!incremental && !doc->scene().valid(error)) return false;
+    if (indexed) {
+        QString revision;
+        if (!ProjectStore::write(absolute,*doc,incremental ? doc->m_storageRevision : QString{},
+                                 doc->m_storageChanges,revision,error)) return false;
+        m_stored = incremental ? doc->m_storageChanges.size() : doc->scene().objects.size();
+        doc->m_filePath = absolute;
+        doc->m_storageRevision = revision;
+        doc->m_storageChanges.clear();
+        doc->setDirty(false);
+        return true;
+    }
     const auto data = QJsonDocument(encode(*doc)).toJson(QJsonDocument::Compact);
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(data)!=data.size() || !file.commit()) {
         if (error) *error = file.errorString();
         return false;
     }
-    doc->m_filePath = QFileInfo(path).absoluteFilePath();
+    doc->m_filePath = absolute;
+    doc->m_storageRevision.clear();
+    doc->m_storageChanges.clear();
+    m_stored = doc->scene().objects.size();
     doc->setDirty(false);
     return true;
 }
@@ -115,6 +148,13 @@ bool ProjectDocumentService::openProject(const QString& path, QString* error)
     if (!file.open(QIODevice::ReadOnly)) {
         if (error) *error = file.errorString();
         return false;
+    }
+    if (file.peek(16)==QByteArray("SQLite format 3",16)) {
+        file.close();
+        ProjectPage page;
+        if (!ProjectStore::read(path,page,0,error) || !page.scene.valid(error)) return false;
+        replaceDocument(page.name,page.projectId,QFileInfo(path).absoluteFilePath(),page.scene,page.revision);
+        return true;
     }
     QJsonParseError parse;
     const auto root = QJsonDocument::fromJson(file.readAll(),&parse).object();
