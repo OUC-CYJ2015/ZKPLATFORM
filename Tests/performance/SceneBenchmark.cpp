@@ -304,7 +304,7 @@ int run(QCoreApplication& app, Metrics& m)
     require(count>=1 && count<=(parser.isSet("stress") ? 1000000 : 100000),"count or stress opt-in");
     require(samples>=1 && samples<=1000 && frames>=1 && frames<=10000,"sample bounds");
     require(pattern=="array" || pattern=="mixed","pattern");
-    m.data={{"schema","zk.benchmark.v1"},{"count",count},{"pattern",pattern},{"views",views},
+    m.data={{"schema","zk.benchmark.v1"},{"bvh",qgetenv("ZK_RENDER_BVH")!="0"},{"count",count},{"pattern",pattern},{"views",views},
             {"qt",qVersion()},{"os",QSysInfo::prettyProductName()},{"threads",QThread::idealThreadCount()}};
     std::unique_ptr<IRenderViewService> service(createRenderViewService());
     auto* model=service->scene();

@@ -60,3 +60,14 @@ if(ZK_TEST_VULKAN_VIEW)
     set_tests_properties(ZKSharedWindowTests PROPERTIES TIMEOUT 240
         ENVIRONMENT "ZK_RENDER_SHARE_GEOMETRY=1;ZK_RENDER_INSTANCING=1")
 endif()
+
+add_executable(ZKBvhTests BvhTests.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../Platform/ZKRender/SceneBatch.cpp")
+target_link_libraries(ZKBvhTests PRIVATE ZKRender vsg::vsg)
+if(WIN32)
+    target_link_libraries(ZKBvhTests PRIVATE psapi)
+endif()
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/Bvh-$<CONFIG>.txt"
+     CONTENT "$<TARGET_FILE:ZKBvhTests>")
+add_test(NAME ZKBvhTests COMMAND ZKBvhTests)
+set_tests_properties(ZKBvhTests PROPERTIES TIMEOUT 180)

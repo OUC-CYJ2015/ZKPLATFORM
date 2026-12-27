@@ -106,7 +106,7 @@ foreach ($n in $Counts) {
         gpuBufferBytes=$first.gpuBufferBytes; gpuPoolBytes=$first.gpuPoolBytes
         warmReadyMs=$result.warm.createAndReadyMs; warmSceneCpuMs=$warm.sceneCpuMs
         warmCompileTransferMs=$warm.compileTransferMs; warmGpuReservedBytes=$warm.gpuReservedBytes
-        instancing=$result.instancing; instances=$result.instances; baseDraws=$result.baseDraws
+        bvh=$result.bvh; instancing=$result.instancing; instances=$result.instances; baseDraws=$result.baseDraws
         templateBytes=$result.templateBytes; instanceBytes=$result.instanceBytes
         ordinaryBytes=$result.ordinaryBytes; geometryBytes=$result.geometryBytes
         editStreamBytes=$result.editStreamBytes; vertexPayloadMiB=$result.vertexPayloadMiB

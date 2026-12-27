@@ -1,4 +1,6 @@
 #include "SceneBatch_p.h"
+#include "PickBvh_p.h"
+#include <mutex>
 #include "SceneShaders_p.h"
 #include <vsg/all.h>
 #include <cmath>
@@ -223,6 +225,21 @@ static void addInstances(SceneBatch& batch, InstanceLibrary& library,
     batch.graph->addChild(state);
 }
 
+static void appendCandidate(const InstanceSet::Stream& stream, uint32_t i,
+                            vsg::LineSegmentIntersector& ray, std::vector<vsg::vec3>& vertices)
+{
+    const auto p = stream.centers->at(i);
+    const auto s = stream.scales->at(i);
+    if (!ray.intersects(vsg::dsphere(vsg::dvec3(p),vsg::length(vsg::dvec3(s))))) return;
+    const auto q = stream.rotations->at(i);
+    const QQuaternion rotation(q.w,q.x,q.y,q.z);
+    for (const auto& v : *stream.positions) {
+        const V offset(v.x*s.x,v.y*s.y,v.z*s.z);
+        const V d = rotation.isIdentity() ? offset : rotation.rotatedVector(offset);
+        vertices.emplace_back(p.x+d.x(),p.y+d.y(),p.z+d.z());
+    }
+}
+
 static void closestInstance(const InstanceSet& set, vsg::LineSegmentIntersector& ray,
                             QString& id, double& nearest)
 {
@@ -233,16 +250,9 @@ static void closestInstance(const InstanceSet& set, vsg::LineSegmentIntersector&
     for (const auto& entry : set.streams) {
         const auto& stream = entry.second;
         for (uint32_t i=0; i<stream.centers->size(); ++i) {
-            const auto p = stream.centers->at(i);
-            const auto s = stream.scales->at(i);
-            if (!ray.intersects(vsg::dsphere(vsg::dvec3(p),vsg::length(vsg::dvec3(s))))) continue;
-            const auto q = stream.rotations->at(i);
-            const QQuaternion rotation(q.w,q.x,q.y,q.z);
-            for (const auto& v : *stream.positions) {
-                const V offset(v.x*s.x,v.y*s.y,v.z*s.z);
-                const V d = rotation.isIdentity() ? offset : rotation.rotatedVector(offset);
-                vertices.emplace_back(p.x+d.x(),p.y+d.y(),p.z+d.z());
-            }
+            const auto before = vertices.size();
+            appendCandidate(stream,i,ray,vertices);
+            if (vertices.size()==before) continue;
             ends.emplace(static_cast<uint32_t>(vertices.size()),stream.ids.at(i));
         }
     }
@@ -417,14 +427,121 @@ QString SceneBatch::pick(vsg::LineSegmentIntersector& ray) const
     return id;
 }
 
-QString ChunkScene::pick(vsg::LineSegmentIntersector& ray) const
+// An immutable batch owns its object index. Build the detailed tree only
+// when a ray visits the block, including after a shared block replacement.
+struct ObjectIndex
 {
-    QString id;
-    double distance = 2;
-    for (const auto& block : blocks) closest(*block.batch,ray,id,distance);
-    return id;
+    struct Range {
+        const InstanceSet::Stream* stream; // null for ordinary triangle ranges
+        uint32_t first, count;
+        const QString* id;
+    };
+    vsg::dbox bounds;
+    vsg::ref_ptr<vsg::vec3Array> positions;
+    std::once_flag initialized;
+    PickBvh<Range> tree;
+
+    static vsg::dbox instanceBounds(const InstanceSet::Stream& stream, uint32_t i)
+    {
+        const vsg::dvec3 p(stream.centers->at(i));
+        // Preserve the legacy candidate sphere for every rotation.
+        const double r = vsg::length(vsg::dvec3(stream.scales->at(i)));
+        const vsg::dvec3 extent(r,r,r);
+        return {p-extent,p+extent};
+    }
+
+    explicit ObjectIndex(const SceneBatch& batch)
+    {
+        if (batch.node) {
+            auto* draw = batch.node->children.front()->cast<vsg::VertexDraw>();
+            positions = draw->arrays.front()->data->cast<vsg::vec3Array>();
+            for (const auto& p : *positions) bounds.add(p);
+        }
+        if (batch.instances) for (const auto& pair : batch.instances->streams) {
+            const auto& s = pair.second;
+            for (uint32_t i=0; i<s.centers->size(); ++i) bounds.add(instanceBounds(s,i));
+        }
+    }
+
+    void initialize(const SceneBatch& batch)
+    {
+        std::call_once(initialized,[&] {
+            PickBvh<Range> next;
+            uint32_t first = 0;
+            for (const auto& end : batch.ends) {
+                vsg::dbox box;
+                for (uint32_t i=first; i<end.first; ++i) box.add(positions->at(i));
+                next.add(box,{nullptr,first,end.first-first,&end.second});
+                first = end.first;
+            }
+            if (batch.instances) for (const auto& pair : batch.instances->streams) {
+                const auto& s = pair.second;
+                for (uint32_t i=0; i<s.centers->size(); ++i)
+                    next.add(instanceBounds(s,i),{&s,i,1,&s.ids.at(i)});
+            }
+            next.build();
+            tree = std::move(next);
+        });
+    }
+};
+
+struct BlockIndex : PickBvh<std::shared_ptr<const SceneBatch>> {};
+
+static void indexedClosest(const SceneBatch& batch, vsg::LineSegmentIntersector& ray,
+                           QString& id, double& nearest, PickStats& stats)
+{
+    auto& index = *batch.index;
+    ++stats.blocks;
+    index.initialize(batch);
+    vsg::ref_ptr<vsg::VertexDraw> ordinary;
+    index.tree.query(ray,[&](const ObjectIndex::Range& range) {
+        ++stats.candidates;
+        vsg::ref_ptr<vsg::VertexDraw> draw;
+        if (range.stream) {
+            std::vector<vsg::vec3> vertices;
+            appendCandidate(*range.stream,range.first,ray,vertices);
+            if (vertices.empty()) return;
+            draw = vsg::VertexDraw::create();
+            draw->assignArrays({arrayOf(vertices)});
+            draw->vertexCount = static_cast<uint32_t>(vertices.size());
+        } else {
+            if (!ordinary) {
+                ordinary = vsg::VertexDraw::create();
+                ordinary->assignArrays({index.positions});
+            }
+            draw = ordinary;
+            draw->firstVertex = range.first;
+            draw->vertexCount = range.count;
+        }
+        draw->instanceCount = 1;
+        ray.intersections.clear();
+        draw->accept(ray);
+        for (const auto& hit : ray.intersections) {
+            if (hit->indexRatios.empty() || hit->ratio>nearest ||
+                (hit->ratio==nearest && *range.id>=id)) continue;
+            nearest = hit->ratio;
+            id = *range.id;
+        }
+        ray.intersections.clear();
+    });
 }
 
+QString ChunkScene::pick(vsg::LineSegmentIntersector& ray, PickStats* out) const
+{
+    PickStats stats;
+    QString id;
+    double distance = 2;
+    ray.intersections.clear();
+    if (bvh && index) {
+        index->query(ray,[&](const auto& batch) {
+            indexedClosest(*batch,ray,id,distance,stats);
+        });
+    } else {
+        for (const auto& block : blocks) closest(*block.batch,ray,id,distance);
+    }
+    if (out) *out = stats;
+    return id;
+}
 // GUI thread only. A cache entry is published only after transfer and viewport
 // preparation succeed. A slow view keeps its previous version alive independently.
 class GeometryPool
@@ -517,6 +634,7 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
         }
     }
     auto pending = vsg::Group::create();
+    next.bvh = bvh;
     next.instancing = instancing;
     next.orderedBuild = orderedBuild;
     if (instancing) next.library = library ? std::make_shared<InstanceLibrary>(*library)
@@ -568,6 +686,7 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
         }
         auto batch = std::make_shared<SceneBatch>(buildRange(model,layers,pipeline.get(),&it->ids,false,next.library.get(),
             ordered.empty() ? nullptr : &ordered.at(it.key())));
+        batch->index = std::make_shared<ObjectIndex>(*batch);
         if (batch->graph) uploads->addChild(batch->graph);
         if (pool && instancing) {
             if (batch->instances) {
@@ -580,6 +699,18 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
         next.changed.insert(batch.get());
         next.blocks.insert(it.key(),Entry{it->version,batch,batch->graph});
         ++next.rebuilt;
+    }
+
+    if (bvh && !next.blocks.isEmpty()) {
+        if (index && !next.rebuilt && next.blocks.size()==blocks.size()) {
+            next.index = index;
+        } else {
+            auto top = std::make_shared<BlockIndex>();
+            for (const auto& block : std::as_const(next.blocks))
+                top->add(block.batch->index->bounds,block.batch);
+            top->build();
+            next.index = std::move(top);
+        }
     }
 
     const auto id = model.selectedId();

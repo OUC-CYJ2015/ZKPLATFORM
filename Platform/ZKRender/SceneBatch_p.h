@@ -11,6 +11,9 @@ namespace ZKRender
 {
 struct InstanceLibrary;
 struct InstanceSet;
+struct ObjectIndex;
+struct BlockIndex;
+struct PickStats { size_t blocks = 0, candidates = 0; };
 struct GeometryStats
 {
     quint64 templateBytes = 0, instanceBytes = 0, ordinaryBytes = 0;
@@ -25,6 +28,7 @@ struct SceneBatch
     std::map<uint32_t, QString> ends;
     vsg::ref_ptr<vsg::Group> graph;
     std::shared_ptr<InstanceSet> instances;
+    std::shared_ptr<ObjectIndex> index;
     quint64 revision = 0;
     QString pick(vsg::LineSegmentIntersector& ray) const;
 };
@@ -58,6 +62,8 @@ struct ChunkScene
     vsg::ref_ptr<vsg::Group> root;
     vsg::ref_ptr<vsg::Group> highlight;
     std::shared_ptr<InstanceLibrary> library;
+    std::shared_ptr<const BlockIndex> index;
+    bool bvh = qgetenv("ZK_RENDER_BVH") != "0";
     bool instancing = qgetenv("ZK_RENDER_INSTANCING") != "0";
     bool orderedBuild = qgetenv("ZK_RENDER_ORDERED_BUILD") != "0";
     BufferStats bufferStats(uint32_t deviceID) const;
@@ -74,6 +80,6 @@ struct ChunkScene
     int reused = 0;
     using Prepare = std::function<bool(vsg::ref_ptr<vsg::Group>)>;
     bool sync(const SceneModel& model, const SceneLayers& layers, const Prepare& prepare = {});
-    QString pick(vsg::LineSegmentIntersector& ray) const;
+    QString pick(vsg::LineSegmentIntersector& ray, PickStats* out = nullptr) const;
 };
 }

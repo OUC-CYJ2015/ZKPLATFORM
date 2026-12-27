@@ -152,6 +152,13 @@ int main(int argc, char** argv) try
                 view.pool = geometry;
                 CHECK(view.sync(model,layers,prepare));
                 CHECK(view.sharedBlocks==(live.isEmpty() ? 0 : view.blocks.size()));
+                if (!live.isEmpty()) {
+                    for (auto it=view.blocks.cbegin(); it!=view.blocks.cend(); ++it) {
+                        CHECK(it->batch->index && it->batch->index==scenes.front().blocks.value(it.key()).batch->index);
+                    }
+                }
+                auto ray = vsg::LineSegmentIntersector::create(vsg::dvec3(0,0,5),vsg::dvec3(0,0,-5));
+                CHECK(view.pick(*ray)=="0");
                 live.append(&view);
                 auto total = ChunkScene::uniqueBuffers(id,live);
                 CHECK(view.transferBytes==(live.size()==1 ? total.ranges : 0));
