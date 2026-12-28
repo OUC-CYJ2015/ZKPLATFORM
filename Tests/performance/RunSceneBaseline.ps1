@@ -24,9 +24,12 @@ foreach ($n in $Counts) {
 foreach ($v in $Views) { if ($v -notin 0,1,3,5) { throw "Views must be 0,1,3,5" } }
 $out = Join-Path $Build ("Testing/F01-07/{0}-{1}-{2}" -f $Config,(Get-Date -Format yyyyMMdd-HHmmss),$PID)
 New-Item -ItemType Directory -Path $out | Out-Null
-$commit = git -C $PSScriptRoot rev-parse HEAD
-if ($LASTEXITCODE) { throw 'Cannot determine source revision' }
-$machine = [ordered]@{ commit=$commit; config=$Config; cpu=$env:PROCESSOR_IDENTIFIER; gpu=@(); ramBytes=$null }
+$commit = git -C $PSScriptRoot rev-parse --verify --quiet HEAD
+if ($LASTEXITCODE) {
+    $commit = 'unversioned'
+    Write-Warning 'Missing Git HEAD. Use the binary SHA256 to identify this local build.'
+}
+$machine = [ordered]@{ commit=$commit; binarySha256=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash; config=$Config; cpu=$env:PROCESSOR_IDENTIFIER; gpu=@(); ramBytes=$null }
 try {
     $machine.gpu = @(Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion)
     $machine.ramBytes = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory

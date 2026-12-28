@@ -4,6 +4,7 @@ param(
     [string]$Config = 'Release',
     [ValidateSet('integrated','discrete','auto')][string[]]$Gpu = @('integrated','discrete'),
     [switch]$Million,
+    [string]$OutputIndex,
     [ValidateRange(30,1800)][int]$TimeoutSec = 300
 )
 $ErrorActionPreference = 'Stop'
@@ -13,6 +14,7 @@ if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Build ZKSceneBenchma
 $out = Join-Path $Build ("Testing/F01-07-11/{0}-{1}-{2}" -f $Config,(Get-Date -Format yyyyMMdd-HHmmss),$PID)
 New-Item -ItemType Directory -Path $out | Out-Null
 Write-Host $out
+if ($OutputIndex) { $out | Out-File -LiteralPath $OutputIndex -Encoding UTF8 -NoClobber }
 $old = @{}
 $rows = @()
 $failures = 0
@@ -62,7 +64,8 @@ try {
                 if (!$r.passed -or $r.centerId -ne '0' -or $r.rebuiltBlocks -ne 1 -or $r.dragToFrameMs.raw.Count -ne 40) {
                     throw 'missing motion, picking or editing evidence'
                 }
-                if ($v.quality -ne $expected -or $v.samples -notin 1,2,4 -or $v.samples -gt $v.targetSamples -or
+                if ($expected -notin 0,1,2,3 -or $v.targetSamples -ne @(1,1,2,4)[$expected] -or
+                    $v.quality -ne $expected -or $v.samples -notin 1,2,4 -or $v.samples -gt $v.targetSamples -or
                     $v.atmosphere -ne ($expected -gt 0) -or $v.shadowTriangles -ne 0) { throw 'invalid quality policy' }
                 if ($adapter -ne 'auto' -and $adapter -ne $v.gpuType) { throw 'adapter fallback, requested GPU not verified' }
                 $row.result = 'PASS'

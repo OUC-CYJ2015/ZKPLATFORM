@@ -67,7 +67,7 @@ if ($ProbeOnly) {
 } else {
     $Build = (Resolve-Path -LiteralPath $Build).Path
     $suite = if ($FocusRegression) { 'F01-03-07' } else { 'F01-03-06' }
-    $dir = Join-Path $Build "Testing/$suite/$tag"
+    $dir = if ($ReportDir) { [IO.Path]::GetFullPath($ReportDir) } else { Join-Path $Build "Testing/$suite/$tag" }
 }
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 Write-Host "Report directory $dir"
