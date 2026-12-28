@@ -33,9 +33,14 @@ int main()
     auto stable = first.blocks.value(grid.locations.value(c.id)).batch;
     CHECK(model.select("b") && first.sync(model,layers));
     CHECK(first.highlight && first.rebuilt==0 && first.reused==2);
+    CHECK(first.selectedBounds.valid() && first.selectedBounds.min.z==1.5 && first.selectedBounds.max.z==2.5);
+    auto ray=vsg::LineSegmentIntersector::create(vsg::dvec3(-4,0,10),vsg::dvec3(-4,0,-10));
+    double ratio=0;
+    CHECK(first.pick(*ray,nullptr,&ratio)=="b" && std::abs(ratio-.375)<1.e-6);
     CHECK(model.select("a") && first.sync(model,layers));
     CHECK(first.selected=="a" && first.rebuilt==0 && equivalent(model,layers,first));
     CHECK(model.select({}) && first.sync(model,layers) && !first.highlight && first.rebuilt==0);
+    CHECK(!first.selectedBounds.valid());
     a.name="renamed";
     CHECK(model.applyPatch({a},{},{}) && first.sync(model,layers) && first.rebuilt==0);
     a.vertices[0].setX(1);
@@ -53,7 +58,7 @@ int main()
     CHECK(model.select("a") && first.sync(model,layers));
     a.visible=false;
     CHECK(model.update(a) && first.sync(model,layers) && !first.highlight && first.rebuilt==1);
-    CHECK(equivalent(model,layers,first));
+    CHECK(equivalent(model,layers,first) && !first.selectedBounds.valid());
     CHECK(layers.setVisible(a.layer,false) && first.sync(model,layers) && !first.root);
     CHECK(!first.visibleBounds().valid());
     CHECK(layers.setVisible(a.layer,true) && first.sync(model,layers) && equivalent(model,layers,first));

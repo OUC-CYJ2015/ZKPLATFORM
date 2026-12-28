@@ -26,6 +26,48 @@ static void drag(vsg::Trackball& ball, int y)
 
 int main()
 {
+    for (double aspect : {.5,1.,2.}) {
+        auto cam=camera(aspect);
+        auto look=cam->viewMatrix.cast<vsg::LookAt>();
+        auto projection=ViewProjection::create(look,aspect);
+        cam->projectionMatrix=projection;
+        auto ball=CameraController::create(cam,1,false);
+        auto ndc=[&](vsg::dvec3 p){ return projection->transform()*(look->transform()*p); };
+        const auto flat=ball->targetPlane(.42,-.3);
+        CHECK(std::abs(ndc(flat).x-.42)<1.e-9);
+        CHECK(ball->setParallel(true));
+        CHECK(std::abs(ndc(flat).x-.42)<1.e-9 && std::abs(ndc(flat).y+.3)<1.e-9);
+        for (bool mode:{true,false}) {
+            ball->reset();
+            CHECK(ball->setParallel(mode));
+            const auto anchor=flat+(look->eye-flat)*.15;
+            const auto start=ndc(anchor);
+            CHECK(ball->zoomAt(anchor,.18));
+            CHECK(std::abs(ndc(anchor).x-start.x)<1.e-9 && std::abs(ndc(anchor).y-start.y)<1.e-9);
+            CHECK(ball->zoomAt(anchor,-.18));
+            const auto eyeSpace=look->transform()*anchor;
+            ball->setPivot(anchor);
+            for (int i=0;i<20;++i) ball->rotate(.03,{0,1,0});
+            CHECK(vsg::length(look->transform()*anchor-eyeSpace)<1.e-8);
+            CHECK(std::abs(ndc(anchor).x-start.x)<1.e-8 && std::abs(ndc(anchor).y-start.y)<1.e-8);
+            CHECK(!ball->frameRegion(anchor,0.) && !ball->frameRegion(anchor,1.2));
+            const auto center=ball->targetPlane(-.45,.2);
+            const auto corner=ball->targetPlane(-.7,.45);
+            CHECK(ball->frameRegion(center,.25));
+            CHECK(std::abs(ndc(center).x)<1.e-9 && std::abs(ndc(center).y)<1.e-9);
+            CHECK(std::abs(ndc(corner).x+1)<1.e-9 && std::abs(ndc(corner).y-1)<1.e-9);
+            CHECK(ball->recoveries()==0);
+        }
+        ball->reset();
+        CHECK(ball->setParallel(true));
+        projection->changeExtent({400,400},{800,400});
+        CHECK(std::abs(ndc(flat).x-.21)<1.e-9);
+        auto other=camera(1.);
+        other->projectionMatrix=ViewProjection::create(other->viewMatrix.cast<vsg::LookAt>(),1.);
+        auto receiver=CameraController::create(other,2,false);
+        CHECK(receiver->copyView(*ball) && receiver->parallel());
+        CHECK(ball->setParallel(false) && receiver->parallel());
+    }
     auto source=camera(1.), target=camera(2.);
     auto a=CameraController::create(source,1,false), b=CameraController::create(target,2,false);
     CHECK(!a->orient({0,0,0},{0,1,0}) && !a->orient({0,0,1},{0,0,1}));

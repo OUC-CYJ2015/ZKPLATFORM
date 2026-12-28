@@ -246,6 +246,20 @@ void ZKMainWindow::setupRibbonViewPage()
     if (auto* views=findChild<QMenu*>("zk.menu.standard_views")) navigation->addSmallMenu(views);
     if (auto* cube=findChild<QMenu*>("zk.menu.viewcube")) navigation->addSmallMenu(cube);
 
+    m_parallel=new QAction(tr("正交投影"),this);
+    m_parallel->setObjectName("zk.action.orthographic");
+    m_parallel->setCheckable(true);
+    m_parallel->setToolTip(tr("勾选使用正交投影，取消勾选恢复透视投影"));
+    navigation->addSmallAction(m_parallel);
+    m_windowZoom=new QAction(tr("框选缩放"),this);
+    m_windowZoom->setObjectName("zk.action.zoom_window");
+    m_windowZoom->setToolTip(tr("在当前三维视口拖出矩形，右键或 Esc 取消"));
+    navigation->addSmallAction(m_windowZoom);
+    m_fitSelection=new QAction(tr("定位选中对象"),this);
+    m_fitSelection->setObjectName("zk.action.fit_selection");
+    m_fitSelection->setToolTip(tr("保持观察方向，将当前选中的可见对象放到视口中心"));
+    navigation->addSmallAction(m_fitSelection);
+
     m_resetCamera = new QAction(tr("视图复位"), this);
     m_resetCamera->setObjectName(QStringLiteral("zk.action.reset_camera"));
     m_resetCamera->setToolTip(tr("恢复初始相机（视口内 Home）"));
@@ -499,6 +513,9 @@ void ZKMainWindow::retranslateUi()
 	if (m_actionTileViewports) m_actionTileViewports->setText(tr("平铺视口"));
 	if (m_actionCascadeViewports) m_actionCascadeViewports->setText(tr("层叠视口"));
 	if (m_resetCamera) m_resetCamera->setText(tr("视图复位"));
+    if (m_parallel) m_parallel->setText(tr("正交投影"));
+    if (m_windowZoom) m_windowZoom->setText(tr("框选缩放"));
+    if (m_fitSelection) m_fitSelection->setText(tr("定位选中对象"));
     if (m_fitScene) m_fitScene->setText(tr("全景显示"));
     if (m_actionSyncCamera) m_actionSyncCamera->setText(tr("同步视图"));
 	if (m_actionThemeLight) m_actionThemeLight->setText(tr("明亮主题"));
@@ -741,6 +758,24 @@ void ZKMainWindow::setupConnections()
         auto* sub = currentRenderViewport();
         if (auto* view = sub ? qobject_cast<RenderViewWidget*>(sub->widget()) : nullptr)
             view->resetCamera();
+    });
+    auto active3D=[this]() -> RenderViewWidget* {
+        auto* sub=currentRenderViewport();
+        return sub ? qobject_cast<RenderViewWidget*>(sub->widget()) : nullptr;
+    };
+    connect(m_parallel,&QAction::triggered,this,[this,active3D](bool enabled) {
+        auto* view=active3D();
+        if (!view || !view->setOrthographic(enabled)) {
+            m_parallel->setChecked(view && view->isOrthographic());
+            setStatusText(tr("当前视口无法切换投影"));
+        } else setStatusText(enabled ? tr("正交投影") : tr("透视投影"));
+    });
+    connect(m_windowZoom,&QAction::triggered,this,[active3D] {
+        if (auto* view=active3D()) view->beginWindowZoom();
+    });
+    connect(m_fitSelection,&QAction::triggered,this,[this,active3D] {
+        if (auto* view=active3D())
+            setStatusText(view->fitSelection() ? tr("已定位选中对象") : tr("请先选择可见对象，或等待场景更新完成"));
     });
     connect(m_fitScene, &QAction::triggered, this, [this] {
         auto* sub = currentRenderViewport();
@@ -1106,6 +1141,10 @@ void ZKMainWindow::syncViewportUi()
 	auto* view = target ? qobject_cast<RenderViewWidget*>(target->widget()) : nullptr;
 	m_resetCamera->setEnabled(view != nullptr);
     m_fitScene->setEnabled(view != nullptr);
+    m_parallel->setEnabled(view != nullptr);
+    m_parallel->setChecked(view && view->isOrthographic());
+    m_windowZoom->setEnabled(view != nullptr);
+    m_fitSelection->setEnabled(view != nullptr);
     if (m_actionSyncCamera) m_actionSyncCamera->setEnabled(view && m_renderViewIds.size()>1);
     if (auto* views=findChild<QMenu*>("zk.menu.standard_views")) views->setEnabled(view!=nullptr);
     const auto preset = m_backgrounds.value(target, RenderBackgroundPreset::Black);

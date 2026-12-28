@@ -86,17 +86,21 @@ public:
                 continue;
             }
             if (detail && block.coarse && !block.selected) {
-                // Use the closest depth and largest cylinder radius in this
-                // block. An eye-plane crossing always keeps full geometry.
-                const auto center = (block.box.max+block.box.min)*0.5;
-                const auto eye = modelView*center;
-                const double extent = vsg::length(block.box.max-center);
-                const double depth = -eye.z-extent;
                 const double limit = lodPixels + (block.distant ? 2. : 0.);
-                const double lateral = std::hypot(eye.x,eye.y)+extent;
-                block.distant = height>0. && depth>0. &&
-                    height*std::abs(projection[1][1])*block.radius*std::hypot(depth,lateral)
-                        < limit*depth*depth;
+                const double pixels = height*std::abs(projection[1][1])*block.radius;
+                if (projection[3][3]==1.) {
+                    // Parallel projection has constant world units per pixel.
+                    block.distant = height>0. && pixels<limit;
+                } else {
+                    // A perspective eye-plane crossing keeps full geometry.
+                    const auto center = (block.box.max+block.box.min)*0.5;
+                    const auto eye = modelView*center;
+                    const double extent = vsg::length(block.box.max-center);
+                    const double depth = -eye.z-extent;
+                    const double lateral = std::hypot(eye.x,eye.y)+extent;
+                    block.distant = height>0. && depth>0. &&
+                        pixels*std::hypot(depth,lateral)<limit*depth*depth;
+                }
             }
             visible.push_back(block.distant ? block.coarse : block.full);
             stats.draws += block.draws;

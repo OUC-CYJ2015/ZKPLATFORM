@@ -13,6 +13,7 @@
 #include <QMdiArea>
 #include <QMdiSubWindow>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QPointer>
 #include <QTableWidget>
 #include <QTimer>
@@ -158,6 +159,50 @@ int main(int argc, char** argv)
         a->resetCamera();
         CHECK(b->cameraDiagnostics()==copied && a->cameraDiagnostics()==home);
         CHECK(a->sceneRevision()==revision && b->sceneRevision()==revision);
+        auto* parallel=frame.findChild<QAction*>("zk.action.orthographic");
+        auto* windowZoom=frame.findChild<QAction*>("zk.action.zoom_window");
+        auto* locate=frame.findChild<QAction*>("zk.action.fit_selection");
+        CHECK(parallel && windowZoom && locate && !a->fitSelection());
+        parallel->trigger();
+        CHECK(a->isOrthographic() && !b->isOrthographic());
+        sync->trigger();
+        CHECK(b->isOrthographic());
+        const QPointF p(input->width()*.25,input->height()*.25);
+        const auto before=a->cameraDiagnostics();
+        windowZoom->trigger();
+        sendMouse(input,QEvent::MouseButtonPress,p);
+        sendMouse(input,QEvent::MouseMove,p*3);
+        QKeyEvent cancel(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+        QCoreApplication::sendEvent(input,&cancel);
+        sendMouse(input,QEvent::MouseButtonRelease,p*3);
+        CHECK(a->cameraDiagnostics()==before);
+        windowZoom->trigger();
+        sendMouse(input,QEvent::MouseButtonPress,p*3);
+        sendMouse(input,QEvent::MouseMove,p);
+        sendMouse(input,QEvent::MouseButtonRelease,p);
+        CHECK(qAbs(a->cameraDiagnostics().value("distance").toDouble()-
+                   before.value("distance").toDouble()*.5)<1.e-7);
+        const auto framed=a->cameraDiagnostics();
+        QWheelEvent wheel(p,input->mapToGlobal(p.toPoint()),{},QPoint(0,120),
+                          Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
+        QCoreApplication::sendEvent(input,&wheel);
+        CHECK(a->cameraDiagnostics().value("distance").toDouble()<framed.value("distance").toDouble());
+        CHECK(b->cameraDiagnostics()==before && a->sceneRevision()==revision);
+        parallel->trigger();
+        CHECK(!a->isOrthographic() && b->isOrthographic());
+        a->resetCamera();
+        auto* demo=frame.findChild<QAction*>("zk.action.scene_example");
+        CHECK(demo);
+        demo->trigger();
+        CHECK(waitFor([&]{return a->objectAt(a->rect().center())=="demo.building";}));
+        const auto loaded=a->sceneRevision();
+        sendMouse(input,QEvent::MouseButtonPress,p*2);
+        sendMouse(input,QEvent::MouseButtonRelease,p*2);
+        CHECK(waitFor([&]{return a->sceneRevision()!=loaded;}));
+        const auto selected=a->sceneRevision();
+        locate->trigger();
+        CHECK(a->cameraDiagnostics()!=home && a->sceneRevision()==selected);
+        CHECK(a->objectAt(a->rect().center())=="demo.building");
         return 0;
     }
     if (app.arguments().contains("--camera")) {

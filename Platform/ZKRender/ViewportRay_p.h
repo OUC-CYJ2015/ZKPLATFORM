@@ -11,7 +11,8 @@ namespace ZKRender
 // Coordinates are relative to the full embedded input window. Normalize against
 // the logical extent so even a rounded swapchain extent preserves its midpoint.
 inline vsg::ref_ptr<vsg::LineSegmentIntersector> viewportRay(
-    const vsg::Camera& camera, QPointF pos, QSize logical)
+    const vsg::Camera& camera, QPointF pos, QSize logical,
+    vsg::dvec3* nearPoint=nullptr,vsg::dvec3* farPoint=nullptr)
 {
     if (logical.isEmpty() || !(pos.x() >= 0 && pos.x() < logical.width() &&
                               pos.y() >= 0 && pos.y() < logical.height())) return {};
@@ -27,6 +28,8 @@ inline vsg::ref_ptr<vsg::LineSegmentIntersector> viewportRay(
     const auto unproject = vsg::inverse(camera.viewMatrix->transform()) * vsg::inverse(projection);
     const auto start = unproject * vsg::dvec3(x,y,reverse ? vp.maxDepth : vp.minDepth);
     const auto end = unproject * vsg::dvec3(x,y,reverse ? vp.minDepth : vp.maxDepth);
+    if (nearPoint) *nearPoint=start;
+    if (farPoint) *farPoint=end;
     return vsg::LineSegmentIntersector::create(start,end);
 }
 }

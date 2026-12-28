@@ -44,6 +44,10 @@ public:
     bool standardView(int x,int y,int z);
     void resetCamera();
     bool fitScene();
+    bool fitSelection();
+    bool isOrthographic() const;
+    bool setOrthographic(bool enabled);
+    void beginWindowZoom();
     QJsonObject cameraDiagnostics() const;
     // GUI thread only. The host owns the filter, the viewport owns the input window.
     void installInputEventFilter(QObject* filter);

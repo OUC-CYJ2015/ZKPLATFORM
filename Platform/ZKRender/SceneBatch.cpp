@@ -608,7 +608,7 @@ static void indexedClosest(const SceneBatch& batch, vsg::LineSegmentIntersector&
     });
 }
 
-QString ChunkScene::pick(vsg::LineSegmentIntersector& ray, PickStats* out) const
+QString ChunkScene::pick(vsg::LineSegmentIntersector& ray, PickStats* out, double* ratio) const
 {
     PickStats stats;
     QString id;
@@ -622,6 +622,7 @@ QString ChunkScene::pick(vsg::LineSegmentIntersector& ray, PickStats* out) const
         for (const auto& block : blocks) closest(*block.batch,ray,id,distance);
     }
     if (out) *out = stats;
+    if (ratio) *ratio=distance;
     return id;
 }
 // GUI thread only. A cache entry is published only after transfer and viewport
@@ -806,10 +807,21 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
         auto old = blocks.constFind(owner.value());
         if (compatible && selected==id && old!=blocks.cend() && old->version==grid.cells.value(owner.value()).version) {
             next.highlight = highlight;
+            next.selectedBounds = selectedBounds;
         } else {
             QSet<QString> one{id};
-            next.highlight = buildRange(model,layers,pipeline.get(),&one,true,next.library.get()).graph;
-            if (next.highlight) uploads->addChild(next.highlight);
+            const auto picked=buildRange(model,layers,pipeline.get(),&one,true,next.library.get());
+            next.highlight=picked.graph;
+            if (next.highlight) {
+                // BVH spheres deliberately overestimate instance extents. Frame the
+                // selected geometry itself, without expanding any other instance.
+                if (picked.instances) {
+                    Mesh mesh;
+                    mesh.append(*model.objects().constFind(id),true);
+                    for (const auto& p:mesh.positions) next.selectedBounds.add(p);
+                } else next.selectedBounds=ObjectIndex(picked).bounds;
+                uploads->addChild(next.highlight);
+            }
         }
     }
 

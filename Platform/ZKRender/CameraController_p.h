@@ -5,9 +5,31 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <optional>
+#include <vsg/maths/transform.h>
 
 namespace ZKRender
 {
+// Keep one projection object across resizes. Both modes have identical
+// scale at the target plane. Reverse-Z is retained for picking and depth.
+class ViewProjection final : public vsg::Inherit<vsg::Perspective,ViewProjection>
+{
+public:
+    ViewProjection(vsg::ref_ptr<vsg::LookAt> view,double aspect)
+        : Inherit(45.,aspect,.1,1000.),look(view) {}
+    bool parallel=false;
+    vsg::dmat4 transform() const override
+    {
+        if (!parallel) return vsg::Perspective::transform();
+        const double h=vsg::length(look->eye-look->center)*std::tan(.5*vsg::radians(fieldOfViewY));
+        const double w=aspectRatio*h;
+        // Orthographic magnification must not cut through the foreground.
+        return vsg::orthographic(-w,w,-h,h,-farDistance,farDistance);
+    }
+private:
+    vsg::ref_ptr<vsg::LookAt> look;
+};
+
 // One controller per camera. No window or scene ownership here.
 class CameraController final : public vsg::Inherit<vsg::Trackball,CameraController>
 {
@@ -44,12 +66,76 @@ public:
 
     void reset()
     {
+        pivot.reset();
         setViewpoint(home,0.);
         reference = distance();
         projection->nearDistance = 0.1;
         projection->farDistance = 1000.;
         validate();
         report("home");
+    }
+
+    bool parallel() const
+    {
+        auto* p=projection->cast<ViewProjection>();
+        return p && p->parallel;
+    }
+
+    bool setParallel(bool enabled)
+    {
+        auto* p=projection->cast<ViewProjection>();
+        if (!p || !validate()) return false;
+        pivot.reset();
+        p->parallel=enabled;
+        return true;
+    }
+
+    void setPivot(std::optional<vsg::dvec3> hit)
+    {
+        pivot=hit && finite(*hit) ? hit : std::nullopt;
+    }
+
+    void rotate(double angle,const vsg::dvec3& axis) override
+    {
+        if (!pivot) { vsg::Trackball::rotate(angle,axis); return; }
+        if (!validate() || !finite(axis) || !std::isfinite(angle)) return;
+        // Conjugate the trackball's eye-space rotation about the picked point.
+        const auto view=_lookAt->transform();
+        const auto point=view * *pivot;
+        const auto m=vsg::inverse(view)*vsg::translate(point)*vsg::rotate(angle,axis)*
+                     vsg::translate(-point)*view;
+        const auto eye=m*_lookAt->eye;
+        _lookAt->up=vsg::normalize(m*(_lookAt->eye+_lookAt->up)-eye);
+        _lookAt->center=m*_lookAt->center;
+        _lookAt->eye=eye;
+        validate();
+    }
+
+    // For a background pixel, intersect its ray with the target plane.
+    vsg::dvec3 targetPlane(double ndcX,double ndcY) const
+    {
+        const auto m=projection->transform();
+        const auto depth=(m*vsg::dvec3(0.,0.,-distance())).z;
+        return vsg::inverse(_lookAt->transform())*(vsg::inverse(m)*vsg::dvec3(ndcX,ndcY,depth));
+    }
+
+    bool zoomAt(vsg::dvec3 anchor,double ratio)
+    {
+        if (!validate() || !finite(anchor) || !std::isfinite(ratio)) return false;
+        const double scale=scaledDistance(ratio)/distance();
+        auto center=anchor+(_lookAt->center-anchor)*scale;
+        auto eye=anchor+(_lookAt->eye-anchor)*scale;
+        return move(eye,center);
+    }
+
+    bool frameRegion(vsg::dvec3 anchor,double fraction)
+    {
+        if (!validate() || !finite(anchor) || !(fraction>0. && fraction<=1.)) return false;
+        const auto back=(_lookAt->eye-_lookAt->center)/distance();
+        const double depth=parallel() ? distance() : vsg::dot(_lookAt->eye-anchor,back);
+        if (!(depth>0.)) return false;
+        const double d=std::clamp(depth*fraction,reference*.001,reference*100.);
+        return move(anchor+back*d,anchor);
     }
 
     bool fit(const vsg::dbox& box)
@@ -64,6 +150,7 @@ public:
         const auto eye = center+vsg::normalize(_lookAt->eye-_lookAt->center)*d;
         if (!finite(center) || !finite(eye) || !(vsg::length(eye-center)>0.)) return false;
         setViewpoint(vsg::LookAt::create(eye,center,_lookAt->up),0.);
+        pivot.reset();
         reference = d;
         clip();
         const bool ok = validate();
@@ -74,6 +161,8 @@ public:
     bool copyView(const CameraController& source)
     {
         if (&source==this) return false;
+        if ((parallel()!=source.parallel()) && !setParallel(source.parallel())) return false;
+        pivot.reset();
         setViewpoint(vsg::LookAt::create(*source._lookAt),0.);
         reference=source.reference;
         projection->fieldOfViewY=source.projection->fieldOfViewY;
@@ -88,6 +177,7 @@ public:
         back = vsg::normalize(back);
         const auto right = vsg::cross(up,back);
         if (!(vsg::length(right)>1.e-8)) return false;
+        pivot.reset();
         const auto center = _lookAt->center;
         const auto eye = center+back*distance();
         if (!finite(eye) || eye==center) return false;
@@ -101,8 +191,7 @@ public:
         // Linear VSG zoom reaches the pivot at ratio=1 and reverses beyond it.
         // Exponential scaling also makes split and coalesced drags comparable.
         const double d = distance();
-        const double next = std::clamp(d*std::exp(-std::clamp(ratio,-8.,8.)),
-                                       reference*0.001,reference*100.);
+        const double next=scaledDistance(ratio);
         _lookAt->eye = _lookAt->center + (_lookAt->eye-_lookAt->center)*(next/d);
         clip();
         validate();
@@ -142,6 +231,20 @@ public:
     }
 
 private:
+    std::optional<vsg::dvec3> pivot;
+
+    double scaledDistance(double ratio) const
+    {
+        return std::clamp(distance()*std::exp(-std::clamp(ratio,-8.,8.)),reference*.001,reference*100.);
+    }
+    bool move(vsg::dvec3 eye,vsg::dvec3 center)
+    {
+        if (!finite(eye) || !finite(center) || !(vsg::length(eye-center)>0.)) return false;
+        pivot.reset();
+        setViewpoint(vsg::LookAt::create(eye,center,_lookAt->up),0.);
+        clip();
+        return validate();
+    }
     static bool finite(const vsg::dvec3& v)
     {
         return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);

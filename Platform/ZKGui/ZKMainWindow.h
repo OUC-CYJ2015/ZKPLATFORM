@@ -117,6 +117,9 @@ private:
 	QAction* m_actionSyncCamera;
     QAction* m_resetCamera = nullptr;
     QAction* m_fitScene = nullptr;
+    QAction* m_parallel = nullptr;
+    QAction* m_windowZoom = nullptr;
+    QAction* m_fitSelection = nullptr;
 	QAction* m_actionThemeLight;
 	QAction* m_actionThemeDark;
 	QAction* m_actionBackgroundBlack;

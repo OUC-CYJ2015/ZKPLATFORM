@@ -72,6 +72,7 @@ struct ChunkScene
     vsg::ref_ptr<SceneDisplay> display(vsg::ref_ptr<vsg::Camera> camera, bool cull, bool lod) const;
     vsg::dbox visibleBounds() const;
     GeometryStats stats(bool changedOnly = false) const;
+    vsg::dbox selectedBounds;
     QString selected;
     quint64 revision = 0;
     QSet<const SceneBatch*> changed;
@@ -84,6 +85,6 @@ struct ChunkScene
     int reused = 0;
     using Prepare = std::function<bool(vsg::ref_ptr<vsg::Group>)>;
     bool sync(const SceneModel& model, const SceneLayers& layers, const Prepare& prepare = {});
-    QString pick(vsg::LineSegmentIntersector& ray, PickStats* out = nullptr) const;
+    QString pick(vsg::LineSegmentIntersector& ray, PickStats* out = nullptr, double* ratio = nullptr) const;
 };
 }

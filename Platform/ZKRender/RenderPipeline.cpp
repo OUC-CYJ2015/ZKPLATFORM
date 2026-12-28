@@ -28,10 +28,10 @@ void RenderPipeline::initialize(vsg::ref_ptr<vsg::Window> window)
     const auto extent = window->extent2D();
     const auto width = extent.width ? extent.width : 960u;
     const auto height = extent.height ? extent.height : 600u;
-    auto perspective = vsg::Perspective::create(
-        45.0, static_cast<double>(width) / static_cast<double>(height), 0.1, 1000.0);
+    auto look=homeView();
+    auto projection=ViewProjection::create(look,double(width)/height);
     m_camera = vsg::Camera::create(
-        perspective, homeView(), vsg::ViewportState::create(VkExtent2D{width, height}));
+        projection, look, vsg::ViewportState::create(VkExtent2D{width, height}));
 
     m_layers.replace(SceneLayer::Atmosphere,skyGradient());
     m_root->addChild(m_layers.root());
@@ -183,6 +183,61 @@ QString RenderPipeline::pick(QPointF pos, QSize logical) const
     return ray ? m_batch.pick(*ray) : QString{};
 }
 
+std::optional<vsg::dvec3> RenderPipeline::surface(QPointF pos,QSize logical) const
+{
+    if (!ready() || !m_batch.root) return {};
+    vsg::dvec3 a,b;
+    auto ray=viewportRay(*m_camera,pos,logical,&a,&b);
+    double ratio=2.;
+    if (!ray || m_batch.pick(*ray,nullptr,&ratio).isEmpty() || !(ratio>=0. && ratio<=1.)) return {};
+    return a+(b-a)*ratio;
+}
+
+vsg::dvec3 RenderPipeline::anchor(QPointF pos,QSize logical,bool synced) const
+{
+    if (synced) {
+        if (auto point=surface(pos,logical)) return *point;
+    }
+    return m_trackball->targetPlane(2.*pos.x()/logical.width()-1.,2.*pos.y()/logical.height()-1.);
+}
+
+void RenderPipeline::beginOrbit(QPointF pos,QSize logical,bool synced)
+{
+    if (ready()) m_trackball->setPivot(synced ? surface(pos,logical) : std::nullopt);
+}
+
+bool RenderPipeline::zoomAt(QPointF pos,QSize logical,double ratio,bool synced)
+{
+    if (!ready() || logical.isEmpty() || !QRectF(QPointF(),logical).contains(pos)) return false;
+    if (!m_trackball->zoomAt(anchor(pos,logical,synced),ratio)) return false;
+    m_viewer->request();
+    return true;
+}
+
+bool RenderPipeline::zoomWindow(QRectF rect,QSize logical,bool synced)
+{
+    rect=rect.normalized().intersected(QRectF(QPointF(),logical));
+    if (!ready() || logical.isEmpty() || rect.width()<5 || rect.height()<5) return false;
+    const double fraction=qMax(rect.width()/logical.width(),rect.height()/logical.height());
+    if (!m_trackball->frameRegion(anchor(rect.center(),logical,synced),fraction)) return false;
+    m_viewer->request();
+    return true;
+}
+
+bool RenderPipeline::setParallel(bool enabled)
+{
+    if (!ready() || !m_trackball->setParallel(enabled)) return false;
+    m_viewer->request();
+    return true;
+}
+
+bool RenderPipeline::fitSelection()
+{
+    if (!ready() || !m_trackball->fit(m_batch.selectedBounds)) return false;
+    m_viewer->request();
+    return true;
+}
+
 bool RenderPipeline::setVisible(SceneLayer layer, bool visible)
 {
     if (!ready() || !m_layers.setVisible(layer, visible)) return false;
@@ -237,7 +292,7 @@ QJsonObject RenderPipeline::cameraDiagnostics() const
     const auto& p = *m_camera->projectionMatrix.cast<vsg::Perspective>();
     auto xyz = [](const vsg::dvec3& v) { return QJsonArray{v.x,v.y,v.z}; };
     return {{"eye",xyz(look.eye)},{"center",xyz(look.center)},{"up",xyz(look.up)},
-            {"distance",m_trackball->distance()},{"near",p.nearDistance},{"far",p.farDistance},
+            {"distance",m_trackball->distance()},{"orthographic",parallel()},{"near",parallel() ? -p.farDistance : p.nearDistance},{"far",p.farDistance},
             {"recoveries",int(m_trackball->recoveries())}};
 }
 

@@ -1,6 +1,7 @@
 #include "BenchmarkScene.h"
 #include "SceneBatch_p.h"
 #include "ViewportRay_p.h"
+#include "CameraController_p.h"
 #include <cstdio>
 
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#expr); return 1; } } while (false)
@@ -57,5 +58,25 @@ int main()
     const QPointF screen((ndc.x+1)*180,(ndc.y+1)*130);
     CHECK(batch.pick(*viewportRay(*camera,screen,size))=="offset");
     CHECK(batch.pick(*viewportRay(*camera,center,size)).isEmpty());
+    ChunkScene chunks;
+    CHECK(chunks.sync(model,SceneLayers{}));
+    auto look=camera->viewMatrix.cast<vsg::LookAt>();
+    auto projection=ViewProjection::create(look,360./260);
+    camera->projectionMatrix=projection;
+    auto ball=CameraController::create(camera,1,false);
+    for (bool mode:{false,true}) {
+        ball->reset();
+        CHECK(ball->setParallel(mode));
+        const auto projected=projection->transform()*(look->transform()*vsg::dvec3(1,0,1));
+        const QPointF pos((projected.x+1)*180,(projected.y+1)*130);
+        vsg::dvec3 a,b;
+        auto ray=viewportRay(*camera,pos,size,&a,&b);
+        double ratio=2.;
+        CHECK(ray && chunks.pick(*ray,nullptr,&ratio)=="offset");
+        const auto point=a+(b-a)*ratio;
+        CHECK(vsg::length(point-vsg::dvec3(1,0,1))<.0021);
+        CHECK(ball->zoomAt(point,.35));
+        CHECK(chunks.pick(*viewportRay(*camera,pos,size))=="offset");
+    }
     return 0;
 }

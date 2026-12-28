@@ -63,6 +63,19 @@ int main()
     cylinder.radius = .05f;
     cylinder.size.setZ(.2f);
     CHECK(model.replaceAll({cylinder},{}) && scene.sync(model,layers));
+    auto ortho=camera(10.);
+    auto parallel=vsg::Orthographic::create(-8.,8.,-8.,8.,.01,1000.);
+    ortho->projectionMatrix=parallel;
+    auto fixed=scene.display(ortho,true,true);
+    for (double depth:{1.,200.}) {
+        ortho->viewMatrix.cast<vsg::LookAt>()->eye.z=depth;
+        fixed->update();
+        CHECK(fixed->stats.reduced==1);
+    }
+    parallel->top=parallel->right=2.;
+    parallel->bottom=parallel->left=-2.;
+    fixed->update();
+    CHECK(fixed->stats.reduced==0);
     auto view = scene.display(cam,true,true);
     auto eye = cam->viewMatrix.cast<vsg::LookAt>();
     auto change = [&](double z) { eye->eye.z=z; view->update(); return view->stats.reduced; };

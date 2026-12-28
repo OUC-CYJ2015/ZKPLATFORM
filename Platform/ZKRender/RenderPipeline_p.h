@@ -40,10 +40,18 @@ public:
     bool orient(QQuaternion rotation);
     void resetCamera();
     bool fitScene();
+    bool fitSelection();
+    bool parallel() const { return ready() && m_trackball->parallel(); }
+    bool setParallel(bool enabled);
+    void beginOrbit(QPointF pos,QSize logical,bool synced);
+    bool zoomAt(QPointF pos,QSize logical,double ratio,bool synced);
+    bool zoomWindow(QRectF rect,QSize logical,bool synced);
     QJsonObject cameraDiagnostics() const;
     bool setBackground(VkClearColorValue color);
 
 private:
+    std::optional<vsg::dvec3> surface(QPointF pos,QSize logical) const;
+    vsg::dvec3 anchor(QPointF pos,QSize logical,bool synced) const;
     void updateShadows(const SceneModel* scene);
     int m_shadowLimit = 0, m_shadowTriangles = 0;
     SceneObject m_lastShadow;

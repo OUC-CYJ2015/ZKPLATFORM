@@ -11,6 +11,8 @@
 #include <QEvent>
 #include <QApplication>
 #include <QMouseEvent>
+#include <QWheelEvent>
+#include <QRegion>
 #include <QKeyEvent>
 #include <QTimer>
 #include <QPointer>
@@ -21,6 +23,31 @@
 
 namespace
 {
+// A native, input-transparent outline above the embedded Vulkan window.
+class ZoomOutline final : public QRasterWindow
+{
+public:
+    explicit ZoomOutline(QWindow* parent) : QRasterWindow(parent)
+    {
+        setFlags(Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus | Qt::FramelessWindowHint);
+    }
+    void display(QRect area)
+    {
+        if (area.width()<5 || area.height()<5) { hide(); return; }
+        setGeometry(area);
+        QRect outer(QPoint(),area.size());
+        setMask(QRegion(outer).subtracted(QRegion(outer.adjusted(2,2,-2,-2))));
+        show();
+        update();
+    }
+private:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.fillRect(QRect(QPoint(),size()),QColor("#38bcff"));
+    }
+};
+
 // vsgQt 0.4.0 assumes an adapter exists during native surface teardown.
 // Initialization can fail before Window::create returns one.
 class ViewportWindow final : public vsgQt::Window
@@ -97,6 +124,16 @@ struct RenderViewWidget::Impl
     double windowMs = 0, deviceMs = 0, pipelineMs = 0;
     bool pending = false;
     bool clicking = false;
+    bool framing=false, drawing=false;
+    QPointer<ZoomOutline> outline;
+    QCursor previousCursor;
+    void cancelFrame()
+    {
+        if (!framing) return;
+        framing=drawing=false;
+        if (outline) outline->hide();
+        if (input) input->setCursor(previousCursor);
+    }
     QPointF press;
 };
 
@@ -191,6 +228,7 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
 RenderViewWidget::~RenderViewWidget()
 {
     m_impl->pipeline.viewer()->afterFrame = {};
+    delete m_impl->outline.data();
     delete m_impl->cube.data();
     if (m_impl->input) m_impl->input->removeEventFilter(this);
 }
@@ -279,9 +317,30 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
     if (m_impl->cube && (event->type()==QEvent::MouseButtonPress ||
         event->type()==QEvent::Wheel || event->type()==QEvent::KeyPress))
         m_impl->cube->cancel();
+    const bool synced=sceneRevision()==m_impl->scene->revision();
+    const QSize logical=m_impl->input->size();
+    if (event->type()==QEvent::Hide || event->type()==QEvent::WindowDeactivate ||
+        event->type()==QEvent::Resize || (event->type()==QEvent::UngrabMouse && m_impl->drawing))
+        m_impl->cancelFrame();
+    if (m_impl->framing && event->type()==QEvent::KeyPress &&
+        static_cast<QKeyEvent*>(event)->key()==Qt::Key_Tab) m_impl->cancelFrame();
+    if (event->type()==QEvent::Wheel) {
+        auto* wheel=static_cast<QWheelEvent*>(event);
+        if (m_impl->framing) return true;
+        const double steps=wheel->angleDelta().y() ? wheel->angleDelta().y()/120. : wheel->pixelDelta().y()/100.;
+        if (steps!=0. && m_impl->pipeline.zoomAt(wheel->position(),logical,.18*steps,synced)) {
+            wheel->accept();
+            return true;
+        }
+    }
     if (event->type()==QEvent::KeyPress || event->type()==QEvent::KeyRelease ||
         event->type()==QEvent::ShortcutOverride) {
         auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key()==Qt::Key_Escape && m_impl->framing) {
+            if (event->type()==QEvent::KeyPress) m_impl->cancelFrame();
+            key->accept();
+            return true;
+        }
         if (key->key()==Qt::Key_Home &&
             (key->modifiers()==Qt::NoModifier || key->modifiers()==Qt::ShiftModifier)) {
             key->accept();
@@ -295,7 +354,23 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
     auto* mouse = dynamic_cast<QMouseEvent*>(event);
     if (!mouse) return false;
     const auto pos = mouse->position();
+    if (m_impl->framing) {
+        if (event->type()==QEvent::MouseButtonPress) {
+            if (mouse->button()!=Qt::LeftButton) { m_impl->cancelFrame(); return true; }
+            m_impl->press=pos;
+            m_impl->drawing=true;
+            m_impl->input->requestActivate();
+        } else if (m_impl->drawing && event->type()==QEvent::MouseMove) {
+            auto area=QRectF(m_impl->press,pos).normalized().intersected(QRectF(QPointF(),logical));
+            m_impl->outline->display(area.toAlignedRect());
+        } else if (m_impl->drawing && event->type()==QEvent::MouseButtonRelease) {
+            m_impl->cancelFrame();
+            m_impl->pipeline.zoomWindow(QRectF(m_impl->press,pos),logical,synced);
+        }
+        return true;
+    }
     if (event->type() == QEvent::MouseButtonPress) {
+        if (mouse->button()==Qt::LeftButton) m_impl->pipeline.beginOrbit(pos,logical,synced);
         m_impl->clicking = mouse->button() == Qt::LeftButton;
         m_impl->press = pos;
     } else if (m_impl->clicking) {
@@ -388,10 +463,46 @@ void RenderViewWidget::installInputEventFilter(QObject* filter)
     if (m_impl->cube) m_impl->cube->installEventFilter(filter);
 }
 
+void RenderViewWidget::beginWindowZoom()
+{
+    if (QThread::currentThread()!=thread() || !isReady() || !m_impl->input || !m_impl->scene) return;
+    if (m_impl->cube) m_impl->cube->cancel();
+    if (m_impl->framing) { m_impl->cancelFrame(); return; }
+    if (!m_impl->outline) m_impl->outline=new ZoomOutline(m_impl->input);
+    m_impl->previousCursor=m_impl->input->cursor();
+    m_impl->clicking=false;
+    m_impl->framing=true;
+    m_impl->input->setCursor(Qt::CrossCursor);
+    m_impl->input->requestActivate();
+}
+
+bool RenderViewWidget::fitSelection()
+{
+    if (QThread::currentThread()!=thread() || !m_impl->scene ||
+        sceneRevision()!=m_impl->scene->revision()) return false;
+    m_impl->cancelFrame();
+    if (m_impl->cube) m_impl->cube->cancel();
+    return m_impl->pipeline.fitSelection();
+}
+
+bool RenderViewWidget::isOrthographic() const
+{
+    return QThread::currentThread()==thread() && m_impl->pipeline.parallel();
+}
+
+bool RenderViewWidget::setOrthographic(bool enabled)
+{
+    if (QThread::currentThread()!=thread()) return false;
+    m_impl->cancelFrame();
+    if (m_impl->cube) m_impl->cube->cancel();
+    return m_impl->pipeline.setParallel(enabled);
+}
+
 bool RenderViewWidget::copyCameraFrom(const RenderViewWidget& source)
 {
     if (&source==this || QThread::currentThread()!=thread() || thread()!=source.thread()) return false;
     if (m_impl->cube) m_impl->cube->cancel();
+    m_impl->cancelFrame();
     return m_impl->pipeline.copyView(source.m_impl->pipeline);
 }
 
@@ -399,6 +510,7 @@ bool RenderViewWidget::standardView(int x,int y,int z)
 {
     if (QThread::currentThread()!=thread() || !isReady() || x<-1 || x>1 || y<-1 || y>1 ||
         z<-1 || z>1 || !(x || y || z)) return false;
+    m_impl->cancelFrame();
     const auto pose=ZKRender::Nav::standard({float(x),float(y),float(z)});
     if (!m_impl->cube) return m_impl->pipeline.orient(pose);
     m_impl->cube->change(pose,true);
@@ -409,6 +521,7 @@ void RenderViewWidget::resetCamera()
 {
     if (QThread::currentThread()!=thread()) return;
     if (m_impl->cube) m_impl->cube->cancel();
+    m_impl->cancelFrame();
     m_impl->pipeline.resetCamera();
 }
 
@@ -417,6 +530,7 @@ bool RenderViewWidget::fitScene()
     if (QThread::currentThread()!=thread() || !m_impl->scene ||
         sceneRevision()!=m_impl->scene->revision()) return false;
     if (m_impl->cube) m_impl->cube->cancel();
+    m_impl->cancelFrame();
     return m_impl->pipeline.fitScene();
 }
 
@@ -436,6 +550,7 @@ void RenderViewWidget::configureViewCube(const ZKRender::ViewCubeOptions& option
         cube->home=[this]{ resetCamera(); };
         cube->fit=[this]{ fitScene(); };
         cube->apply=[this](QQuaternion pose){
+            m_impl->cancelFrame();
             if (m_impl->pipeline.orient(pose) && m_impl->cube) m_impl->cube->sync(pose);
         };
         m_impl->pipeline.viewer()->afterFrame=[this]{
