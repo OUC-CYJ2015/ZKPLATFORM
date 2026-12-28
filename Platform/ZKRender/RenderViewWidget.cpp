@@ -8,6 +8,7 @@
 #include <vsg/vk/PhysicalDevice.h>
 #include <QDebug>
 #include <QElapsedTimer>
+#include "ViewHistory_p.h"
 #include <QEvent>
 #include <QApplication>
 #include <QMouseEvent>
@@ -123,6 +124,17 @@ struct RenderViewWidget::Impl
     QPointer<ZKRender::SceneModel> scene;
     double windowMs = 0, deviceMs = 0, pipelineMs = 0;
     bool pending = false;
+    ZKRender::ViewHistory history;
+    QElapsedTimer wheelBurst;
+    void checkpoint()
+    {
+        history.record(pipeline.viewState());
+        wheelBurst.invalidate();
+    }
+    int style=0;
+    double wheelScale=1.;
+    QPointF lastMouse;
+    bool customDrag=false;
     bool clicking = false;
     bool framing=false, drawing=false;
     QPointer<ZoomOutline> outline;
@@ -320,6 +332,11 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
     const bool synced=sceneRevision()==m_impl->scene->revision();
     const QSize logical=m_impl->input->size();
     if (event->type()==QEvent::Hide || event->type()==QEvent::WindowDeactivate ||
+        event->type()==QEvent::UngrabMouse) {
+        m_impl->customDrag=false;
+        m_impl->clicking=false;
+    }
+    if (event->type()==QEvent::Hide || event->type()==QEvent::WindowDeactivate ||
         event->type()==QEvent::Resize || (event->type()==QEvent::UngrabMouse && m_impl->drawing))
         m_impl->cancelFrame();
     if (m_impl->framing && event->type()==QEvent::KeyPress &&
@@ -328,7 +345,9 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
         auto* wheel=static_cast<QWheelEvent*>(event);
         if (m_impl->framing) return true;
         const double steps=wheel->angleDelta().y() ? wheel->angleDelta().y()/120. : wheel->pixelDelta().y()/100.;
-        if (steps!=0. && m_impl->pipeline.zoomAt(wheel->position(),logical,.18*steps,synced)) {
+        if (!m_impl->wheelBurst.isValid() || m_impl->wheelBurst.elapsed()>300) m_impl->checkpoint();
+        m_impl->wheelBurst.start();
+        if (steps!=0. && m_impl->pipeline.zoomAt(wheel->position(),logical,.18*steps*m_impl->wheelScale,synced)) {
             wheel->accept();
             return true;
         }
@@ -366,6 +385,33 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
         } else if (m_impl->drawing && event->type()==QEvent::MouseButtonRelease) {
             m_impl->cancelFrame();
             m_impl->pipeline.zoomWindow(QRectF(m_impl->press,pos),logical,synced);
+        }
+        return true;
+    }
+    const bool press=event->type()==QEvent::MouseButtonPress || event->type()==QEvent::MouseButtonDblClick;
+    if (press && !m_impl->customDrag) m_impl->checkpoint();
+    using ZKRender::MouseGesture;
+    const auto gesture=ZKRender::gesture(m_impl->style,mouse->buttons(),mouse->modifiers());
+    if (m_impl->customDrag || (press && gesture!=MouseGesture::Native)) {
+        if (press) {
+            m_impl->input->requestActivate();
+            m_impl->clicking=!m_impl->customDrag && gesture==MouseGesture::Select;
+            m_impl->customDrag=true;
+            m_impl->press=m_impl->lastMouse=pos;
+            if (gesture==MouseGesture::Orbit || gesture==MouseGesture::Pan)
+                m_impl->pipeline.beginOrbit(pos,logical,synced);
+        } else if (event->type()==QEvent::MouseMove) {
+            if ((pos-m_impl->press).manhattanLength()>=QApplication::startDragDistance())
+                m_impl->clicking=false;
+            if (gesture==MouseGesture::Pan || gesture==MouseGesture::Orbit)
+                m_impl->pipeline.dragView(pos-m_impl->lastMouse,logical.height(),gesture==MouseGesture::Orbit);
+            m_impl->lastMouse=pos;
+        } else if (event->type()==QEvent::MouseButtonRelease) {
+            if (m_impl->clicking && mouse->button()==Qt::LeftButton && synced)
+                m_impl->scene->select(objectAt(pos));
+            m_impl->clicking=false;
+            m_impl->customDrag=mouse->buttons()!=Qt::NoButton;
+            m_impl->lastMouse=pos;
         }
         return true;
     }
@@ -463,6 +509,43 @@ void RenderViewWidget::installInputEventFilter(QObject* filter)
     if (m_impl->cube) m_impl->cube->installEventFilter(filter);
 }
 
+QJsonObject RenderViewWidget::viewState() const
+{
+    return QThread::currentThread()==thread() ? m_impl->pipeline.viewState() : QJsonObject{};
+}
+
+bool RenderViewWidget::restoreView(const QJsonObject& state)
+{
+    if (QThread::currentThread()!=thread() || !isReady()) return false;
+    m_impl->cancelFrame();
+    if (m_impl->cube) m_impl->cube->cancel();
+    const auto before=viewState();
+    if (!m_impl->pipeline.restoreView(state)) return false;
+    m_impl->history.record(before);
+    m_impl->wheelBurst.invalidate();
+    return true;
+}
+
+bool RenderViewWidget::stepView(int delta)
+{
+    if (QThread::currentThread()!=thread() || !isReady()) return false;
+    m_impl->cancelFrame();
+    if (m_impl->cube) m_impl->cube->cancel();
+    m_impl->checkpoint();
+    if (!m_impl->history.canStep(delta)) return false;
+    if (m_impl->pipeline.restoreView(m_impl->history.step(delta))) return true;
+    m_impl->history.step(-delta);
+    return false;
+}
+
+void RenderViewWidget::setMouseNavigation(int style,bool reverse,double sensitivity)
+{
+    if (QThread::currentThread()!=thread()) return;
+    m_impl->style=qBound(0,style,2);
+    m_impl->wheelScale=(reverse ? -1. : 1.)*qBound(.25,sensitivity,3.);
+    m_impl->customDrag=m_impl->clicking=false;
+}
+
 void RenderViewWidget::beginWindowZoom()
 {
     if (QThread::currentThread()!=thread() || !isReady() || !m_impl->input || !m_impl->scene) return;
@@ -471,6 +554,7 @@ void RenderViewWidget::beginWindowZoom()
     if (!m_impl->outline) m_impl->outline=new ZoomOutline(m_impl->input);
     m_impl->previousCursor=m_impl->input->cursor();
     m_impl->clicking=false;
+    m_impl->checkpoint();
     m_impl->framing=true;
     m_impl->input->setCursor(Qt::CrossCursor);
     m_impl->input->requestActivate();
@@ -482,6 +566,7 @@ bool RenderViewWidget::fitSelection()
         sceneRevision()!=m_impl->scene->revision()) return false;
     m_impl->cancelFrame();
     if (m_impl->cube) m_impl->cube->cancel();
+    m_impl->checkpoint();
     return m_impl->pipeline.fitSelection();
 }
 
@@ -495,6 +580,7 @@ bool RenderViewWidget::setOrthographic(bool enabled)
     if (QThread::currentThread()!=thread()) return false;
     m_impl->cancelFrame();
     if (m_impl->cube) m_impl->cube->cancel();
+    m_impl->checkpoint();
     return m_impl->pipeline.setParallel(enabled);
 }
 
@@ -503,6 +589,7 @@ bool RenderViewWidget::copyCameraFrom(const RenderViewWidget& source)
     if (&source==this || QThread::currentThread()!=thread() || thread()!=source.thread()) return false;
     if (m_impl->cube) m_impl->cube->cancel();
     m_impl->cancelFrame();
+    m_impl->checkpoint();
     return m_impl->pipeline.copyView(source.m_impl->pipeline);
 }
 
@@ -511,6 +598,7 @@ bool RenderViewWidget::standardView(int x,int y,int z)
     if (QThread::currentThread()!=thread() || !isReady() || x<-1 || x>1 || y<-1 || y>1 ||
         z<-1 || z>1 || !(x || y || z)) return false;
     m_impl->cancelFrame();
+    m_impl->checkpoint();
     const auto pose=ZKRender::Nav::standard({float(x),float(y),float(z)});
     if (!m_impl->cube) return m_impl->pipeline.orient(pose);
     m_impl->cube->change(pose,true);
@@ -522,6 +610,7 @@ void RenderViewWidget::resetCamera()
     if (QThread::currentThread()!=thread()) return;
     if (m_impl->cube) m_impl->cube->cancel();
     m_impl->cancelFrame();
+    m_impl->checkpoint();
     m_impl->pipeline.resetCamera();
 }
 
@@ -531,6 +620,7 @@ bool RenderViewWidget::fitScene()
         sceneRevision()!=m_impl->scene->revision()) return false;
     if (m_impl->cube) m_impl->cube->cancel();
     m_impl->cancelFrame();
+    m_impl->checkpoint();
     return m_impl->pipeline.fitScene();
 }
 
@@ -547,8 +637,9 @@ void RenderViewWidget::configureViewCube(const ZKRender::ViewCubeOptions& option
         auto* cube = new ZKRender::ViewCubeWindow(m_impl->input);
         m_impl->cube=cube;
         if (m_impl->hostFilter) cube->installEventFilter(m_impl->hostFilter);
+        cube->started=[this]{ m_impl->checkpoint(); };
         cube->home=[this]{ resetCamera(); };
-        cube->fit=[this]{ fitScene(); };
+        cube->fit=[this]{ if (m_impl->scene && sceneRevision()==m_impl->scene->revision()) m_impl->pipeline.fitScene(); };
         cube->apply=[this](QQuaternion pose){
             m_impl->cancelFrame();
             if (m_impl->pipeline.orient(pose) && m_impl->cube) m_impl->cube->sync(pose);

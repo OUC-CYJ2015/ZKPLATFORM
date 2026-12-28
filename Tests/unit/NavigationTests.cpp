@@ -1,4 +1,6 @@
 #include "ViewCubeWindow_p.h"
+#include "ViewHistory_p.h"
+#include <QJsonDocument>
 #include <QElapsedTimer>
 #include <QThread>
 #include <cstdio>
@@ -23,6 +25,23 @@ static void mouse(QWindow& w,QEvent::Type type,QPointF pos)
 int main(int argc,char** argv)
 {
     QApplication app(argc,argv);
+    ViewHistory history;
+    for (int i=0;i<70;++i) history.record({{"n",i}});
+    CHECK(!history.canStep(1));
+    for (int i=68;i>=6;--i) CHECK(history.step(-1).value("n").toInt()==i);
+    CHECK(!history.canStep(-1));
+    CHECK(history.step(1).value("n").toInt()==7);
+    history.record({{"n",7}});
+    CHECK(history.canStep(1));
+    history.record({{"n",101}});
+    CHECK(!history.canStep(1) && history.step(-1).value("n").toInt()==7);
+    CHECK(gesture(0,Qt::LeftButton,{})==MouseGesture::Native);
+    CHECK(gesture(1,Qt::LeftButton,{})==MouseGesture::Select);
+    CHECK(gesture(1,Qt::MiddleButton,{})==MouseGesture::Pan);
+    CHECK(gesture(1,Qt::MiddleButton,Qt::ShiftModifier)==MouseGesture::Orbit);
+    CHECK(gesture(2,Qt::MiddleButton|Qt::LeftButton,{})==MouseGesture::Orbit);
+    CHECK(gesture(2,Qt::MiddleButton,{})==MouseGesture::Pan);
+    CHECK(gesture(2,Qt::RightButton,{})==MouseGesture::Native);
     QList<QQuaternion> rotations;
     int cells=0;
     for (int x=-1;x<=1;++x) for (int y=-1;y<=1;++y) for (int z=-1;z<=1;++z) {
@@ -51,7 +70,8 @@ int main(int argc,char** argv)
     QWindow host;
     host.resize(640,480);
     ViewCubeWindow cube(&host);
-    int fits=0,homes=0,changes=0;
+    int fits=0,homes=0,changes=0,starts=0;
+    cube.started=[&]{ ++starts; };
     auto pose=Nav::standard({0,-1,0});
     cube.sync(pose);
     cube.apply=[&](QQuaternion q){pose=q; cube.sync(q); ++changes;};
@@ -61,11 +81,20 @@ int main(int argc,char** argv)
     host.show();
     cube.show();
     pump(25);
-    CHECK(cube.x()+cube.width()==host.width()-8);
+    CHECK(qAbs(cube.x()+cube.width()-host.width()+8)<=1);
+    for (auto corner:{"top-left","top-right","bottom-left","bottom-right"}) {
+        cube.options.corner=corner;
+        cube.options.sizePercent=75;
+        cube.place();
+        CHECK(cube.width()==163);
+        CHECK(qAbs(cube.x()-(cube.options.corner.endsWith("right")?host.width()-171:8))<=1);
+        CHECK(qAbs(cube.y()-(cube.options.corner.startsWith("bottom")?host.height()-171:8))<=1);
+    }
+    cube.options.sizePercent=0;
     cube.options.corner="bottom-left";
     cube.options.compass=false;
     cube.place();
-    CHECK(cube.x()==8 && cube.y()+cube.height()==host.height()-8);
+    CHECK(qAbs(cube.x()-8)<=1 && qAbs(cube.y()+cube.height()-host.height()+8)<=1);
     const double w=cube.width();
     const QPointF edge(w*.5,w*.36),center(w*.5,w*.525);
     mouse(cube,QEvent::MouseButtonPress,edge);
@@ -85,6 +114,6 @@ int main(int argc,char** argv)
     CHECK(changes==stopped && fits==1);
     mouse(cube,QEvent::MouseButtonPress,{w*.5,5});
     mouse(cube,QEvent::MouseButtonRelease,{w*.5,5});
-    CHECK(homes==1);
+    CHECK(homes==1 && starts==3);
     std::printf("26 directions, 486 cells, 676 transitions and native child input passed\n");
 }

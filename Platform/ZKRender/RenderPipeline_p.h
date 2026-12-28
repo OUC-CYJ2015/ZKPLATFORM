@@ -47,6 +47,9 @@ public:
     bool zoomAt(QPointF pos,QSize logical,double ratio,bool synced);
     bool zoomWindow(QRectF rect,QSize logical,bool synced);
     QJsonObject cameraDiagnostics() const;
+    QJsonObject viewState() const;
+    bool restoreView(const QJsonObject& state);
+    void dragView(QPointF delta,int height,bool orbit);
     bool setBackground(VkClearColorValue color);
 
 private:

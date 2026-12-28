@@ -198,6 +198,44 @@ public:
         report("zoom");
     }
 
+    double zoomReference() const { return reference; }
+
+    bool restoreView(vsg::dvec3 eye,vsg::dvec3 center,vsg::dvec3 up,double ref,
+                     double nearZ,double farZ,bool ortho)
+    {
+        const auto d=vsg::length(eye-center);
+        if (!finite(eye) || !finite(center) || !finite(up) || !std::isfinite(d) ||
+            !(ref>0. && std::isfinite(ref) && nearZ>0. && nearZ<d && d<farZ && std::isfinite(farZ)) ||
+            !(std::abs(vsg::length(up)-1.)<1.e-5) ||
+            !(vsg::length(vsg::cross((eye-center)/d,up))>1.e-8)) return false;
+        if (ortho!=parallel() && !setParallel(ortho)) return false;
+        pivot.reset();
+        auto pose=vsg::LookAt::create(*_lookAt);
+        pose->eye=eye;
+        pose->center=center;
+        pose->up=up;
+        setViewpoint(pose,0.);
+        reference=ref;
+        projection->nearDistance=nearZ;
+        projection->farDistance=farZ;
+        return validate();
+    }
+
+    void dragView(double dx,double dy,bool orbit)
+    {
+        if (!validate()) return;
+        if (orbit) {
+            const double n=std::hypot(dx,dy);
+            if (n>0.) rotate(n*3.,{dy/n,dx/n,0.});
+        } else {
+            const auto back=(_lookAt->eye-_lookAt->center)/distance();
+            const auto right=vsg::normalize(vsg::cross(_lookAt->up,back));
+            const double span=2.*distance()*std::tan(vsg::radians(projection->fieldOfViewY)*.5);
+            const auto delta=(right*(-dx)+vsg::cross(back,right)*dy)*span;
+            move(_lookAt->eye+delta,_lookAt->center+delta);
+        }
+    }
+
     double distance() const { return vsg::length(_lookAt->eye-_lookAt->center); }
     unsigned recoveries() const { return restored; }
 

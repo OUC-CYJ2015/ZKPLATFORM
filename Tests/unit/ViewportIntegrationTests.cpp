@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QKeyEvent>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QMdiArea>
 #include <QMdiSubWindow>
 #include <QMouseEvent>
@@ -165,6 +166,17 @@ int main(int argc, char** argv)
         CHECK(parallel && windowZoom && locate && !a->fitSelection());
         parallel->trigger();
         CHECK(a->isOrthographic() && !b->isOrthographic());
+        auto* prev=frame.findChild<QAction*>("zk.action.previous_view");
+        auto* next=frame.findChild<QAction*>("zk.action.next_view");
+        CHECK(prev && next && frame.findChild<QAction*>("zk.action.mouse_navigation"));
+        const auto bookmark=QJsonDocument::fromJson(QJsonDocument(a->viewState()).toJson()).object();
+        prev->trigger();
+        CHECK(!a->isOrthographic() && !parallel->isChecked());
+        next->trigger();
+        CHECK(a->viewState()==bookmark && parallel->isChecked());
+        CHECK(!a->restoreView({}) && a->viewState()==bookmark);
+        CHECK(a->setOrthographic(false) && a->restoreView(bookmark));
+        CHECK(!a->stepView(1) && b->cameraDiagnostics()==copied);
         sync->trigger();
         CHECK(b->isOrthographic());
         const QPointF p(input->width()*.25,input->height()*.25);
@@ -183,11 +195,22 @@ int main(int argc, char** argv)
         CHECK(qAbs(a->cameraDiagnostics().value("distance").toDouble()-
                    before.value("distance").toDouble()*.5)<1.e-7);
         const auto framed=a->cameraDiagnostics();
+        a->setMouseNavigation(0,false,1.);
         QWheelEvent wheel(p,input->mapToGlobal(p.toPoint()),{},QPoint(0,120),
                           Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
         QCoreApplication::sendEvent(input,&wheel);
         CHECK(a->cameraDiagnostics().value("distance").toDouble()<framed.value("distance").toDouble());
         CHECK(b->cameraDiagnostics()==before && a->sceneRevision()==revision);
+        a->setMouseNavigation(1,true,1.);
+        const auto oldDistance=a->cameraDiagnostics().value("distance").toDouble();
+        QCoreApplication::sendEvent(input,&wheel);
+        CHECK(a->cameraDiagnostics().value("distance").toDouble()>oldDistance);
+        const auto oldCenter=a->cameraDiagnostics().value("center");
+        sendMouse(input,QEvent::MouseButtonPress,p,Qt::MiddleButton);
+        sendMouse(input,QEvent::MouseMove,p*1.25,Qt::MiddleButton);
+        sendMouse(input,QEvent::MouseButtonRelease,p*1.25,Qt::MiddleButton);
+        CHECK(a->cameraDiagnostics().value("center")!=oldCenter);
+        a->setMouseNavigation(0,false,1.);
         parallel->trigger();
         CHECK(!a->isOrthographic() && b->isOrthographic());
         a->resetCamera();

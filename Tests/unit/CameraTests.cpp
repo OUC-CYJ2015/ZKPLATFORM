@@ -33,6 +33,18 @@ int main()
         cam->projectionMatrix=projection;
         auto ball=CameraController::create(cam,1,false);
         auto ndc=[&](vsg::dvec3 p){ return projection->transform()*(look->transform()*p); };
+        const auto before=look->eye;
+        const auto up=look->up;
+        const auto center=look->center;
+        const double ref=ball->zoomReference();
+        ball->dragView(.1,0,false);
+        CHECK(look->center!=center && vsg::length(look->eye-before)>0.);
+        ball->dragView(.05,.1,true);
+        CHECK(!ball->restoreView(center,center,up,ref,.1,1000.,false));
+        CHECK(!ball->restoreView(before,center,up,ref,.1,-1.,false));
+        CHECK(ball->restoreView(before,center,up,ref,.1,1000.,true));
+        CHECK(look->eye==before && look->center==center && look->up==up && ball->parallel());
+        CHECK(ball->setParallel(false));
         const auto flat=ball->targetPlane(.42,-.3);
         CHECK(std::abs(ndc(flat).x-.42)<1.e-9);
         CHECK(ball->setParallel(true));

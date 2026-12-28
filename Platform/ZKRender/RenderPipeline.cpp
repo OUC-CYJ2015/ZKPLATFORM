@@ -296,6 +296,45 @@ QJsonObject RenderPipeline::cameraDiagnostics() const
             {"recoveries",int(m_trackball->recoveries())}};
 }
 
+QJsonObject RenderPipeline::viewState() const
+{
+    auto state=cameraDiagnostics();
+    if (state.isEmpty()) return {};
+    state.remove("recoveries");
+    state.remove("distance");
+    state["near"]=m_camera->projectionMatrix.cast<vsg::Perspective>()->nearDistance;
+    state["reference"]=m_trackball->zoomReference();
+    return state;
+}
+
+bool RenderPipeline::restoreView(const QJsonObject& state)
+{
+    if (!ready() || !state.value("orthographic").isBool()) return false;
+    auto vector=[&](const char* key,vsg::dvec3& v) {
+        const auto a=state.value(key).toArray();
+        if (a.size()!=3) return false;
+        for (int i=0;i<3;++i) {
+            if (!a.at(i).isDouble()) return false;
+            v[i]=a.at(i).toDouble();
+        }
+        return true;
+    };
+    vsg::dvec3 eye,center,up;
+    if (!vector("eye",eye) || !vector("center",center) || !vector("up",up) ||
+        !m_trackball->restoreView(eye,center,up,state.value("reference").toDouble(),
+            state.value("near").toDouble(),state.value("far").toDouble(),
+            state.value("orthographic").toBool())) return false;
+    m_viewer->request();
+    return true;
+}
+
+void RenderPipeline::dragView(QPointF delta,int height,bool orbit)
+{
+    if (!ready() || height<=0 || delta.isNull()) return;
+    m_trackball->dragView(delta.x()/height,delta.y()/height,orbit);
+    m_viewer->request();
+}
+
 bool RenderPipeline::setBackground(VkClearColorValue color)
 {
     if (!ready()) return false;

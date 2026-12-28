@@ -30,6 +30,10 @@
 #include <QHeaderView>
 #include <QListWidget>
 #include <QSettings>
+#include <QInputDialog>
+#include <QJsonDocument>
+#include <QDoubleSpinBox>
+#include <QCheckBox>
 #include <QCloseEvent>
 #include <QColor>
 #include <QBrush>
@@ -245,6 +249,22 @@ void ZKMainWindow::setupRibbonViewPage()
     auto* navigation=pageView->addPanel(tr("三维导航"));
     if (auto* views=findChild<QMenu*>("zk.menu.standard_views")) navigation->addSmallMenu(views);
     if (auto* cube=findChild<QMenu*>("zk.menu.viewcube")) navigation->addSmallMenu(cube);
+
+    auto* saved=pageView->addPanel(tr("视图记录"));
+    m_previousView=new QAction(tr("上一视图"),this);
+    m_previousView->setObjectName("zk.action.previous_view");
+    saved->addSmallAction(m_previousView);
+    m_nextView=new QAction(tr("下一视图"),this);
+    m_nextView->setObjectName("zk.action.next_view");
+    saved->addSmallAction(m_nextView);
+    m_bookmarks=new QMenu(tr("视图书签"),this);
+    m_bookmarks->setObjectName("zk.menu.bookmarks");
+    saved->addSmallMenu(m_bookmarks);
+    connect(m_bookmarks,&QMenu::aboutToShow,this,&ZKMainWindow::populateBookmarks);
+    auto* mouse=new QAction(tr("鼠标设置"),this);
+    mouse->setObjectName("zk.action.mouse_navigation");
+    navigation->addSmallAction(mouse);
+    connect(mouse,&QAction::triggered,this,&ZKMainWindow::configureMouseNavigation);
 
     m_parallel=new QAction(tr("正交投影"),this);
     m_parallel->setObjectName("zk.action.orthographic");
@@ -763,6 +783,15 @@ void ZKMainWindow::setupConnections()
         auto* sub=currentRenderViewport();
         return sub ? qobject_cast<RenderViewWidget*>(sub->widget()) : nullptr;
     };
+    auto step=[this,active3D](int delta) {
+        if (auto* view=active3D()) {
+            if (!view->stepView(delta)) setStatusText(delta<0 ? tr("已到最早视图") : tr("已到最新视图"));
+            else setStatusText(delta<0 ? tr("已恢复上一视图") : tr("已恢复下一视图"));
+            m_parallel->setChecked(view->isOrthographic());
+        }
+    };
+    connect(m_previousView,&QAction::triggered,this,[step]{ step(-1); });
+    connect(m_nextView,&QAction::triggered,this,[step]{ step(1); });
     connect(m_parallel,&QAction::triggered,this,[this,active3D](bool enabled) {
         auto* view=active3D();
         if (!view || !view->setOrthographic(enabled)) {
@@ -1141,6 +1170,9 @@ void ZKMainWindow::syncViewportUi()
 	auto* view = target ? qobject_cast<RenderViewWidget*>(target->widget()) : nullptr;
 	m_resetCamera->setEnabled(view != nullptr);
     m_fitScene->setEnabled(view != nullptr);
+    m_previousView->setEnabled(view!=nullptr);
+    m_nextView->setEnabled(view!=nullptr);
+    m_bookmarks->setEnabled(view!=nullptr);
     m_parallel->setEnabled(view != nullptr);
     m_parallel->setChecked(view && view->isOrthographic());
     m_windowZoom->setEnabled(view != nullptr);
@@ -1293,12 +1325,130 @@ void ZKMainWindow::applyViewCubeSettingsToAllRenderViews()
 	}
 }
 
+void ZKMainWindow::populateBookmarks()
+{
+    m_bookmarks->clear();
+    auto* doc=m_projectDocuments->currentProject();
+    auto* sub=currentRenderViewport();
+    QPointer<RenderViewWidget> view=sub ? qobject_cast<RenderViewWidget*>(sub->widget()) : nullptr;
+    if (!doc || !view) return;
+    const auto key=QStringLiteral("navigation/bookmarks/")+doc->projectId().toUtf8().toHex();
+    QSettings prefs("AiRoad","zCloud_V2026");
+    const auto bytes=prefs.value(key).toByteArray();
+    const auto json=QJsonDocument::fromJson(bytes);
+    if (!bytes.isEmpty() && !json.isObject()) {
+        m_bookmarks->addAction(tr("书签数据无法读取"))->setEnabled(false);
+        return;
+    }
+    const auto entries=json.object();
+    auto save=[this,key,bytes](const QJsonObject& next) {
+        QSettings store("AiRoad","zCloud_V2026");
+        store.sync();
+        if (store.value(key).toByteArray()!=bytes) {
+            setStatusText(tr("书签已变更，请重新打开菜单"));
+            return;
+        }
+        store.setValue(key,QJsonDocument(next).toJson(QJsonDocument::Compact));
+        store.sync();
+        setStatusText(store.status()==QSettings::NoError ? tr("已更新本机工程书签") : tr("书签保存失败"));
+    };
+    auto* add=m_bookmarks->addAction(tr("保存当前视图…"));
+    add->setObjectName("zk.bookmark.add");
+    connect(add,&QAction::triggered,this,[this,view,entries,save] {
+        if (!view) return;
+        const auto pose=view->viewState();
+        if (pose.isEmpty()) return;
+        const auto title=QInputDialog::getText(this,tr("保存当前视图"),tr("书签名称")).trimmed();
+        if (title.isEmpty()) return;
+        if (entries.contains(title) && QMessageBox::question(this,tr("同名书签"),
+            tr("覆盖已有书签“%1”？").arg(title),QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
+        auto next=entries;
+        next.insert(title,pose);
+        save(next);
+    });
+    if (entries.isEmpty()) return;
+    auto* rename=m_bookmarks->addMenu(tr("重命名"));
+    auto* remove=m_bookmarks->addMenu(tr("删除"));
+    m_bookmarks->addSeparator();
+    for (const auto& title:entries.keys()) {
+        const auto label=QString(title).replace("&","&&");
+        const auto pose=entries.value(title).toObject();
+        connect(m_bookmarks->addAction(label),&QAction::triggered,this,[this,view,pose] {
+            if (!view || !view->restoreView(pose)) { setStatusText(tr("无法恢复该书签")); return; }
+            m_parallel->setChecked(view->isOrthographic());
+            setStatusText(tr("已恢复书签视图"));
+        });
+        connect(rename->addAction(label),&QAction::triggered,this,[this,title,entries,save] {
+            auto name=QInputDialog::getText(this,tr("重命名"),tr("书签名称"),QLineEdit::Normal,title).trimmed();
+            if (name.isEmpty() || name==title) return;
+            if (entries.contains(name)) { setStatusText(tr("该名称已存在")); return; }
+            auto next=entries;
+            next.insert(name,next.take(title));
+            save(next);
+        });
+        connect(remove->addAction(label),&QAction::triggered,this,[this,title,entries,save] {
+            if (QMessageBox::question(this,tr("删除书签"),tr("删除“%1”？").arg(title),
+                QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes) return;
+            auto next=entries;
+            next.remove(title);
+            save(next);
+        });
+    }
+}
+
+void ZKMainWindow::configureMouseNavigation()
+{
+    QSettings prefs("AiRoad","zCloud_V2026");
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("鼠标导航设置"));
+    auto* form=new QFormLayout(&dialog);
+    auto* style=new QComboBox(&dialog);
+    style->addItems({tr("默认"),tr("CAD"),tr("FreeCAD")});
+    style->setCurrentIndex(qBound(0,prefs.value("navigation/style",0).toInt(),2));
+    form->addRow(tr("操作方式"),style);
+    auto* hint=new QLabel(&dialog);
+    auto explain=[this,hint](int index) {
+        const QStringList labels={tr("左键拖动旋转"),tr("按住 Shift 拖动中键旋转"),
+                                  tr("按住中键，再按左键拖动旋转")};
+        hint->setText(labels.at(index)+tr("\n左键单击选择，中键平移，右键拖动缩放"));
+    };
+    explain(style->currentIndex());
+    connect(style,&QComboBox::currentIndexChanged,&dialog,explain);
+    form->addRow(hint);
+    auto* speed=new QDoubleSpinBox(&dialog);
+    speed->setRange(.25,3.);
+    speed->setSingleStep(.25);
+    speed->setSuffix(QStringLiteral(" ×"));
+    speed->setValue(prefs.value("navigation/speed",1.).toDouble());
+    form->addRow(tr("滚轮灵敏度"),speed);
+    auto* reverse=new QCheckBox(tr("反转滚轮缩放方向"),&dialog);
+    reverse->setChecked(prefs.value("navigation/reverse",false).toBool());
+    form->addRow(reverse);
+    auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dialog);
+    form->addRow(buttons);
+    connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
+    connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+    if (dialog.exec()!=QDialog::Accepted) return;
+    prefs.setValue("navigation/style",style->currentIndex());
+    prefs.setValue("navigation/speed",speed->value());
+    prefs.setValue("navigation/reverse",reverse->isChecked());
+    prefs.sync();
+    for (auto* sub:m_workspace->subWindowList())
+        if (auto* view=qobject_cast<RenderViewWidget*>(sub->widget()))
+            view->setMouseNavigation(style->currentIndex(),reverse->isChecked(),speed->value());
+    setStatusText(prefs.status()==QSettings::NoError ? tr("鼠标设置已应用") : tr("已应用，未能保存到本机"));
+}
+
 void ZKMainWindow::applyViewCubeSettingsToRenderView(RenderViewWidget* view)
 {
     if (!view) {
 		return;
 	}
 	const ViewCubeSettingsData settings = loadViewCubeSettings();
+    QSettings prefs("AiRoad","zCloud_V2026");
+    view->setMouseNavigation(prefs.value("navigation/style",0).toInt(),
+                             prefs.value("navigation/reverse",false).toBool(),
+                             prefs.value("navigation/speed",1.).toDouble());
     (void)view->setViewCubeLocale(settings.locale);
     (void)view->setViewCubeRenderMode(settings.renderMode);
     view->configureViewCube({settings.screenPosition, settings.sizeAuto ? 0 : settings.sizePercent,

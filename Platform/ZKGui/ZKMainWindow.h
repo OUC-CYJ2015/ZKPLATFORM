@@ -117,6 +117,11 @@ private:
 	QAction* m_actionSyncCamera;
     QAction* m_resetCamera = nullptr;
     QAction* m_fitScene = nullptr;
+    QAction* m_previousView=nullptr;
+    QAction* m_nextView=nullptr;
+    QMenu* m_bookmarks=nullptr;
+    void populateBookmarks();
+    void configureMouseNavigation();
     QAction* m_parallel = nullptr;
     QAction* m_windowZoom = nullptr;
     QAction* m_fitSelection = nullptr;
