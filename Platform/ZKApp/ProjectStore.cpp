@@ -18,7 +18,19 @@ namespace
 {
 bool fail(QString* error, const QString& reason)
 {
-    if (error) *error = reason;
+    if (!error) return false;
+    QString message;
+    if (reason.contains("readonly",Qt::CaseInsensitive) || reason.contains("read-only",Qt::CaseInsensitive))
+        message = QStringLiteral("工程或所在目录为只读，请检查写入权限或另存为新文件。");
+    else if (reason.contains("malformed",Qt::CaseInsensitive) || reason.contains("not a database",Qt::CaseInsensitive))
+        message = QStringLiteral("工程文件损坏，请使用备份恢复。");
+    else if (reason.contains("locked",Qt::CaseInsensitive) || reason.contains("busy",Qt::CaseInsensitive))
+        message = QStringLiteral("工程正被其他进程占用，请稍后重试。");
+    else if (reason.contains("full",Qt::CaseInsensitive))
+        message = QStringLiteral("磁盘空间不足，请释放空间或另存为。");
+    else if (reason.isEmpty() || reason.front().unicode()<128)
+        message = QStringLiteral("工程读写失败，请检查文件及目录权限、磁盘空间和文件完整性。");
+    *error = message.isEmpty() ? reason : message + QStringLiteral("\n技术详情：") + reason;
     return false;
 }
 

@@ -2,6 +2,7 @@
 #include "ProjectFixture.h"
 #include <QCoreApplication>
 #include <QFile>
+#include <QProcess>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QSqlDatabase>
@@ -24,6 +25,53 @@ static bool sql(const QString& path, const QString& statement)
     }
     QSqlDatabase::removeDatabase("fault");
     return ok;
+}
+
+static int conflict(const QString& path)
+{
+    QString error;
+    ProjectDocumentService service;
+    CHECK(service.openProject(path,&error));
+    auto* doc = service.currentProject();
+    auto o = doc->scene().objects.value("0");
+    o.name = "child";
+    CHECK(doc->updateObject(o));
+    puts("ready");
+    fflush(stdout);
+    CHECK(getchar()=='x');
+    CHECK(!service.saveProject(path,&error) && error.contains(QStringLiteral("其他程序")) && doc->isDirty());
+    CHECK(service.saveProject(path+".copy",&error));
+    CHECK(service.openProject(path+".copy",&error) && service.currentProject()->scene().objects.value("0")==o);
+    return 0;
+}
+
+static int processTest()
+{
+    QString error;
+    QTemporaryDir dir;
+    CHECK(dir.isValid());
+    const auto path = dir.filePath(QStringLiteral("双进程.zkproj"));
+    ProjectDocumentService service;
+    auto* doc = service.newProject();
+    CHECK(doc->applyScene(mixedProject(100),&error));
+    CHECK(service.saveProjectAs(path,ProjectFormat::IndexedV2,&error));
+    for (int i=0; i<10; ++i) {
+        QProcess child;
+        child.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+        child.start(QCoreApplication::applicationFilePath(),{"--child",path});
+        CHECK(child.waitForStarted(5000));
+        while (!child.canReadLine()) CHECK(child.waitForReadyRead(5000));
+        CHECK(child.readLine().trimmed()=="ready");
+        auto o = doc->scene().objects.value("0");
+        o.name = QString::number(i+100);
+        CHECK(doc->updateObject(o) && service.saveProject(path,&error));
+        CHECK(child.write("x\n")==2);
+        CHECK(child.waitForFinished(10000) && child.exitStatus()==QProcess::NormalExit && child.exitCode()==0);
+        CHECK(service.openProject(path,&error));
+        doc = service.currentProject();
+        CHECK(doc->scene().objects.value("0")==o);
+    }
+    return 0;
 }
 
 static int regression()
@@ -157,6 +205,8 @@ int main(int argc, char** argv)
 {
     QCoreApplication app(argc,argv);
     const auto args = app.arguments();
+    if (argc==3 && args[1]=="--child") return conflict(args[2]);
+    if (argc==2 && args[1]=="--process") return processTest();
     if (argc==1) return regression();
     const int count = args.value(2).toInt();
     if (args.value(1)!="--count" || count<10000 || count>1000000 ||

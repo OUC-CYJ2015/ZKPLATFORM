@@ -1,4 +1,6 @@
 #include <QApplication>
+#include <QFile>
+#include <QUuid>
 #include "zkapp_global.h"
 #include "zkgui_global.h"
 #include "zkres_global.h"
@@ -66,7 +68,32 @@ struct StartupTimer
 } // namespace
 #endif
 
-int main(int argc, char* argv[])
+namespace
+{
+class RunLog
+{
+public:
+    RunLog()
+    {
+        QDir dir(QDir::homePath()+"/.ZKPlatform/runs");
+        if (!dir.mkpath(".")) return;
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        file.setFileName(dir.filePath(QStringLiteral("ZKFrame-%1-%2.log")
+            .arg(QCoreApplication::applicationPid()).arg(id)));
+        if (file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) mark("start");
+    }
+    void mark(const QByteArray& stage)
+    {
+        if (!file.isOpen()) return;
+        file.write(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toUtf8()+" "+stage+"\n");
+        file.flush();
+    }
+private:
+    QFile file;
+};
+}
+
+static int runFrame(int argc, char* argv[], RunLog& log)
 {
 	try
 	{
@@ -81,6 +108,7 @@ int main(int argc, char* argv[])
 #endif
 
 		QApplication a(argc, argv);
+        QObject::connect(&a,&QCoreApplication::aboutToQuit,&a,[&log]{ log.mark("aboutToQuit"); });
 		ZKApp::zkInstallExceptionHandlers();
 #if ZKLOUD_STARTUP_TIMING
 		st.checkpoint("QApplication 构造完成");
@@ -182,12 +210,15 @@ int main(int argc, char* argv[])
 		st.checkpoint("主窗口 show() 之后, 将进入事件循环");
 #endif
 
-		const int ret = a.exec();
+		log.mark("eventLoop");
+        const int ret = a.exec();
+        log.mark("eventLoopReturned "+QByteArray::number(ret));
 		appLifecycle.shutdown();
 		return ret;
 	}
 	catch (const std::exception& e)
 	{
+		log.mark("exception");
 		ZKApp::zkLogException(QString::fromUtf8(e.what()), QStringLiteral("main"));
 		if (QApplication::instance()) {
 			ZKApp::ZKWarning(QString::fromUtf8(e.what()),
@@ -199,6 +230,7 @@ int main(int argc, char* argv[])
 	}
 	catch (...)
 	{
+		log.mark("exception");
 		ZKApp::zkLogException(QStringLiteral("unknown C++ exception"), QStringLiteral("main"));
 		if (QApplication::instance()) {
 			ZKApp::ZKWarning(QCoreApplication::translate("ZKFrame", "unknown exception"),
@@ -209,4 +241,12 @@ int main(int argc, char* argv[])
 		return -1;
 	}
 	return 0;
+}
+
+int main(int argc, char* argv[])
+{
+    RunLog log;
+    const int result = runFrame(argc,argv,log);
+    log.mark("exit "+QByteArray::number(result));
+    return result;
 }

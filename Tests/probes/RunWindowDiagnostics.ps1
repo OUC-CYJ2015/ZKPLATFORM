@@ -77,7 +77,22 @@ if ($CaptureDump) {
     Write-Host "Local only: $privateDir"
 }
 if (!$ProbeOnly) {
-    $cmake = (Get-Command cmake -CommandType Application).Source
+    # Prefer the configured toolchain even when VS adds a second cmake to PATH.
+    function Resolve-ZkBuildTool([string]$name) {
+        $cache = Join-Path $Build 'CMakeCache.txt'
+        if (Test-Path -LiteralPath $cache) {
+            $key = 'CMAKE_' + $name.ToUpperInvariant() + '_COMMAND'
+            $entry = Select-String -LiteralPath $cache -Pattern "^${key}:[^=]+=(.+)$" | Select-Object -First 1
+            if ($entry) {
+                $tool = $entry.Matches[0].Groups[1].Value
+                if (Test-Path -LiteralPath $tool -PathType Leaf) { return $tool }
+            }
+        }
+        return (Get-Command $name -CommandType Application | Select-Object -First 1).Source
+    }
+    $cmake = Resolve-ZkBuildTool 'cmake'
+    $ctest = Resolve-ZkBuildTool 'ctest'
+    @("cmake=$cmake","ctest=$ctest") | Set-Content -Encoding UTF8 "$dir/toolchain.txt"
     $buildCode = Invoke-DiagnosticProcess $cmake "--build . --config $Config --target ZKWindowDiagnostics" $Build "$dir/build.log" -1
     if ($buildCode -ne '0') { throw "Build failed. See $dir/build.log" }
     $qt, $render = Get-Content -Encoding UTF8 -LiteralPath (Join-Path $Build "WindowDiagnostics-$Config.txt")
@@ -123,7 +138,6 @@ $testExit = '0'
 $count = 0
 $results = @()
 if (!$ProbeOnly) {
-    $ctest = (Get-Command ctest -CommandType Application).Source
     $filter = '^ZK(SceneLayers|FrameScheduler|RenderDevice|RenderView)Tests$'
     $started = [DateTime]::UtcNow.AddSeconds(-1)
     $testExit = Invoke-DiagnosticProcess $ctest "-C $Config -R $filter --output-on-failure" $Build "$dir/CTest.log" -1
