@@ -2,6 +2,7 @@
 #include "ProjectFixture.h"
 #include "ProjectDocumentService.h"
 #include "RenderViewWidget.h"
+#include "IRenderViewService.h"
 #include <QAction>
 #include <QApplication>
 #include <QEventLoop>
@@ -79,6 +80,53 @@ int main(int argc, char** argv)
     area->setViewMode(QMdiArea::SubWindowView);
     area->tileSubWindows();
     pump();
+    if (app.arguments().contains("--quality")) {
+        auto* a = qobject_cast<RenderViewWidget*>(first->widget());
+        auto* b = qobject_cast<RenderViewWidget*>(second->widget());
+        auto* low = frame.findChild<QAction*>("zk.action.quality_performance");
+        auto* high = frame.findChild<QAction*>("zk.action.quality_quality");
+        auto* medium = frame.findChild<QAction*>("zk.action.quality_balanced");
+        auto* ultra = frame.findChild<QAction*>("zk.action.quality_ultra");
+        auto* automatic = frame.findChild<QAction*>("zk.action.quality_auto");
+        auto* demo = frame.findChild<QAction*>("zk.action.scene_example");
+        CHECK(a && b && low && high && medium && ultra && automatic && demo && low->isEnabled());
+        demo->trigger();
+        CHECK(waitFor([&]{return a->objectAt(a->rect().center())=="demo.building" &&
+                                 b->objectAt(b->rect().center())=="demo.building";}));
+        auto revision = a->sceneRevision();
+        auto before = a->cameraDiagnostics();
+        auto other = b->quality();
+        auto* doc = frame.projectDocumentService()->currentProject();
+        doc->setDirty(false);
+        area->setActiveSubWindow(first);
+        pump();
+        auto mark = a->completedFrames();
+        low->trigger();
+        CHECK(waitFor([&]{return a->completedFrames()>mark;}));
+        CHECK(low->isChecked() && a->quality()==RenderQualityPreset::Performance);
+        CHECK(!a->isLayerVisible(ZKRender::SceneLayer::Atmosphere));
+        CHECK(a->sceneDiagnostics().value("shadowTriangles").toInt()==0);
+        medium->trigger();
+        CHECK(a->quality()==RenderQualityPreset::Balanced && a->isLayerVisible(ZKRender::SceneLayer::Atmosphere));
+        high->trigger();
+        CHECK(a->quality()==RenderQualityPreset::Quality);
+        CHECK(a->sceneDiagnostics().value("shadowTriangles").toInt()>0);
+        ultra->trigger();
+        CHECK(a->quality()==RenderQualityPreset::Ultra && b->quality()==other);
+        CHECK(a->cameraDiagnostics()==before && a->sceneRevision()==revision && !doc->isDirty());
+        CHECK(a->objectAt(a->rect().center())=="demo.building");
+        area->setActiveSubWindow(second);
+        pump();
+        low->trigger();
+        area->setActiveSubWindow(first);
+        pump();
+        CHECK(ultra->isChecked() && b->quality()==RenderQualityPreset::Performance);
+        automatic->trigger();
+        CHECK(a->quality()==RenderQualityPreset::Automatic && !doc->isDirty());
+        plan->trigger();
+        CHECK(!automatic->isEnabled() && !low->isEnabled() && !ultra->isEnabled());
+        return 0;
+    }
     if (app.arguments().contains("--camera")) {
         auto* reset = frame.findChild<QAction*>("zk.action.reset_camera");
         auto* fit = frame.findChild<QAction*>("zk.action.fit_scene");

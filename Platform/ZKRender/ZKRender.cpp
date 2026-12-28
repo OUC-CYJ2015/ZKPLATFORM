@@ -95,8 +95,11 @@ public:
         return setEffectVisible(id, ZKRender::SceneLayer::Clouds, enabled);
     }
 
-    // No quality-dependent pipeline has been installed yet.
-    bool setRenderQualityPreset(const QString&, RenderQualityPreset) override { return false; }
+    bool setRenderQualityPreset(const QString& id, RenderQualityPreset preset) override
+    {
+        auto view = m_views.value(id);
+        return view && view->setQuality(preset);
+    }
 
     bool setViewCubeLocale(const QString& renderViewId, const QString& locale) override
     {

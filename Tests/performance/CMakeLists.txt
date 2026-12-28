@@ -42,6 +42,8 @@ if(ZK_TEST_VULKAN_DEVICE OR ZK_TEST_VULKAN_VIEW)
     target_link_libraries(ZKInstanceDeviceTests PRIVATE ZKRender vsg::vsg)
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/InstanceDevice-$<CONFIG>.txt"
          CONTENT "$<TARGET_FILE:ZKInstanceDeviceTests>")
+    add_test(NAME ZKQualityDeviceTests COMMAND ZKInstanceDeviceTests --quality)
+    set_tests_properties(ZKQualityDeviceTests PROPERTIES TIMEOUT 60)
     add_test(NAME ZKInstanceDeviceTests COMMAND ZKInstanceDeviceTests)
     set_tests_properties(ZKInstanceDeviceTests PROPERTIES TIMEOUT 60)
 endif()

@@ -18,7 +18,9 @@ enum class RenderQualityPreset
 {
     Performance,
     Balanced,
-    Quality
+    Quality,
+    Ultra,
+    Automatic
 };
 
 class ZKRENDER_EXPORT IRenderViewService

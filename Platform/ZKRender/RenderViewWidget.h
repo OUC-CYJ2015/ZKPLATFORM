@@ -8,6 +8,7 @@
 #include <memory>
 
 class QColor;
+enum class RenderQualityPreset;
 namespace ZKRender { class SceneModel; class RenderDeviceContext; class RenderViewService; }
 namespace vsg { class Node; }
 
@@ -27,6 +28,10 @@ public:
     static quint64 uniqueGeometryBytes(const QVector<RenderViewWidget*>& views);
     QJsonObject sceneDiagnostics() const;
     QString deviceName() const;
+    RenderQualityPreset quality() const;
+    RenderQualityPreset recommendation() const;
+    int sampleCount() const;
+    bool setQuality(RenderQualityPreset preset);
     unsigned diagnosticId() const;
     quint64 completedFrames() const;
     bool sharesDeviceWith(const RenderViewWidget& other) const;

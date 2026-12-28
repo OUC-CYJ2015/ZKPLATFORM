@@ -1,5 +1,6 @@
 #include "RenderViewWidget.h"
 #include "RenderPipeline_p.h"
+#include "QualityPolicy_p.h"
 #include "RenderTrace_p.h"
 #include "RenderDeviceContext_p.h"
 #include <vsg/core/Exception.h>
@@ -64,6 +65,28 @@ private:
 
 struct RenderViewWidget::Impl
 {
+    RenderQualityPreset requested = RenderQualityPreset::Automatic;
+    RenderQualityPreset recommended = RenderQualityPreset::Performance;
+    quint64 localMiB = 0;
+    int samples = 1;
+    QString gpuType;
+    void configure(vsg::PhysicalDevice& gpu, vsg::WindowTraits& traits)
+    {
+        const auto& props = gpu.getProperties();
+        gpuType = props.deviceType==VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? "integrated" :
+                  props.deviceType==VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? "discrete" : "other";
+        VkPhysicalDeviceMemoryProperties memory{};
+        vkGetPhysicalDeviceMemoryProperties(gpu.vk(),&memory);
+        localMiB = 0;
+        for (uint32_t i=0;i<memory.memoryHeapCount;++i)
+            if (memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
+                localMiB += memory.memoryHeaps[i].size/(1024*1024);
+        recommended = ZKRender::recommend(props.deviceType,localMiB);
+        requested = ZKRender::initialQuality(qgetenv("ZK_RENDER_QUALITY").toLower(),RenderQualityPreset::Automatic);
+        const auto preset = requested==RenderQualityPreset::Automatic ? recommended : requested;
+        traits.samples = ZKRender::supportedSamples(ZKRender::policy(preset).samples,
+            props.limits.framebufferColorSampleCounts,props.limits.framebufferDepthSampleCounts);
+    }
     vsg::ref_ptr<vsg::Device> device;
     ZKRender::RenderPipeline pipeline;
     QPointer<QWindow> input;
@@ -92,6 +115,11 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
     layout->setContentsMargins(0, 0, 0, 0);
 
     auto traits = context ? context->makeTraits() : vsg::WindowTraits::create();
+    const auto preference = qgetenv("ZK_RENDER_GPU").toLower();
+    if (preference=="integrated") traits->deviceTypePreferences = {VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU};
+    else if (preference=="discrete") traits->deviceTypePreferences = {VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU};
+    // Shared windows create their render pass in the native constructor.
+    if (traits->device) m_impl->configure(*traits->device->getPhysicalDevice(),*traits);
     traits->windowTitle = "ZK RenderView";
     traits->width = 960;
     traits->height = 600;
@@ -115,6 +143,11 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
         ZKRender::traceStage(id, "window.initialize.end");
         auto adapter = window->windowAdapter;
         if (!adapter) return;
+        if (!traits->device) {
+            auto physical = adapter->getOrCreatePhysicalDevice();
+            if (!physical) return;
+            m_impl->configure(*physical,*adapter->traits());
+        }
         auto device = adapter->getOrCreateDevice();
         if (!device) return;
 
@@ -141,6 +174,10 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
         }
         if (context) m_impl->pipeline.setPool(context->geometry());
         m_impl->device = device;
+        m_impl->samples = int(adapter->framebufferSamples());
+        setQuality(m_impl->requested);
+        qInfo() << "ZKRender GPU" << deviceName() << m_impl->gpuType << m_impl->localMiB
+                << "MiB recommended" << int(recommendation()) << "samples" << sampleCount();
         m_impl->pipeline.viewer()->attach(window);
         ZKRender::traceStage(id, "window.create.end");
     } catch (const vsg::Exception& error) {
@@ -189,7 +226,13 @@ QJsonObject RenderViewWidget::sceneDiagnostics() const
     const auto& scene = p.chunks();
     const auto display = p.display();
     const auto stats = display ? display->stats : ZKRender::SceneDisplay::Stats{};
-    return {{"culling",display && display->culling},{"lod",display && display->detail},
+    const auto level = quality()==RenderQualityPreset::Automatic ? recommendation() : quality();
+    return {{"gpuType",m_impl->gpuType},{"localHeapMiB",double(m_impl->localMiB)},
+            {"recommended",int(recommendation())},{"quality",int(level)},{"samples",sampleCount()},
+            {"targetSamples",ZKRender::policy(level).samples},{"lodPixels",ZKRender::policy(level).lodPixels},
+            {"atmosphere",isLayerVisible(ZKRender::SceneLayer::Atmosphere)},
+            {"shadowTriangles",p.shadowTriangles()},
+            {"culling",display && display->culling},{"lod",display && display->detail},
             {"displayBlocks",double(stats.blocks)},{"culledBlocks",double(stats.culled)},
             {"lodBlocks",double(stats.reduced)},{"submittedDraws",double(stats.draws)},
             {"submittedVertices",double(stats.vertices)},{"fullVertices",double(stats.fullVertices)},
@@ -263,6 +306,21 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
 bool RenderViewWidget::isReady() const
 {
     return m_impl->device && m_impl->pipeline.ready();
+}
+
+RenderQualityPreset RenderViewWidget::quality() const { return m_impl->requested; }
+RenderQualityPreset RenderViewWidget::recommendation() const { return m_impl->recommended; }
+int RenderViewWidget::sampleCount() const { return m_impl->samples; }
+
+bool RenderViewWidget::setQuality(RenderQualityPreset preset)
+{
+    if (QThread::currentThread()!=thread() || !isReady()) return false;
+    const auto effective = preset==RenderQualityPreset::Automatic ? recommendation() : preset;
+    const auto settings = ZKRender::policy(effective);
+    if (!settings.lodPixels) return false;
+    m_impl->pipeline.setQuality(settings,m_impl->scene.data());
+    m_impl->requested = preset;
+    return true;
 }
 
 QString RenderViewWidget::deviceName() const

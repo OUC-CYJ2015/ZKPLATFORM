@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QFile>
+#include <QSettings>
 #include <QUuid>
 #include "zkapp_global.h"
 #include "zkgui_global.h"
@@ -110,6 +111,11 @@ static int runFrame(int argc, char* argv[], RunLog& log)
 		QApplication a(argc, argv);
         QObject::connect(&a,&QCoreApplication::aboutToQuit,&a,[&log]{ log.mark("aboutToQuit"); });
 		ZKApp::zkInstallExceptionHandlers();
+        QSettings display(QStringLiteral("AiRoad"),QStringLiteral("zCloud_V2026"));
+        for (auto key : {"ZK_RENDER_GPU","ZK_RENDER_QUALITY"}) {
+            auto value = display.value(QStringLiteral("render/")+key).toByteArray();
+            if (!value.isEmpty() && !qEnvironmentVariableIsSet(key)) qputenv(key,value);
+        }
 #if ZKLOUD_STARTUP_TIMING
 		st.checkpoint("QApplication 构造完成");
 #endif

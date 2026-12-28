@@ -12,6 +12,7 @@ enum class SceneLayer
     Equipment,
     Analysis,
     Helpers,
+    Shadows,
     Count
 };
 }

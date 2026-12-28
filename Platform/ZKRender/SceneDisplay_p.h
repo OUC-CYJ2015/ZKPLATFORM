@@ -33,6 +33,13 @@ public:
         : culling(cull), detail(lod), view(camera) {}
 
     const bool culling, detail;
+    void setLodPixels(double pixels)
+    {
+        if (pixels==lodPixels) return;
+        lodPixels = pixels;
+        cached = false;
+        for (auto& block : blocks) block.distant = false;
+    }
     std::vector<Block> blocks;
     vsg::ref_ptr<vsg::Group> highlight;
     mutable Stats stats;
@@ -85,7 +92,7 @@ public:
                 const auto eye = modelView*center;
                 const double extent = vsg::length(block.box.max-center);
                 const double depth = -eye.z-extent;
-                const double limit = block.distant ? 8. : 6.;
+                const double limit = lodPixels + (block.distant ? 2. : 0.);
                 const double lateral = std::hypot(eye.x,eye.y)+extent;
                 block.distant = height>0. && depth>0. &&
                     height*std::abs(projection[1][1])*block.radius*std::hypot(depth,lateral)
@@ -112,6 +119,7 @@ public:
 private:
     vsg::ref_ptr<vsg::Camera> view;
     mutable vsg::dmat4 lastProjection, lastView;
+    double lodPixels = 6.;
     mutable double lastHeight = 0.;
     mutable bool cached = false;
 };

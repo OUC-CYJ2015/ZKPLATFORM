@@ -115,7 +115,7 @@ void waitUntil(const std::function<bool()>& done)
     }
 }
 
-void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples, bool startupOnly = false, int reopen = 0, bool visibility = false)
+void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples, bool startupOnly = false, int reopen = 0, bool visibility = false, bool motion = false)
 {
     m.data["instancing"] = qgetenv("ZK_RENDER_INSTANCING")!="0";
     QWidget host;
@@ -190,7 +190,7 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
     m.data["gpu"] = views.first()->deviceName();
     m.data["dpr"] = views.first()->devicePixelRatioF();
     m.data["logicalSize"] = "360x260";
-    if (visibility) {
+    if (visibility || motion) {
         require(n==1 && !startupOnly,"visibility probe requires one viewport");
         auto* view = views.front();
         QWindow* input = nullptr;
@@ -208,7 +208,19 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
             QCoreApplication::sendEvent(input,&event);
         };
         send(QEvent::MouseButtonPress,.25);
-        send(QEvent::MouseMove,.75);
+        if (motion) {
+            QVector<double> latencies;
+            for (int i=1;i<=40;++i) {
+                const auto mark = view->completedFrames();
+                const double distance = view->cameraDiagnostics().value("distance").toDouble();
+                m.start();
+                send(QEvent::MouseMove,.25+.50*i/40.);
+                waitUntil([&]{return view->completedFrames()>mark &&
+                    view->cameraDiagnostics().value("distance").toDouble()<distance;});
+                latencies.append(m.elapsed());
+            }
+            m.samples("dragToFrame",latencies);
+        } else send(QEvent::MouseMove,.75);
         send(QEvent::MouseButtonRelease,.75);
         waitUntil([&]{return view->completedFrames()>framesBefore &&
                             view->cameraDiagnostics().value("distance").toDouble()<3.;});
@@ -329,6 +341,7 @@ int run(QCoreApplication& app, Metrics& m)
     parser.addOption({"samples","Pick repetitions","n","20"});
     parser.addOption({"frames","Redraw cycles","n","120"});
     parser.addOption({"stress","Allow more than 100000 objects"});
+    parser.addOption({"motion","Time 40 synthetic mouse moves, waiting for camera and frame per move"});
     parser.addOption({"visibility","Compare home, right-drag zoom and home again"});
     parser.addOption({"startup-pair","Measure first and recreated viewport on one service"});
     parser.addOption({"reopen","Rotate first viewport through close and recreate","n","0"});
@@ -355,7 +368,9 @@ int run(QCoreApplication& app, Metrics& m)
     require(model->insertBatch(input),"registration");
     m.finish("register");
     input.clear();
-    const bool visibility = parser.isSet("visibility");
+    const bool motion = parser.isSet("motion");
+    const bool visibility = parser.isSet("visibility") || motion;
+    require(!motion || count>=100000,"motion needs at least 100000 objects");
     require(!visibility || (views==1 && !parser.isSet("startup-pair")),"visibility needs one viewport");
     if (parser.isSet("startup-pair")) {
         require(views==1,"startup-pair requires one viewport");
@@ -365,7 +380,7 @@ int run(QCoreApplication& app, Metrics& m)
         windowed(warm,*service,1,frames,samples,true);
         require(m.data["gpu"]==warm.data["gpu"] && m.data["dpr"]==warm.data["dpr"],"startup pair mismatch");
         m.data["warm"] = warm.data;
-    } else if (views) windowed(m,*service,views,frames,samples,false,reopen,visibility);
+    } else if (views) windowed(m,*service,views,frames,samples,false,reopen,visibility,motion);
     else cpu(m,*model,count,samples);
     return 0;
 }

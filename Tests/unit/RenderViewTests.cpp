@@ -111,7 +111,10 @@ int main(int argc, char** argv)
 
     CHECK(!service->setCloudEnabled(id, true));
     CHECK(!service->setAtmosphereEnabled("unknown", true));
-    CHECK(!service->setRenderQualityPreset(id, RenderQualityPreset::Quality));
+    CHECK(!service->setRenderQualityPreset("unknown", RenderQualityPreset::Quality));
+    CHECK(service->setRenderQualityPreset(id, RenderQualityPreset::Quality));
+    CHECK(view->quality()==RenderQualityPreset::Quality);
+    CHECK(service->setRenderQualityPreset(id, RenderQualityPreset::Automatic));
     CHECK(!view->setLayerVisible(SceneLayer::Count, true));
     auto first = vsg::Group::create();
     auto second = vsg::Group::create();

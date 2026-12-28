@@ -8,7 +8,7 @@ namespace
 {
 bool managed(SceneLayer layer)
 {
-    return layer >= SceneLayer::Terrain && layer < SceneLayer::Count;
+    return layer >= SceneLayer::Terrain && layer <= SceneLayer::Helpers;
 }
 
 bool sameGeometry(const SceneObject& a, const SceneObject& b)

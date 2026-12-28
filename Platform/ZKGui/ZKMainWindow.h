@@ -128,6 +128,9 @@ private:
 	QAction* m_actionQualityPerformance;
 	QAction* m_actionQualityBalanced;
 	QAction* m_actionQualityQuality;
+    QAction* m_actionQualityAuto = nullptr;
+    QAction* m_actionQualityUltra = nullptr;
+    QAction* m_actionGraphicsSettings = nullptr;
 	QActionGroup* m_qualityPresetGroup;
 	QAction* m_actionToggleDocumentDock;
 	QAction* m_actionResetLayout;

@@ -3,6 +3,9 @@
 #include "ZKViewportInput_p.h"
 #include <QSignalBlocker>
 #include <QFileDialog>
+#include <QFormLayout>
+#include <QDialogButtonBox>
+#include <QComboBox>
 #include <QMessageBox>
 #include "CommandService.h"
 #include "ProjectDocumentService.h"
@@ -281,9 +284,9 @@ void ZKMainWindow::setupRibbonViewPage()
 	m_viewportBackgroundGroup->addAction(m_actionBackgroundDeepBlueGray);
 	m_actionBackgroundBlack->setChecked(true);
 
-	ZKRibbonPanel* panelSky = pageView->addPanel(tr("天空与云"));
+	ZKRibbonPanel* panelSky = pageView->addPanel(tr("显示与质量"));
 	panelSky->setObjectName(QStringLiteral("zk.view.skycloud"));
-	m_actionAtmosphereToggle = new QAction(tr("大气光照"), this);
+	m_actionAtmosphereToggle = new QAction(tr("大气背景"), this);
 	m_actionAtmosphereToggle->setObjectName(QStringLiteral("zk.action.atmosphere_toggle"));
 	m_actionAtmosphereToggle->setCheckable(true);
 	m_actionAtmosphereToggle->setChecked(true);
@@ -293,24 +296,76 @@ void ZKMainWindow::setupRibbonViewPage()
 	m_actionCloudToggle->setCheckable(true);
 	m_actionCloudToggle->setChecked(true);
 	panelSky->addSmallAction(m_actionCloudToggle);
-	m_actionQualityPerformance = new QAction(tr("质量: 性能"), this);
+	m_actionQualityAuto = new QAction(tr("自动"),this);
+    m_actionQualityAuto->setObjectName("zk.action.quality_auto");
+    m_actionQualityAuto->setCheckable(true);
+    panelSky->addSmallAction(m_actionQualityAuto);
+    m_actionQualityPerformance = new QAction(tr("低"), this);
 	m_actionQualityPerformance->setObjectName(QStringLiteral("zk.action.quality_performance"));
 	m_actionQualityPerformance->setCheckable(true);
 	panelSky->addSmallAction(m_actionQualityPerformance);
-	m_actionQualityBalanced = new QAction(tr("质量: 平衡"), this);
+	m_actionQualityBalanced = new QAction(tr("中"), this);
 	m_actionQualityBalanced->setObjectName(QStringLiteral("zk.action.quality_balanced"));
 	m_actionQualityBalanced->setCheckable(true);
 	panelSky->addSmallAction(m_actionQualityBalanced);
-	m_actionQualityQuality = new QAction(tr("质量: 画质"), this);
+	m_actionQualityQuality = new QAction(tr("高"), this);
 	m_actionQualityQuality->setObjectName(QStringLiteral("zk.action.quality_quality"));
 	m_actionQualityQuality->setCheckable(true);
 	panelSky->addSmallAction(m_actionQualityQuality);
-	m_qualityPresetGroup = new QActionGroup(this);
+	m_actionQualityUltra = new QAction(tr("超高"),this);
+    m_actionQualityUltra->setObjectName("zk.action.quality_ultra");
+    m_actionQualityUltra->setCheckable(true);
+    panelSky->addSmallAction(m_actionQualityUltra);
+    m_actionGraphicsSettings = new QAction(tr("显卡设置"),this);
+    m_actionGraphicsSettings->setObjectName("zk.action.graphics_settings");
+    panelSky->addSmallAction(m_actionGraphicsSettings);
+    connect(m_actionGraphicsSettings,&QAction::triggered,this,[this] {
+        QDialog dialog(this);
+        dialog.setWindowTitle(tr("图形设备与启动质量"));
+        QFormLayout form(&dialog);
+        QComboBox gpu, level;
+        gpu.addItems({tr("自动"),tr("优先集成显卡"),tr("优先独立显卡")});
+        level.addItems({tr("自动推荐"),tr("低 · 1×"),tr("中 · 1×"),tr("高 · 最高 2×"),tr("超高 · 最高 4×")});
+        const QStringList devices{"auto","integrated","discrete"}, levels{"auto","low","medium","high","ultra"};
+        QSettings settings(QStringLiteral("AiRoad"),QStringLiteral("zCloud_V2026"));
+        auto load = [&](QComboBox& box,const QStringList& options,const QString& key) {
+            int index = options.indexOf(settings.value(key).toString());
+            box.setCurrentIndex(index<0 ? 0 : index);
+        };
+        load(gpu,devices,"render/ZK_RENDER_GPU");
+        load(level,levels,"render/ZK_RENDER_QUALITY");
+        if (auto* sub = currentRenderViewport()) {
+            if (auto* v = qobject_cast<RenderViewWidget*>(sub->widget())) {
+                form.addRow(new QLabel(tr("当前设备 %1，MSAA %2×").arg(v->deviceName()).arg(v->sampleCount())));
+                form.addRow(new QLabel(tr("推荐档位 %1").arg(level.itemText(int(v->recommendation())+1))));
+            }
+        }
+        form.addRow(tr("图形设备"),&gpu);
+        form.addRow(tr("启动质量"),&level);
+        form.addRow(new QLabel(tr("重启后生效。环境变量优先，设备不支持时自动回退。")));
+        QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+        form.addRow(&buttons);
+        connect(&buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
+        connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+        if (dialog.exec()!=QDialog::Accepted) return;
+        settings.setValue("render/ZK_RENDER_GPU",devices.at(gpu.currentIndex()));
+        settings.setValue("render/ZK_RENDER_QUALITY",levels.at(level.currentIndex()));
+        settings.sync();
+        setStatusText(settings.status()==QSettings::NoError ? tr("图形设置将在重启后生效") : tr("图形设置保存失败"));
+    });
+    m_qualityPresetGroup = new QActionGroup(this);
+    m_qualityPresetGroup->addAction(m_actionQualityAuto);
+    m_qualityPresetGroup->addAction(m_actionQualityUltra);
 	m_qualityPresetGroup->setExclusive(true);
 	m_qualityPresetGroup->addAction(m_actionQualityPerformance);
 	m_qualityPresetGroup->addAction(m_actionQualityBalanced);
 	m_qualityPresetGroup->addAction(m_actionQualityQuality);
-	m_actionQualityPerformance->setChecked(true);
+	connect(m_actionQualityAuto,&QAction::triggered,this,[this] {
+        applyActiveViewportQualityPreset(RenderQualityPreset::Automatic);
+    });
+    connect(m_actionQualityUltra,&QAction::triggered,this,[this] {
+        applyActiveViewportQualityPreset(RenderQualityPreset::Ultra);
+    });
 }
 
 void ZKMainWindow::setupWindowMenu()
@@ -405,7 +460,7 @@ void ZKMainWindow::retranslateUi()
 		panelTheme->setPanelName(tr("主题"));
 	}
 	if (auto* panelSky = findChild<ZKRibbonPanel*>(QStringLiteral("zk.view.skycloud"))) {
-		panelSky->setPanelName(tr("天空与云"));
+		panelSky->setPanelName(tr("显示与质量"));
 	}
 
 	if (m_actionNew) m_actionNew->setText(tr("新建工程"));
@@ -425,11 +480,14 @@ void ZKMainWindow::retranslateUi()
 	if (m_actionBackgroundBlack) m_actionBackgroundBlack->setText(tr("视口背景-黑色"));
 	if (m_actionBackgroundWhite) m_actionBackgroundWhite->setText(tr("视口背景-白色"));
 	if (m_actionBackgroundDeepBlueGray) m_actionBackgroundDeepBlueGray->setText(tr("视口背景-深蓝灰"));
-	if (m_actionAtmosphereToggle) m_actionAtmosphereToggle->setText(tr("大气光照"));
+	if (m_actionAtmosphereToggle) m_actionAtmosphereToggle->setText(tr("大气背景"));
 	if (m_actionCloudToggle) m_actionCloudToggle->setText(tr("体积云"));
-	if (m_actionQualityPerformance) m_actionQualityPerformance->setText(tr("质量: 性能"));
-	if (m_actionQualityBalanced) m_actionQualityBalanced->setText(tr("质量: 平衡"));
-	if (m_actionQualityQuality) m_actionQualityQuality->setText(tr("质量: 画质"));
+	if (m_actionQualityAuto) m_actionQualityAuto->setText(tr("自动"));
+    if (m_actionQualityUltra) m_actionQualityUltra->setText(tr("超高"));
+    if (m_actionGraphicsSettings) m_actionGraphicsSettings->setText(tr("显卡设置"));
+    if (m_actionQualityPerformance) m_actionQualityPerformance->setText(tr("低"));
+	if (m_actionQualityBalanced) m_actionQualityBalanced->setText(tr("中"));
+	if (m_actionQualityQuality) m_actionQualityQuality->setText(tr("高"));
 	if (m_actionToggleDocumentDock) m_actionToggleDocumentDock->setText(tr("文档窗口"));
 	if (m_actionResetLayout) m_actionResetLayout->setText(tr("重置默认布局"));
 	if (m_actionViewCubeLocaleZh) m_actionViewCubeLocaleZh->setText(tr("语言: 中文"));
@@ -1027,9 +1085,16 @@ void ZKMainWindow::syncViewportUi()
 	};
 	syncLayer(m_actionAtmosphereToggle, ZKRender::SceneLayer::Atmosphere);
 	syncLayer(m_actionCloudToggle, ZKRender::SceneLayer::Clouds);
-	// RenderViewService has no quality-dependent pipeline yet.
-	m_qualityPresetGroup->setEnabled(false);
-	for (auto* action : m_qualityPresetGroup->actions()) action->setChecked(false);
+	m_qualityPresetGroup->setEnabled(view!=nullptr);
+    const auto quality = view ? view->quality() : RenderQualityPreset::Automatic;
+    m_actionQualityAuto->setChecked(view && quality==RenderQualityPreset::Automatic);
+    m_actionQualityPerformance->setChecked(view && quality==RenderQualityPreset::Performance);
+    m_actionQualityBalanced->setChecked(view && quality==RenderQualityPreset::Balanced);
+    m_actionQualityQuality->setChecked(view && quality==RenderQualityPreset::Quality);
+    m_actionQualityUltra->setChecked(view && quality==RenderQualityPreset::Ultra);
+    const QStringList labels{tr("低"),tr("中"),tr("高"),tr("超高")};
+    m_actionQualityAuto->setToolTip(view ? tr("%1，推荐%2，实际采样 %3×")
+        .arg(view->deviceName(),labels.at(int(view->recommendation()))).arg(view->sampleCount()) : tr("自动推荐"));
 }
 
 void ZKMainWindow::applyActiveViewportBackgroundPreset(RenderBackgroundPreset preset)
@@ -1072,16 +1137,16 @@ void ZKMainWindow::applyActiveViewportAtmosphereEnabled(bool enabled)
 	}
 	QMdiSubWindow* target = currentRenderViewport();
 	if (!target) {
-		setStatusText(tr("当前视口不支持大气光照"));
+		setStatusText(tr("当前视口不支持大气背景"));
 		return;
 	}
 	const QString renderViewId = m_renderViewIds.value(target);
 	if (m_renderViewService->setAtmosphereEnabled(renderViewId, enabled)) {
-		setStatusText(enabled ? tr("已开启大气光照") : tr("已关闭大气光照"));
+		setStatusText(enabled ? tr("已开启大气背景") : tr("已关闭大气背景"));
 	}
 	else {
 		syncViewportUi();
-		setStatusText(tr("大气光照设置失败"));
+		setStatusText(tr("大气背景设置失败"));
 	}
 }
 
@@ -1117,22 +1182,13 @@ void ZKMainWindow::applyActiveViewportQualityPreset(RenderQualityPreset preset)
 	}
 	const QString renderViewId = m_renderViewIds.value(target);
 	if (m_renderViewService->setRenderQualityPreset(renderViewId, preset)) {
-		switch (preset) {
-		case RenderQualityPreset::Quality:
-			setStatusText(tr("渲染质量: 画质优先"));
-			break;
-		case RenderQualityPreset::Balanced:
-			setStatusText(tr("渲染质量: 平衡"));
-			break;
-		case RenderQualityPreset::Performance:
-		default:
-			setStatusText(tr("渲染质量: 性能优先"));
-			break;
-		}
-	}
-	else {
-		setStatusText(tr("质量档设置失败"));
-	}
+        auto* view = qobject_cast<RenderViewWidget*>(target->widget());
+        const QStringList labels{tr("低"),tr("中"),tr("高"),tr("超高")};
+        auto effective = preset==RenderQualityPreset::Automatic ? view->recommendation() : preset;
+        setStatusText(tr("当前质量 %1，实际采样 %2×，采样率可在显卡设置中调整")
+            .arg(labels.at(int(effective))).arg(view->sampleCount()));
+    } else setStatusText(tr("质量档设置失败"));
+    refreshCommandState();
 }
 
 void ZKMainWindow::openViewCubeSettingsDialog()

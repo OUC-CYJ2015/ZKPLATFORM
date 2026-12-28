@@ -5,6 +5,14 @@ import subprocess
 import tempfile
 
 sources = {
+    "sky": """#version 450
+layout(location=0) out vec4 vertexColor;
+void main() {
+    vec2 uv = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
+    gl_Position = vec4(2.0 * uv - 1.0, 0.0, 1.0);
+    vertexColor = mix(vec4(0.13,0.32,0.62,0.45),vec4(0.73,0.84,0.94,0.15),uv.y);
+}
+""",
     "vert": """#version 450
 layout(push_constant) uniform Matrices { mat4 projection; mat4 modelView; } pc;
 layout(location=0) in vec3 position;
@@ -46,7 +54,7 @@ def main():
              "#include <vsg/state/ShaderModule.h>", "namespace ZKRender::Shaders", "{"]
     with tempfile.TemporaryDirectory() as folder:
         for stage, source in sources.items():
-            path = Path(folder) / ("scene." + ("vert" if stage == "instance" else stage))
+            path = Path(folder) / ("scene." + ("vert" if stage in ("instance","sky") else stage))
             path.write_text(source, encoding="ascii")
             binary = path.with_suffix(".spv")
             subprocess.run(["glslangValidator", "-V", "-g0", "-o", str(binary), str(path)], check=True)

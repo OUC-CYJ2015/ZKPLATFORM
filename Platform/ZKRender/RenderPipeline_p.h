@@ -13,12 +13,15 @@ namespace ZKRender
 {
 // One camera, scene and on-demand render graph per viewport.
 // The Qt window container owns the native window.
+struct QualityPolicy;
 class RenderPipeline
 {
 public:
     vsg::ref_ptr<ScheduledViewer> viewer() const { return m_viewer; }
     void initialize(vsg::ref_ptr<vsg::Window> window);
     bool ready() const;
+    void setQuality(const QualityPolicy& settings, const SceneModel* scene);
+    int shadowTriangles() const { return m_shadowTriangles; }
     bool replace(SceneLayer layer, vsg::Node* node);
     bool setVisible(SceneLayer layer, bool visible);
     const SceneLayers& layers() const { return m_layers; }
@@ -37,6 +40,10 @@ public:
     bool setBackground(VkClearColorValue color);
 
 private:
+    void updateShadows(const SceneModel* scene);
+    int m_shadowLimit = 0, m_shadowTriangles = 0;
+    SceneObject m_lastShadow;
+    double m_lodPixels = 6.;
     SceneLayers m_layers;
     vsg::ref_ptr<vsg::Group> m_root = vsg::Group::create();
     ChunkScene m_batch;

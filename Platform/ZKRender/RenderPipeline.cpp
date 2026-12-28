@@ -1,4 +1,6 @@
 #include "RenderPipeline_p.h"
+#include "QualityPolicy_p.h"
+#include "QualityEffects_p.h"
 #include "ViewportRay_p.h"
 #include "RenderTrace_p.h"
 
@@ -30,6 +32,7 @@ void RenderPipeline::initialize(vsg::ref_ptr<vsg::Window> window)
     m_camera = vsg::Camera::create(
         perspective, homeView(), vsg::ViewportState::create(VkExtent2D{width, height}));
 
+    m_layers.replace(SceneLayer::Atmosphere,skyGradient());
     m_root->addChild(m_layers.root());
     m_renderGraph = vsg::createRenderGraphForView(
         window, m_camera, m_root);
@@ -128,13 +131,47 @@ bool RenderPipeline::syncScene(const SceneModel& model)
 
         if (attached) m_root->children.pop_back();
         m_display = m_batch.display(m_camera,qgetenv("ZK_RENDER_CULL")!="0",qgetenv("ZK_RENDER_LOD")!="0");
+        m_display->setLodPixels(m_lodPixels);
         if (m_batch.root) m_root->addChild(m_display);
+        updateShadows(&model);
         syncMs = sync.nsecsElapsed()/1.e6;
         m_viewer->request();
         return true;
     } catch (const vsg::Exception& error) {
         qWarning() << "ZKRender:" << error.message.c_str();
         return false;
+    }
+}
+
+void RenderPipeline::setQuality(const QualityPolicy& settings, const SceneModel* scene)
+{
+    m_lodPixels = settings.lodPixels;
+    if (m_display) m_display->setLodPixels(m_lodPixels);
+    setVisible(SceneLayer::Atmosphere,settings.atmosphere);
+    if (m_shadowLimit!=settings.shadowLimit) {
+        m_shadowLimit = settings.shadowLimit;
+        updateShadows(scene);
+    }
+    m_viewer->request();
+}
+
+void RenderPipeline::updateShadows(const SceneModel* scene)
+{
+    const auto mesh = scene ? planarShadows(*scene,m_layers,m_shadowLimit) : SceneObject{};
+    // Selection-only changes must not upload the same shadow mesh again.
+    if (mesh.indices==m_lastShadow.indices && mesh.vertices==m_lastShadow.vertices &&
+        (mesh.indices.isEmpty() || mesh.color==m_lastShadow.color)) return;
+    vsg::ref_ptr<vsg::Node> next;
+    if (!mesh.indices.isEmpty()) {
+        SceneModel overlay;
+        if (overlay.insertBatch({mesh})) next = buildBatch(overlay,m_layers).graph;
+    }
+    if (replace(SceneLayer::Shadows,next.get())) {
+        m_shadowTriangles = next ? int(mesh.indices.size()/3) : 0;
+        m_lastShadow = next ? mesh : SceneObject{};
+    } else if (replace(SceneLayer::Shadows,nullptr)) {
+        m_shadowTriangles = 0;
+        m_lastShadow = {};
     }
 }
 

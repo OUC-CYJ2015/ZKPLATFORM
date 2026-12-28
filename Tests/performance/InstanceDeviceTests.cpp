@@ -1,4 +1,5 @@
 #include "SceneBatch_p.h"
+#include "QualityEffects_p.h"
 #include "BenchmarkScene.h"
 #include <vsg/all.h>
 #include <vsg/vk/SubmitCommands.h>
@@ -57,7 +58,10 @@ int main(int argc, char** argv) try
     auto readback = vsg::createBufferAndMemory(device.get(),bytes,VK_BUFFER_USAGE_TRANSFER_DST_BIT,
         VK_SHARING_MODE_EXCLUSIVE,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
-    const bool visibility = argc==2 && QByteArray(argv[1])=="--visibility";
+    const bool quality = argc==2 && QByteArray(argv[1])=="--quality";
+    auto sky = skyGradient();
+    if (quality) compiler->compile(sky);
+    const bool visibility = quality || argc==2 && QByteArray(argv[1])=="--visibility";
     SceneModel model;
     SceneLayers layers;
     SceneObject a;
@@ -127,6 +131,7 @@ int main(int argc, char** argv) try
                 auto* renderState = traversal->getState();
                 renderState->setProjectionAndViewMatrix(camera->projectionMatrix->transform(),
                                                         camera->viewMatrix->transform());
+                if (quality && step!=1) sky->accept(*traversal);
                 display->accept(*traversal);
             } else {
                 if (chunks.highlight) render(*chunks.highlight);
@@ -180,7 +185,8 @@ int main(int argc, char** argv) try
             CHECK(display->stats.vertices==uint64_t(step==0 ? 192 : 576));
             std::printf("display step=%d vertices=%llu\n",step,(unsigned long long)display->stats.vertices);
         } else CHECK(step==0 ? edge.red()>150 : edge==QColor(Qt::black));
-        CHECK(gap==QColor(Qt::black));
+        if (quality && step!=1) CHECK(gap.blue()>gap.red() && gap.red()>0);
+        else CHECK(gap==QColor(Qt::black));
         CHECK(step==0 ? (left.red()>150 && !left.blue()) : (left.blue()>150 && !left.red()));
         CHECK(step<2 ? (right.green()>150 && !right.red()) : (right.red()>150 && right.green()>120 && right.blue()<20));
     }
