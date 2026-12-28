@@ -54,7 +54,7 @@ ZKMainWindow::ZKMainWindow(QWidget* parent)
 	, m_actionCloseViewport(nullptr)
 	, m_actionTileViewports(nullptr)
 	, m_actionCascadeViewports(nullptr)
-	, m_actionSyncCameraPlaceholder(nullptr)
+	, m_actionSyncCamera(nullptr)
 	, m_actionThemeLight(nullptr)
 	, m_actionThemeDark(nullptr)
 	, m_actionBackgroundBlack(nullptr)
@@ -238,9 +238,13 @@ void ZKMainWindow::setupRibbonViewPage()
 	m_actionCascadeViewports->setObjectName(QStringLiteral("zk.action.cascade_viewports"));
 	panelLayout->addLargeAction(m_actionCascadeViewports);
 
-	m_actionSyncCameraPlaceholder = new QAction(tr("同步视图(预留)"), this);
-	m_actionSyncCameraPlaceholder->setObjectName(QStringLiteral("zk.action.sync_camera_placeholder"));
-	panelLayout->addLargeAction(m_actionSyncCameraPlaceholder);
+	m_actionSyncCamera = new QAction(tr("同步视图"), this);
+	m_actionSyncCamera->setObjectName(QStringLiteral("zk.action.sync_camera"));
+	m_actionSyncCamera->setToolTip(tr("将当前视角和缩放一次性复制到其他三维视口"));
+    panelLayout->addLargeAction(m_actionSyncCamera);
+    auto* navigation=pageView->addPanel(tr("三维导航"));
+    if (auto* views=findChild<QMenu*>("zk.menu.standard_views")) navigation->addSmallMenu(views);
+    if (auto* cube=findChild<QMenu*>("zk.menu.viewcube")) navigation->addSmallMenu(cube);
 
     m_resetCamera = new QAction(tr("视图复位"), this);
     m_resetCamera->setObjectName(QStringLiteral("zk.action.reset_camera"));
@@ -392,7 +396,29 @@ void ZKMainWindow::setupWindowMenu()
 	m_actionResetLayout->setObjectName(QStringLiteral("zk.action.reset_layout"));
 	viewMenu->addAction(m_actionResetLayout);
 
-	QMenu* viewCubeMenu = viewMenu->addMenu(tr("ViewCube"));
+    auto* views=viewMenu->addMenu(tr("标准视图"));
+    views->setObjectName(QStringLiteral("zk.menu.standard_views"));
+    auto addView=[this,views](const QString& label,int x,int y,int z) {
+        auto* action=views->addAction(label);
+        connect(action,&QAction::triggered,this,[this,x,y,z] {
+            auto* sub=currentRenderViewport();
+            if (auto* view=sub ? qobject_cast<RenderViewWidget*>(sub->widget()) : nullptr)
+                view->standardView(x,y,z);
+        });
+    };
+    addView(tr("俯视"),0,0,1);
+    addView(tr("仰视"),0,0,-1);
+    addView(tr("前视"),0,-1,0);
+    addView(tr("后视"),0,1,0);
+    addView(tr("左视"),-1,0,0);
+    addView(tr("右视"),1,0,0);
+    views->addSeparator();
+    addView(tr("西南等轴测"),-1,-1,1);
+    addView(tr("东南等轴测"),1,-1,1);
+    addView(tr("东北等轴测"),1,1,1);
+    addView(tr("西北等轴测"),-1,1,1);
+
+    QMenu* viewCubeMenu = viewMenu->addMenu(tr("ViewCube"));
 	viewCubeMenu->setObjectName(QStringLiteral("zk.menu.viewcube"));
 	m_actionViewCubeLocaleZh = new QAction(tr("语言: 中文"), this);
 	m_actionViewCubeLocaleZh->setObjectName(QStringLiteral("zk.action.viewcube_locale_zh"));
@@ -400,7 +426,7 @@ void ZKMainWindow::setupWindowMenu()
 	m_actionViewCubeLocaleEn->setObjectName(QStringLiteral("zk.action.viewcube_locale_en"));
 	m_actionViewCubeModeText = new QAction(tr("渲染: 文字"), this);
 	m_actionViewCubeModeText->setObjectName(QStringLiteral("zk.action.viewcube_mode_text"));
-	m_actionViewCubeModeMaterial = new QAction(tr("渲染: 材质(预留)"), this);
+	m_actionViewCubeModeMaterial = new QAction(tr("渲染: 渐变材质"), this);
 	m_actionViewCubeModeMaterial->setObjectName(QStringLiteral("zk.action.viewcube_mode_material"));
 	m_actionViewCubeSettings = new QAction(tr("设置..."), this);
 	m_actionViewCubeSettings->setObjectName(QStringLiteral("zk.action.viewcube_settings"));
@@ -474,7 +500,7 @@ void ZKMainWindow::retranslateUi()
 	if (m_actionCascadeViewports) m_actionCascadeViewports->setText(tr("层叠视口"));
 	if (m_resetCamera) m_resetCamera->setText(tr("视图复位"));
     if (m_fitScene) m_fitScene->setText(tr("全景显示"));
-    if (m_actionSyncCameraPlaceholder) m_actionSyncCameraPlaceholder->setText(tr("同步视图(预留)"));
+    if (m_actionSyncCamera) m_actionSyncCamera->setText(tr("同步视图"));
 	if (m_actionThemeLight) m_actionThemeLight->setText(tr("明亮主题"));
 	if (m_actionThemeDark) m_actionThemeDark->setText(tr("暗黑主题"));
 	if (m_actionBackgroundBlack) m_actionBackgroundBlack->setText(tr("视口背景-黑色"));
@@ -493,7 +519,7 @@ void ZKMainWindow::retranslateUi()
 	if (m_actionViewCubeLocaleZh) m_actionViewCubeLocaleZh->setText(tr("语言: 中文"));
 	if (m_actionViewCubeLocaleEn) m_actionViewCubeLocaleEn->setText(tr("语言: English"));
 	if (m_actionViewCubeModeText) m_actionViewCubeModeText->setText(tr("渲染: 文字"));
-	if (m_actionViewCubeModeMaterial) m_actionViewCubeModeMaterial->setText(tr("渲染: 材质(预留)"));
+	if (m_actionViewCubeModeMaterial) m_actionViewCubeModeMaterial->setText(tr("渲染: 渐变材质"));
 	if (m_actionViewCubeSettings) m_actionViewCubeSettings->setText(tr("设置..."));
 	if (m_actionUiLangChinese) m_actionUiLangChinese->setText(tr("中文"));
 	if (m_actionUiLangEnglish) m_actionUiLangEnglish->setText(tr("English"));
@@ -721,9 +747,17 @@ void ZKMainWindow::setupConnections()
         if (auto* view = sub ? qobject_cast<RenderViewWidget*>(sub->widget()) : nullptr)
             if (!view->fitScene()) setStatusText(tr("暂无可见工程对象或场景正在更新"));
     });
-    connect(m_actionSyncCameraPlaceholder, &QAction::triggered, this, [this]() {
-		setStatusText(tr("同步视图能力预留，后续接入渲染相机联动"));
-		ZKApp::zkLog(QStringLiteral("sync viewport placeholder triggered"), QStringLiteral("M1.5"), QtInfoMsg, true);
+    connect(m_actionSyncCamera, &QAction::triggered, this, [this]() {
+        auto* sub=currentRenderViewport();
+        auto* source=sub ? qobject_cast<RenderViewWidget*>(sub->widget()) : nullptr;
+        if (!source) return;
+        int copied=0;
+        for (auto* other : m_workspace->subWindowList()) {
+            if (other==sub) continue;
+            auto* view=qobject_cast<RenderViewWidget*>(other->widget());
+            if (view && view->copyCameraFrom(*source)) ++copied;
+        }
+        setStatusText(tr("已将当前相机复制到 %1 个三维视口").arg(copied));
 	});
 
 	connect(m_actionThemeLight, &QAction::triggered, this, [this]() {
@@ -1029,8 +1063,8 @@ void ZKMainWindow::refreshCommandState()
 	if (m_actionCascadeViewports) {
 		m_actionCascadeViewports->setEnabled(hasDoc && hasAnyViewport);
 	}
-	if (m_actionSyncCameraPlaceholder) {
-		m_actionSyncCameraPlaceholder->setEnabled(hasDoc && hasAnyViewport);
+	if (m_actionSyncCamera) {
+		m_actionSyncCamera->setEnabled(hasDoc && currentRenderViewport() && m_renderViewIds.size()>1);
 	}
 	syncViewportUi();
 }
@@ -1072,6 +1106,8 @@ void ZKMainWindow::syncViewportUi()
 	auto* view = target ? qobject_cast<RenderViewWidget*>(target->widget()) : nullptr;
 	m_resetCamera->setEnabled(view != nullptr);
     m_fitScene->setEnabled(view != nullptr);
+    if (m_actionSyncCamera) m_actionSyncCamera->setEnabled(view && m_renderViewIds.size()>1);
+    if (auto* views=findChild<QMenu*>("zk.menu.standard_views")) views->setEnabled(view!=nullptr);
     const auto preset = m_backgrounds.value(target, RenderBackgroundPreset::Black);
 	for (auto* action : m_viewportBackgroundGroup->actions()) action->setEnabled(view != nullptr);
 	m_actionBackgroundBlack->setChecked(view && preset == RenderBackgroundPreset::Black);
@@ -1226,6 +1262,9 @@ void ZKMainWindow::applyViewCubeSettingsToRenderView(RenderViewWidget* view)
 	const ViewCubeSettingsData settings = loadViewCubeSettings();
     (void)view->setViewCubeLocale(settings.locale);
     (void)view->setViewCubeRenderMode(settings.renderMode);
+    view->configureViewCube({settings.screenPosition, settings.sizeAuto ? 0 : settings.sizePercent,
+                             settings.inactiveOpacity, settings.dragCaptureNearest,
+                             settings.clickZoomToFit, settings.keepSceneUpright, settings.showCompassBelow});
 }
 
 ViewCubeSettingsData ZKMainWindow::loadViewCubeSettings() const

@@ -26,6 +26,17 @@ static void drag(vsg::Trackball& ball, int y)
 
 int main()
 {
+    auto source=camera(1.), target=camera(2.);
+    auto a=CameraController::create(source,1,false), b=CameraController::create(target,2,false);
+    CHECK(!a->orient({0,0,0},{0,1,0}) && !a->orient({0,0,1},{0,0,1}));
+    CHECK(a->orient({0,0,1},{0,1,0}));
+    a->zoom(.25);
+    CHECK(b->copyView(*a) && !b->copyView(*b));
+    CHECK(target->projectionMatrix.cast<vsg::Perspective>()->aspectRatio==2.);
+    auto copied=target->viewMatrix.cast<vsg::LookAt>();
+    CHECK(copied->eye.z==a->distance() && copied->eye.x==0. && copied->eye.y==0.);
+    a->reset();
+    CHECK(b->distance()!=a->distance() && b->recoveries()==0);
     auto original = camera(1.);
     auto raw = vsg::Trackball::create(original);
     drag(*raw,200);

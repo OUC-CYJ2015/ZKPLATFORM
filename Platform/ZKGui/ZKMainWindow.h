@@ -114,7 +114,7 @@ private:
 	QAction* m_actionCloseViewport;
 	QAction* m_actionTileViewports;
 	QAction* m_actionCascadeViewports;
-	QAction* m_actionSyncCameraPlaceholder;
+	QAction* m_actionSyncCamera;
     QAction* m_resetCamera = nullptr;
     QAction* m_fitScene = nullptr;
 	QAction* m_actionThemeLight;

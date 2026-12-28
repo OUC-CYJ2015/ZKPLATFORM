@@ -4,6 +4,7 @@
 #include <vsgQt/Viewer.h>
 #include <QPointer>
 #include <QWindow>
+#include <functional>
 
 namespace ZKRender
 {
@@ -12,6 +13,7 @@ class ScheduledViewer final : public vsg::Inherit<vsgQt::Viewer, ScheduledViewer
 public:
     ScheduledViewer();
     unsigned viewId() const { return m_id; }
+    std::function<void()> afterFrame;
     void deferResize();
     void attach(QWindow* window);
     void request() override;

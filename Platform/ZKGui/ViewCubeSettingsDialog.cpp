@@ -70,7 +70,7 @@ ViewCubeSettingsDialog::ViewCubeSettingsDialog(QWidget* parent)
 
     QGroupBox* clickGroup = new QGroupBox(tr("在 ViewCube 上单击时"), this);
     QVBoxLayout* clickLayout = new QVBoxLayout(clickGroup);
-    m_checkClickZoomToFit = new QCheckBox(tr("视图更改后进行范围缩放（预留）"), clickGroup);
+    m_checkClickZoomToFit = new QCheckBox(tr("点击立方体后缩放至全部可见对象"), clickGroup);
     m_checkClickUseViewportContext = new QCheckBox(tr("切换视图时使用视图特场（预留）"), clickGroup);
     m_checkClickAlignUcs = new QCheckBox(tr("将 ViewCube 设置为当前 UCS 的方向（预留）"), clickGroup);
     clickLayout->addWidget(m_checkClickZoomToFit);
@@ -78,7 +78,7 @@ ViewCubeSettingsDialog::ViewCubeSettingsDialog(QWidget* parent)
     clickLayout->addWidget(m_checkClickAlignUcs);
     rootLayout->addWidget(clickGroup);
 
-    m_checkKeepSceneUpright = new QCheckBox(tr("保持场景正立（预留）"), this);
+    m_checkKeepSceneUpright = new QCheckBox(tr("拖动立方体时保持场景正立"), this);
     m_checkShowCompassBelow = new QCheckBox(tr("在 ViewCube 下方显示指南针"), this);
     rootLayout->addWidget(m_checkKeepSceneUpright);
     rootLayout->addWidget(m_checkShowCompassBelow);
@@ -88,6 +88,9 @@ ViewCubeSettingsDialog::ViewCubeSettingsDialog(QWidget* parent)
     buttonBox->addButton(btnRestore, QDialogButtonBox::ResetRole);
     rootLayout->addWidget(buttonBox);
 
+    m_checkShowUcsMenu->setEnabled(false);
+    m_checkClickUseViewportContext->setEnabled(false);
+    m_checkClickAlignUcs->setEnabled(false);
     connect(m_checkSizeAuto, &QCheckBox::toggled, this, [this](bool) {
         updateUiState();
     });
@@ -108,6 +111,7 @@ ViewCubeSettingsDialog::ViewCubeSettingsDialog(QWidget* parent)
 
 void ViewCubeSettingsDialog::setSettings(const ViewCubeSettingsData& settings)
 {
+    m_original = settings;
     const int posIndex = m_comboScreenPosition->findData(settings.screenPosition);
     m_comboScreenPosition->setCurrentIndex(posIndex >= 0 ? posIndex : 0);
     m_checkSizeAuto->setChecked(settings.sizeAuto);
@@ -125,7 +129,7 @@ void ViewCubeSettingsDialog::setSettings(const ViewCubeSettingsData& settings)
 
 ViewCubeSettingsData ViewCubeSettingsDialog::settings() const
 {
-    ViewCubeSettingsData out;
+    ViewCubeSettingsData out = m_original;
     out.screenPosition = m_comboScreenPosition->currentData().toString();
     out.sizeAuto = m_checkSizeAuto->isChecked();
     out.sizePercent = m_sliderSize->value();

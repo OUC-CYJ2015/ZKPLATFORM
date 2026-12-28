@@ -29,17 +29,17 @@ function Invoke-AcceptanceStage([string]$Name,[scriptblock]$Run) {
 Invoke-AcceptanceStage 'Release' {
     & $cm -S $root -B $Build -DZK_BUILD_APPLICATION=ON -DZK_BUILD_TESTS=ON -DZK_TEST_VULKAN_VIEW=ON -DZK_BUILD_RENDER_PROBES=ON -DZK_BUILD_RENDER_BENCHMARKS=ON -DCMAKE_BUILD_TYPE=Release
     if ($LASTEXITCODE) { throw 'Configuration failed' }
-    & $cm --build $Build --config Release --target ZKQualityTests ZKProjectStorageTests ZKVisibilityTests ZKCameraTests ZKBvhTests ZKWindowDiagnostics ZKInstanceTests ZKInstanceDeviceTests ZKFrame ZKChunkTests ZKSceneBenchmark ZKViewportRayTests ZKProjectEditTests ZKProjectSceneTests ZKSceneObjectTests ZKViewportInputTests ZKViewportIntegrationTests
+    & $cm --build $Build --config Release --target ZKNavigationTests ZKQualityTests ZKProjectStorageTests ZKVisibilityTests ZKCameraTests ZKBvhTests ZKWindowDiagnostics ZKInstanceTests ZKInstanceDeviceTests ZKFrame ZKChunkTests ZKSceneBenchmark ZKViewportRayTests ZKProjectEditTests ZKProjectSceneTests ZKSceneObjectTests ZKViewportInputTests ZKViewportIntegrationTests
     if ($LASTEXITCODE) { throw 'Build failed' }
 }
 Invoke-AcceptanceStage 'CTest' {
-    $filter='^ZK(QualityTests|QualityDeviceTests|QualityIntegrationTests|Visibility(Device|Window)?Tests|Camera(Integration)?Tests|BvhTests|Shared(Geometry|Window)Tests|StartupPairTests|Instance(Device)?Tests|Chunk(Integration)?Tests|ViewportRayTests|Benchmark_(array|mixed)|(Project(Conflict|Storage|StorageScale|Scene|Edit|History|Integration)|Scene(Object|Device|Integration)|Viewport(Input|Integration))Tests)$'
+    $filter='^ZK(Navigation(Integration)?Tests|QualityTests|QualityDeviceTests|QualityIntegrationTests|Visibility(Device|Window)?Tests|Camera(Integration)?Tests|BvhTests|Shared(Geometry|Window)Tests|StartupPairTests|Instance(Device)?Tests|Chunk(Integration)?Tests|ViewportRayTests|Benchmark_(array|mixed)|(Project(Conflict|Storage|StorageScale|Scene|Edit|History|Integration)|Scene(Object|Device|Integration)|Viewport(Input|Integration))Tests)$'
     & $ct --test-dir $Build -C Release --no-tests=error -R $filter --output-on-failure --output-junit "$out/tests.xml" -O "$out/ctest.log"
     if ($LASTEXITCODE) { throw 'CTest failed' }
     [xml]$xml=Get-Content -Raw -Encoding UTF8 "$out/tests.xml"
     $tests=@($xml.SelectNodes('//testcase'))
-    if ($tests.Count -ne 31 -or @($tests | Where-Object { $_.status -ne 'run' -or $_.skipped -or $_.failure }).Count) {
-        throw 'Expected 31 regression passes'
+    if ($tests.Count -ne 33 -or @($tests | Where-Object { $_.status -ne 'run' -or $_.skipped -or $_.failure }).Count) {
+        throw 'Expected 31 regression and 2 navigation passes'
     }
 }
 Invoke-AcceptanceStage 'Focus' {

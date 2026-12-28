@@ -1,4 +1,5 @@
 #include "RenderPipeline_p.h"
+#include "Navigation_p.h"
 #include "QualityPolicy_p.h"
 #include "QualityEffects_p.h"
 #include "ViewportRay_p.h"
@@ -185,6 +186,32 @@ QString RenderPipeline::pick(QPointF pos, QSize logical) const
 bool RenderPipeline::setVisible(SceneLayer layer, bool visible)
 {
     if (!ready() || !m_layers.setVisible(layer, visible)) return false;
+    m_viewer->request();
+    return true;
+}
+
+bool RenderPipeline::copyView(const RenderPipeline& source)
+{
+    if (!ready() || !source.ready() || !m_trackball->copyView(*source.m_trackball)) return false;
+    m_viewer->request();
+    return true;
+}
+
+QQuaternion RenderPipeline::orientation() const
+{
+    if (!ready()) return {};
+    const auto& look = *m_camera->viewMatrix.cast<vsg::LookAt>();
+    auto vec = [](vsg::dvec3 v){ return QVector3D(float(v.x),float(v.y),float(v.z)); };
+    return Nav::basis(vec(vsg::normalize(look.eye-look.center)),vec(look.up));
+}
+
+bool RenderPipeline::orient(QQuaternion rotation)
+{
+    if (!ready() || rotation.isNull()) return false;
+    auto vec = [](QVector3D v){ return vsg::dvec3(v.x(),v.y(),v.z()); };
+    rotation.normalize();
+    if (!m_trackball->orient(vec(rotation.rotatedVector({0,0,1})),
+                             vec(rotation.rotatedVector({0,1,0})))) return false;
     m_viewer->request();
     return true;
 }

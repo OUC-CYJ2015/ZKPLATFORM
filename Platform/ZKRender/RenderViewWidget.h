@@ -2,6 +2,7 @@
 
 #include "zkrender_global.h"
 #include "SceneLayer.h"
+#include "ViewCubeOptions.h"
 #include <QString>
 #include <QJsonObject>
 #include <QWidget>
@@ -39,12 +40,15 @@ public:
     bool hasLayerContent(ZKRender::SceneLayer layer) const;
     bool setLayerVisible(ZKRender::SceneLayer layer, bool visible);
     bool isLayerVisible(ZKRender::SceneLayer layer) const;
+    bool copyCameraFrom(const RenderViewWidget& source);
+    bool standardView(int x,int y,int z);
     void resetCamera();
     bool fitScene();
     QJsonObject cameraDiagnostics() const;
     // GUI thread only. The host owns the filter, the viewport owns the input window.
     void installInputEventFilter(QObject* filter);
 
+    void configureViewCube(const ZKRender::ViewCubeOptions& options);
     bool setViewCubeLocale(const QString& locale);
     bool setViewCubeRenderMode(const QString& mode);
     bool setBackgroundColor(const QColor& color);

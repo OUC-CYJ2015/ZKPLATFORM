@@ -198,6 +198,7 @@ void ScheduledViewer::draw()
         }
         trace("complete");
         ++m_completed;
+        if (afterFrame) afterFrame();
         m_retries = 0;
     } catch (const vsg::Exception& error) {
         m_failed = true;

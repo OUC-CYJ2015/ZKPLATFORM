@@ -1,4 +1,5 @@
 #include "RenderViewWidget.h"
+#include "ViewCubeWindow_p.h"
 #include "RenderPipeline_p.h"
 #include "QualityPolicy_p.h"
 #include "RenderTrace_p.h"
@@ -90,6 +91,8 @@ struct RenderViewWidget::Impl
     vsg::ref_ptr<vsg::Device> device;
     ZKRender::RenderPipeline pipeline;
     QPointer<QWindow> input;
+    QPointer<ZKRender::ViewCubeWindow> cube;
+    QPointer<QObject> hostFilter;
     QPointer<ZKRender::SceneModel> scene;
     double windowMs = 0, deviceMs = 0, pipelineMs = 0;
     bool pending = false;
@@ -187,6 +190,8 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
 
 RenderViewWidget::~RenderViewWidget()
 {
+    m_impl->pipeline.viewer()->afterFrame = {};
+    delete m_impl->cube.data();
     if (m_impl->input) m_impl->input->removeEventFilter(this);
 }
 
@@ -271,6 +276,9 @@ QString RenderViewWidget::objectAt(const QPointF& pos) const
 bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched != m_impl->input || !m_impl->scene) return false;
+    if (m_impl->cube && (event->type()==QEvent::MouseButtonPress ||
+        event->type()==QEvent::Wheel || event->type()==QEvent::KeyPress))
+        m_impl->cube->cancel();
     if (event->type()==QEvent::KeyPress || event->type()==QEvent::KeyRelease ||
         event->type()==QEvent::ShortcutOverride) {
         auto* key = static_cast<QKeyEvent*>(event);
@@ -374,18 +382,41 @@ bool RenderViewWidget::isLayerVisible(ZKRender::SceneLayer layer) const
 
 void RenderViewWidget::installInputEventFilter(QObject* filter)
 {
-    if (filter && m_impl->input) m_impl->input->installEventFilter(filter);
+    if (!filter || !m_impl->input) return;
+    m_impl->hostFilter=filter;
+    m_impl->input->installEventFilter(filter);
+    if (m_impl->cube) m_impl->cube->installEventFilter(filter);
+}
+
+bool RenderViewWidget::copyCameraFrom(const RenderViewWidget& source)
+{
+    if (&source==this || QThread::currentThread()!=thread() || thread()!=source.thread()) return false;
+    if (m_impl->cube) m_impl->cube->cancel();
+    return m_impl->pipeline.copyView(source.m_impl->pipeline);
+}
+
+bool RenderViewWidget::standardView(int x,int y,int z)
+{
+    if (QThread::currentThread()!=thread() || !isReady() || x<-1 || x>1 || y<-1 || y>1 ||
+        z<-1 || z>1 || !(x || y || z)) return false;
+    const auto pose=ZKRender::Nav::standard({float(x),float(y),float(z)});
+    if (!m_impl->cube) return m_impl->pipeline.orient(pose);
+    m_impl->cube->change(pose,true);
+    return true;
 }
 
 void RenderViewWidget::resetCamera()
 {
-    if (QThread::currentThread() == thread()) m_impl->pipeline.resetCamera();
+    if (QThread::currentThread()!=thread()) return;
+    if (m_impl->cube) m_impl->cube->cancel();
+    m_impl->pipeline.resetCamera();
 }
 
 bool RenderViewWidget::fitScene()
 {
     if (QThread::currentThread()!=thread() || !m_impl->scene ||
         sceneRevision()!=m_impl->scene->revision()) return false;
+    if (m_impl->cube) m_impl->cube->cancel();
     return m_impl->pipeline.fitScene();
 }
 
@@ -395,15 +426,50 @@ QJsonObject RenderViewWidget::cameraDiagnostics() const
     return m_impl->pipeline.cameraDiagnostics();
 }
 
+void RenderViewWidget::configureViewCube(const ZKRender::ViewCubeOptions& options)
+{
+    if (QThread::currentThread()!=thread() || !isReady() || !m_impl->input) return;
+    if (!m_impl->cube) {
+        auto* cube = new ZKRender::ViewCubeWindow(m_impl->input);
+        m_impl->cube=cube;
+        if (m_impl->hostFilter) cube->installEventFilter(m_impl->hostFilter);
+        cube->home=[this]{ resetCamera(); };
+        cube->fit=[this]{ fitScene(); };
+        cube->apply=[this](QQuaternion pose){
+            if (m_impl->pipeline.orient(pose) && m_impl->cube) m_impl->cube->sync(pose);
+        };
+        m_impl->pipeline.viewer()->afterFrame=[this]{
+            if (m_impl->cube) m_impl->cube->sync(m_impl->pipeline.orientation());
+        };
+        cube->sync(m_impl->pipeline.orientation());
+    }
+    auto* cube=m_impl->cube.data();
+    cube->options=options;
+    cube->english=m_locale.startsWith("en");
+    cube->material=m_renderMode=="material";
+    cube->place();
+    cube->show();
+}
+
 bool RenderViewWidget::setViewCubeLocale(const QString& locale)
 {
+    if (QThread::currentThread()!=thread()) return false;
     m_locale = locale;
+    if (m_impl->cube) {
+        m_impl->cube->english=locale.startsWith("en");
+        m_impl->cube->update();
+    }
     return true;
 }
 
 bool RenderViewWidget::setViewCubeRenderMode(const QString& mode)
 {
+    if (QThread::currentThread()!=thread()) return false;
     m_renderMode = mode;
+    if (m_impl->cube) {
+        m_impl->cube->material=mode=="material";
+        m_impl->cube->update();
+    }
     return true;
 }
 

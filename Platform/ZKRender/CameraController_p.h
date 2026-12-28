@@ -71,6 +71,30 @@ public:
         return ok;
     }
 
+    bool copyView(const CameraController& source)
+    {
+        if (&source==this) return false;
+        setViewpoint(vsg::LookAt::create(*source._lookAt),0.);
+        reference=source.reference;
+        projection->fieldOfViewY=source.projection->fieldOfViewY;
+        projection->nearDistance=source.projection->nearDistance;
+        projection->farDistance=source.projection->farDistance;
+        return validate();
+    }
+
+    bool orient(vsg::dvec3 back, vsg::dvec3 up)
+    {
+        if (!validate() || !finite(back) || !finite(up) || vsg::length(back)<1.e-8) return false;
+        back = vsg::normalize(back);
+        const auto right = vsg::cross(up,back);
+        if (!(vsg::length(right)>1.e-8)) return false;
+        const auto center = _lookAt->center;
+        const auto eye = center+back*distance();
+        if (!finite(eye) || eye==center) return false;
+        setViewpoint(vsg::LookAt::create(eye,center,vsg::cross(back,vsg::normalize(right))),0.);
+        return validate();
+    }
+
     void zoom(double ratio) override
     {
         if (!validate() || !std::isfinite(ratio)) return;

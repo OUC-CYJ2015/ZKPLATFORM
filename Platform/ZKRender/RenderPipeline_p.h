@@ -2,6 +2,7 @@
 
 #include "SceneBatch_p.h"
 #include <QPointF>
+#include <QQuaternion>
 #include <QSize>
 #include <vsg/app/Camera.h>
 #include <vsg/app/RenderGraph.h>
@@ -34,6 +35,9 @@ public:
     vsg::ref_ptr<SceneDisplay> display() const { return m_display; }
     double syncMs = 0, compileMs = 0;
     BufferStats bufferStats(uint32_t id) const { return m_batch.bufferStats(id); }
+    bool copyView(const RenderPipeline& source);
+    QQuaternion orientation() const;
+    bool orient(QQuaternion rotation);
     void resetCamera();
     bool fitScene();
     QJsonObject cameraDiagnostics() const;

@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QLabel>
 #include <QKeyEvent>
+#include <QJsonArray>
 #include <QMdiArea>
 #include <QMdiSubWindow>
 #include <QMouseEvent>
@@ -125,6 +126,38 @@ int main(int argc, char** argv)
         CHECK(a->quality()==RenderQualityPreset::Automatic && !doc->isDirty());
         plan->trigger();
         CHECK(!automatic->isEnabled() && !low->isEnabled() && !ultra->isEnabled());
+        return 0;
+    }
+    if (app.arguments().contains("--navigation")) {
+        auto* a=qobject_cast<RenderViewWidget*>(first->widget());
+        auto* b=qobject_cast<RenderViewWidget*>(second->widget());
+        auto* sync=frame.findChild<QAction*>("zk.action.sync_camera");
+        auto* cube=input->findChild<QWindow*>("zk.render.viewcube");
+        CHECK(a && b && cube && sync && sync->isEnabled());
+        const auto home=b->cameraDiagnostics();
+        const auto revision=a->sceneRevision();
+        CHECK(!a->standardView(0,0,0) && !a->standardView(2,0,0));
+        CHECK(a->standardView(0,0,1));
+        CHECK(waitFor([&]{
+            auto camera=a->cameraDiagnostics();
+            return qAbs(camera.value("eye").toArray().at(2).toDouble()-
+                        camera.value("distance").toDouble())<1.e-9;
+        }));
+        CHECK(b->cameraDiagnostics()==home && a->sceneRevision()==revision);
+        const QPointF reset(cube->width()*.5,6);
+        sendMouse(cube,QEvent::MouseButtonPress,reset);
+        sendMouse(cube,QEvent::MouseButtonRelease,reset);
+        CHECK(area->currentSubWindow()==first && a->cameraDiagnostics()==home);
+        CHECK(a->standardView(1,0,0));
+        CHECK(waitFor([&]{return a->cameraDiagnostics().value("eye").toArray().at(0).toDouble()>1.;}));
+        QKeyEvent stop(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+        QCoreApplication::sendEvent(input,&stop);
+        sync->trigger();
+        CHECK(a->cameraDiagnostics()==b->cameraDiagnostics());
+        const auto copied=b->cameraDiagnostics();
+        a->resetCamera();
+        CHECK(b->cameraDiagnostics()==copied && a->cameraDiagnostics()==home);
+        CHECK(a->sceneRevision()==revision && b->sceneRevision()==revision);
         return 0;
     }
     if (app.arguments().contains("--camera")) {

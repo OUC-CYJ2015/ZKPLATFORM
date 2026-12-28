@@ -38,6 +38,7 @@ private:
     static float percentToOpacity(int percent);
 
 private:
+    ViewCubeSettingsData m_original;
     QComboBox* m_comboScreenPosition = nullptr;
     QCheckBox* m_checkSizeAuto = nullptr;
     QSlider* m_sliderSize = nullptr;
