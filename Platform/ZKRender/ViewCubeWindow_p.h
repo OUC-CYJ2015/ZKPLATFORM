@@ -5,6 +5,8 @@
 #include <QApplication>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QBitmap>
+#include <QSurfaceFormat>
 #include <QPainterPath>
 #include <QScreen>
 #include <QRasterWindow>
@@ -21,6 +23,10 @@ public:
     explicit ViewCubeWindow(QWindow* host) : QRasterWindow(host)
     {
         setObjectName("zk.render.viewcube");
+        auto fmt=format();
+        fmt.setAlphaBufferSize(8);
+        setFormat(fmt);
+        setFlag(Qt::FramelessWindowHint);
         setFlag(Qt::WindowDoesNotAcceptFocus);
         connect(host,&QWindow::widthChanged,this,[this]{ place(); });
         connect(host,&QWindow::heightChanged,this,[this]{ place(); });
@@ -149,13 +155,35 @@ private:
 
     void paintEvent(QPaintEvent*) override
     {
-        QPainter p(this);
+        const auto frame=renderOverlay(devicePixelRatio());
+        // Native Vulkan siblings may ignore per-pixel alpha on some platforms.
+        // Clip to painted pixels there as well, leaving unused space to the view.
+        auto logical=frame.scaled(size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+        logical.setDevicePixelRatio(1.);
+        const QRegion shape(QBitmap::fromImage(logical.createAlphaMask(Qt::ThresholdDither)));
+        if (!shape.isEmpty() && mask()!=shape) setMask(shape);
+        QPainter painter(this);
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        if (!active && !pressed) {
+            painter.fillRect(QRect(QPoint(),size()),Qt::transparent);
+            painter.setOpacity(qBound(.05f,options.inactiveOpacity,1.f));
+        }
+        painter.drawImage(QPointF(),frame);
+    }
+
+public:
+    QImage renderOverlay(qreal scale) const
+    {
+        QImage image(QSize(qCeil(width()*scale),qCeil(height()*scale)),QImage::Format_ARGB32_Premultiplied);
+        image.setDevicePixelRatio(scale);
+        image.fill(Qt::transparent);
+        QPainter p(&image);
         p.setRenderHint(QPainter::Antialiasing);
         const int w=width();
-        p.fillRect(QRect(0,0,w,height()),QColor("#192532"));
-        p.setOpacity(active||pressed ? 1. : qBound(.05f,options.inactiveOpacity,1.f));
+
         QFont f=p.font();
-        f.setPixelSize(qMax(10,w/9));
+        f.setPixelSize(qMax(10,w/10));
+        f.setWeight(QFont::DemiBold);
         p.setFont(f);
         // Vector controls avoid missing glyphs and stay sharp at fractional DPI.
         p.setRenderHint(QPainter::TextAntialiasing);
@@ -164,9 +192,9 @@ private:
             p.translate(w*(i+.5)/3.,w*.09);
             p.scale(w/120.,w/120.);
             p.setPen(Qt::NoPen);
-            p.setBrush(QColor(hot==i ? "#14699c" : "#293c50"));
-            p.drawRoundedRect(QRectF(-18,-9,36,18),4,4);
-            p.setPen(QPen(QColor("#e7f4ff"),1.55,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            p.setBrush(QColor(hot==i ? "#087bb9" : "#e4edf4"));
+            p.drawEllipse(QPointF(),10.,10.);
+            p.setPen(QPen(QColor(hot==i ? "#ffffff" : "#344e67"),1.6,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
             p.setBrush(Qt::NoBrush);
             if (i==1) {
                 p.drawPolyline(QPolygonF{{-7,0},{0,-6},{7,0}});
@@ -184,55 +212,72 @@ private:
         }
         const char* zh[]={"左","右","前","后","底","顶"};
         const char* en[]={"L","R","F","B","D","T"};
-        const auto grid=cells();
-        for (const auto& t:grid) {
-            const QColor base=t.direction==hover?QColor("#50c7ff"):
-                QColor("#e2edf7").darker(100+(2-t.face/2)*14);
-            QLinearGradient g(t.polygon.boundingRect().topLeft(),t.polygon.boundingRect().bottomRight());
-            g.setColorAt(0,base.lighter(115)); g.setColorAt(1,base.darker(140));
-            p.setBrush(material?QBrush(g):QBrush(base));
-            const double stroke=qMax(1.,qRound(devicePixelRatio()*.7)*1.)/devicePixelRatio();
-            p.setPen(QPen(QColor(t.direction==hover?"#bceaff":"#647d94"),stroke));
-            p.drawPolygon(t.polygon);
+        // Draw the compass behind the cube. Its north marker follows world +Y.
+        const auto right=current.rotatedVector({1,0,0});
+        const double angle=qAtan2(right.y(),right.x());
+        if (options.compass) {
+            auto ring=[&](double a,double radius) {
+                return QPointF(w*(.5+.425*radius*std::sin(a)),w*(.716-.184*radius*std::cos(a)));
+            };
+            const QRectF rim(w*.075,w*.532,w*.85,w*.368);
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(QColor("#486279"),w*.043));
+            p.drawEllipse(rim);
+            p.setPen(QPen(QColor("#d9e6ef"),w*.033));
+            p.drawEllipse(rim);
+            p.setPen(QPen(QColor("#526d82"),1.));
+            for (int k=0;k<48;++k) {
+                double a=angle+qDegreesToRadians(k*7.5);
+                p.drawLine(ring(a,k%3 ? .978 : .947),ring(a,1.023));
+            }
         }
+
+        const auto grid=cells();
+        // Nine hit regions per face, but only ONE quad is painted. No borders
+        // between hit regions, even at non-integral scale factors.
+        p.setPen(Qt::NoPen);
+        for (int i=0;i+8<grid.size();i+=9) {
+            QPolygonF face{grid[i].polygon[0],grid[i+6].polygon[1],
+                           grid[i+8].polygon[2],grid[i+2].polygon[3]};
+            const auto axis=grid[i].face/2;
+            const QColor tint(axis==2 ? "#f4f8fc" : axis==1 ? "#c8d8e6" : "#91abc3");
+            QLinearGradient gradient(face.boundingRect().topLeft(),face.boundingRect().bottomRight());
+            gradient.setColorAt(0,tint.lighter(material?116:104));
+            gradient.setColorAt(1,tint.darker(material?120:106));
+            p.setBrush(gradient);
+            p.drawPolygon(face);
+        }
+        if (!hover.isNull()) {
+            p.setBrush(QColor("#65c7ff"));
+            for (const auto& t:grid) if (t.direction==hover) p.drawPolygon(t.polygon);
+        }
+        p.setPen(QColor("#182f44"));
         for (const auto& t:grid) if (t.label) {
-            const auto rect=t.polygon.boundingRect();
             const auto u=t.polygon[1]-t.polygon[0], v=t.polygon[3]-t.polygon[0];
             if (qAbs(u.x()*v.y()-u.y()*v.x())<w*w*.022) continue;
-            p.setPen(QColor("#152b40"));
-            p.drawText(rect,Qt::AlignCenter,QString::fromUtf8(english?en[t.face]:zh[t.face]));
+            p.drawText(t.polygon.boundingRect(),Qt::AlignCenter,QString::fromUtf8(english?en[t.face]:zh[t.face]));
         }
+        // Keep cardinal labels legible when a rear marker crosses a face.
         if (options.compass) {
-            const auto right=current.rotatedVector({1,0,0});
-            const double angle=qAtan2(right.y(),right.x());
-            const char* cardinal=english?"NESW":"北东南西";
-            const auto labels=QString::fromUtf8(cardinal);
-            const double y=w*.921;
-            f.setPixelSize(qMax(9,w/11));
-            p.setFont(f);
-            p.setPen(QColor("#647d94"));
-            p.drawLine(QPointF(.07*w,y),QPointF(.93*w,y));
-            for (int tick=-12;tick<12;++tick) {
-                const double off=std::remainder(angle+tick*qDegreesToRadians(15.),qDegreesToRadians(360.));
-                if (qAbs(off)>1.9 || tick%6==0) continue;
-                const double x=w*(.5+off*.21);
-                p.drawLine(QPointF(x,y-2),QPointF(x,y+2));
-            }
-            p.setPen(Qt::NoPen);
-            p.setBrush(QColor("#5cc8ff"));
-            p.drawPolygon(QPolygonF{{w*.47,y-w*.074},{w*.53,y-w*.074},{w*.5,y-w*.04}});
+            const auto names=QString::fromUtf8(english?"NESW":"北东南西");
             for (int i=0;i<4;++i) {
-                const double offset=std::remainder(angle+i*qDegreesToRadians(90.),qDegreesToRadians(360.));
-                if (qAbs(offset)>qDegreesToRadians(110.)) continue;
-                const double x=w*(.5+offset*.21);
-                QRectF box(x-w*.06,y-w*.07,w*.12,w*.14);
-                p.fillRect(box,QColor("#192532"));
-                p.setPen(QColor(i==0?"#fead73":"#d0e2ef"));
-                p.drawText(box,Qt::AlignCenter,labels.mid(i,1));
+                const double a=angle+qDegreesToRadians(i*90.);
+                const auto pos=QPointF(w*(.5+.437*std::sin(a)),w*(.716-.202*std::cos(a)));
+                p.setPen(Qt::NoPen);
+                p.setBrush(QColor(i==0 ? "#b63c33" : "#435f76"));
+                p.drawEllipse(pos,w*.057,w*.057);
+                QFont small=f;
+                small.setPixelSize(qMax(8,qRound(w*.077)));
+                p.setFont(small);
+                p.setPen(Qt::white);
+                p.drawText(QRectF(pos.x()-w*.06,pos.y()-w*.06,w*.12,w*.12),Qt::AlignCenter,names.mid(i,1));
             }
         }
+        p.end();
+        return image;
     }
 
+private:
     QVariantAnimation animation;
     QQuaternion current,start,from,target;
     int hot=-1;

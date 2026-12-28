@@ -1403,14 +1403,17 @@ void ZKMainWindow::configureMouseNavigation()
     dialog.setWindowTitle(tr("鼠标导航设置"));
     auto* form=new QFormLayout(&dialog);
     auto* style=new QComboBox(&dialog);
-    style->addItems({tr("默认"),tr("CAD"),tr("FreeCAD")});
-    style->setCurrentIndex(qBound(0,prefs.value("navigation/style",0).toInt(),2));
+    // Never reuse the retired chord preset's ID for a different gesture.
+    style->addItem(tr("CAD"),1);
+    style->addItem(tr("Revit"),3);
+    style->setCurrentIndex(prefs.value("navigation/style",1).toInt()==3 ? 1 : 0);
     form->addRow(tr("操作方式"),style);
     auto* hint=new QLabel(&dialog);
     auto explain=[this,hint](int index) {
-        const QStringList labels={tr("左键拖动旋转"),tr("按住 Shift 拖动中键旋转"),
-                                  tr("按住中键，再按左键拖动旋转")};
-        hint->setText(labels.at(index)+tr("\n左键单击选择，中键平移，右键拖动缩放"));
+        const auto orbit=index==1 ? tr("优先绕选中对象旋转，未选择时绕视图中心旋转")
+                                  : tr("优先绕光标命中点旋转，未命中时绕视图中心旋转");
+        hint->setText(orbit+tr("\nShift + 中键旋转，中键平移，双击中键全景显示"
+                               "\n左键单击选择，滚轮缩放，右键拖动缩放"));
     };
     explain(style->currentIndex());
     connect(style,&QComboBox::currentIndexChanged,&dialog,explain);
@@ -1429,13 +1432,13 @@ void ZKMainWindow::configureMouseNavigation()
     connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
     connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
     if (dialog.exec()!=QDialog::Accepted) return;
-    prefs.setValue("navigation/style",style->currentIndex());
+    prefs.setValue("navigation/style",style->currentData().toInt());
     prefs.setValue("navigation/speed",speed->value());
     prefs.setValue("navigation/reverse",reverse->isChecked());
     prefs.sync();
     for (auto* sub:m_workspace->subWindowList())
         if (auto* view=qobject_cast<RenderViewWidget*>(sub->widget()))
-            view->setMouseNavigation(style->currentIndex(),reverse->isChecked(),speed->value());
+            view->setMouseNavigation(style->currentData().toInt(),reverse->isChecked(),speed->value());
     setStatusText(prefs.status()==QSettings::NoError ? tr("鼠标设置已应用") : tr("已应用，未能保存到本机"));
 }
 
@@ -1446,7 +1449,7 @@ void ZKMainWindow::applyViewCubeSettingsToRenderView(RenderViewWidget* view)
 	}
 	const ViewCubeSettingsData settings = loadViewCubeSettings();
     QSettings prefs("AiRoad","zCloud_V2026");
-    view->setMouseNavigation(prefs.value("navigation/style",0).toInt(),
+    view->setMouseNavigation(prefs.value("navigation/style",1).toInt(),
                              prefs.value("navigation/reverse",false).toBool(),
                              prefs.value("navigation/speed",1.).toDouble());
     (void)view->setViewCubeLocale(settings.locale);

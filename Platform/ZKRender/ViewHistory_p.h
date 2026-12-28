@@ -31,11 +31,11 @@ public:
 };
 
 enum class MouseGesture { Native, Select, Orbit, Pan };
-inline MouseGesture gesture(int style,Qt::MouseButtons buttons,Qt::KeyboardModifiers modifiers)
+inline MouseGesture gesture(Qt::MouseButtons buttons,Qt::KeyboardModifiers modifiers)
 {
-    if (!style || buttons.testFlag(Qt::RightButton)) return MouseGesture::Native;
+    if (buttons.testFlag(Qt::RightButton)) return MouseGesture::Native;
     if (buttons.testFlag(Qt::MiddleButton)) {
-        const bool orbit=style==1 ? modifiers.testFlag(Qt::ShiftModifier) : buttons.testFlag(Qt::LeftButton);
+        const bool orbit=modifiers.testFlag(Qt::ShiftModifier);
         return orbit ? MouseGesture::Orbit : MouseGesture::Pan;
     }
     return buttons.testFlag(Qt::LeftButton) ? MouseGesture::Select : MouseGesture::Native;

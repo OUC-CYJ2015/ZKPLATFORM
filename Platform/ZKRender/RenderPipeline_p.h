@@ -43,7 +43,7 @@ public:
     bool fitSelection();
     bool parallel() const { return ready() && m_trackball->parallel(); }
     bool setParallel(bool enabled);
-    void beginOrbit(QPointF pos,QSize logical,bool synced);
+    void beginOrbit(QPointF pos,QSize logical,bool synced,bool useSelection);
     bool zoomAt(QPointF pos,QSize logical,double ratio,bool synced);
     bool zoomWindow(QRectF rect,QSize logical,bool synced);
     QJsonObject cameraDiagnostics() const;

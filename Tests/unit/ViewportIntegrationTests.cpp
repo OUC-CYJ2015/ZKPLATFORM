@@ -41,13 +41,14 @@ static bool waitFor(Predicate ready)
     return ready();
 }
 
-static void sendMouse(QWindow* window, QEvent::Type type, QPointF pos, Qt::MouseButton button = Qt::LeftButton)
+static void sendMouse(QWindow* window, QEvent::Type type, QPointF pos, Qt::MouseButton button = Qt::LeftButton,
+                      Qt::KeyboardModifiers modifiers = Qt::NoModifier)
 {
     const bool move = type == QEvent::MouseMove;
     QMouseEvent event(type, pos, window->mapToGlobal(pos.toPoint()),
                       move ? Qt::NoButton : button,
                       type == QEvent::MouseButtonRelease ? Qt::NoButton : button,
-                      Qt::NoModifier);
+                      modifiers);
     QCoreApplication::sendEvent(window, &event);
 }
 
@@ -195,7 +196,7 @@ int main(int argc, char** argv)
         CHECK(qAbs(a->cameraDiagnostics().value("distance").toDouble()-
                    before.value("distance").toDouble()*.5)<1.e-7);
         const auto framed=a->cameraDiagnostics();
-        a->setMouseNavigation(0,false,1.);
+        a->setMouseNavigation(1,false,1.);
         QWheelEvent wheel(p,input->mapToGlobal(p.toPoint()),{},QPoint(0,120),
                           Qt::NoButton,Qt::NoModifier,Qt::NoScrollPhase,false);
         QCoreApplication::sendEvent(input,&wheel);
@@ -210,7 +211,7 @@ int main(int argc, char** argv)
         sendMouse(input,QEvent::MouseMove,p*1.25,Qt::MiddleButton);
         sendMouse(input,QEvent::MouseButtonRelease,p*1.25,Qt::MiddleButton);
         CHECK(a->cameraDiagnostics().value("center")!=oldCenter);
-        a->setMouseNavigation(0,false,1.);
+        a->setMouseNavigation(1,false,1.);
         parallel->trigger();
         CHECK(!a->isOrthographic() && b->isOrthographic());
         a->resetCamera();
@@ -226,6 +227,17 @@ int main(int argc, char** argv)
         locate->trigger();
         CHECK(a->cameraDiagnostics()!=home && a->sceneRevision()==selected);
         CHECK(a->objectAt(a->rect().center())=="demo.building");
+        a->setMouseNavigation(3,false,1.);
+        const auto located=a->cameraDiagnostics();
+        sendMouse(input,QEvent::MouseButtonPress,p,Qt::MiddleButton,Qt::ShiftModifier);
+        sendMouse(input,QEvent::MouseMove,p*1.25,Qt::MiddleButton,Qt::ShiftModifier);
+        sendMouse(input,QEvent::MouseButtonRelease,p*1.25,Qt::MiddleButton,Qt::ShiftModifier);
+        CHECK(a->cameraDiagnostics()!=located && a->sceneRevision()==selected);
+        CHECK(a->objectAt(a->rect().center())=="demo.building");
+        const auto rotated=a->cameraDiagnostics();
+        sendMouse(input,QEvent::MouseButtonDblClick,p,Qt::MiddleButton);
+        sendMouse(input,QEvent::MouseButtonRelease,p,Qt::MiddleButton);
+        CHECK(a->cameraDiagnostics()!=rotated && a->sceneRevision()==selected);
         return 0;
     }
     if (app.arguments().contains("--camera")) {

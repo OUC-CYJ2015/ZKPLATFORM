@@ -35,13 +35,11 @@ int main(int argc,char** argv)
     CHECK(history.canStep(1));
     history.record({{"n",101}});
     CHECK(!history.canStep(1) && history.step(-1).value("n").toInt()==7);
-    CHECK(gesture(0,Qt::LeftButton,{})==MouseGesture::Native);
-    CHECK(gesture(1,Qt::LeftButton,{})==MouseGesture::Select);
-    CHECK(gesture(1,Qt::MiddleButton,{})==MouseGesture::Pan);
-    CHECK(gesture(1,Qt::MiddleButton,Qt::ShiftModifier)==MouseGesture::Orbit);
-    CHECK(gesture(2,Qt::MiddleButton|Qt::LeftButton,{})==MouseGesture::Orbit);
-    CHECK(gesture(2,Qt::MiddleButton,{})==MouseGesture::Pan);
-    CHECK(gesture(2,Qt::RightButton,{})==MouseGesture::Native);
+    CHECK(gesture(Qt::LeftButton,{})==MouseGesture::Select);
+    CHECK(gesture(Qt::MiddleButton,{})==MouseGesture::Pan);
+    CHECK(gesture(Qt::MiddleButton,Qt::ShiftModifier)==MouseGesture::Orbit);
+    CHECK(gesture(Qt::MiddleButton|Qt::LeftButton,{})==MouseGesture::Pan);
+    CHECK(gesture(Qt::RightButton,{})==MouseGesture::Native);
     QList<QQuaternion> rotations;
     int cells=0;
     for (int x=-1;x<=1;++x) for (int y=-1;y<=1;++y) for (int z=-1;z<=1;++z) {
@@ -81,6 +79,15 @@ int main(int argc,char** argv)
     host.show();
     cube.show();
     pump(25);
+    const auto overlay=cube.renderOverlay(2.);
+    const int side=overlay.width();
+    CHECK(qAlpha(overlay.pixel(0,0))==0 && qAlpha(overlay.pixel(side/2,side/2))==255);
+    CHECK(!cube.mask().contains({0,0}) && cube.mask().contains({cube.width()/2,cube.height()/2}));
+    // Check for seams across the former vertical hit-zone boundary.
+    for (int x=int(side*.58);x<int(side*.64);++x) {
+        const auto color=overlay.pixel(x,int(side*.39));
+        CHECK(qAlpha(color)==255 && qAbs(qRed(color)-qRed(overlay.pixel(x+1,int(side*.39))))<4);
+    }
     CHECK(qAbs(cube.x()+cube.width()-host.width()+8)<=1);
     for (auto corner:{"top-left","top-right","bottom-left","bottom-right"}) {
         cube.options.corner=corner;

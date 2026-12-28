@@ -201,9 +201,14 @@ vsg::dvec3 RenderPipeline::anchor(QPointF pos,QSize logical,bool synced) const
     return m_trackball->targetPlane(2.*pos.x()/logical.width()-1.,2.*pos.y()/logical.height()-1.);
 }
 
-void RenderPipeline::beginOrbit(QPointF pos,QSize logical,bool synced)
+void RenderPipeline::beginOrbit(QPointF pos,QSize logical,bool synced,bool useSelection)
 {
-    if (ready()) m_trackball->setPivot(synced ? surface(pos,logical) : std::nullopt);
+    if (!ready()) return;
+    std::optional<vsg::dvec3> pivot;
+    if (synced && useSelection && m_batch.selectedBounds.valid())
+        pivot=(m_batch.selectedBounds.min+m_batch.selectedBounds.max)*.5;
+    else if (synced && !useSelection) pivot=surface(pos,logical);
+    m_trackball->setPivot(pivot);
 }
 
 bool RenderPipeline::zoomAt(QPointF pos,QSize logical,double ratio,bool synced)

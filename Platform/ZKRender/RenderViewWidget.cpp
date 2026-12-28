@@ -131,10 +131,10 @@ struct RenderViewWidget::Impl
         history.record(pipeline.viewState());
         wheelBurst.invalidate();
     }
-    int style=0;
+    bool orbitSelection=false;
     double wheelScale=1.;
     QPointF lastMouse;
-    bool customDrag=false;
+    bool customDrag=false,orbiting=false;
     bool clicking = false;
     bool framing=false, drawing=false;
     QPointer<ZoomOutline> outline;
@@ -389,20 +389,31 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
         return true;
     }
     const bool press=event->type()==QEvent::MouseButtonPress || event->type()==QEvent::MouseButtonDblClick;
+    if (event->type()==QEvent::MouseButtonDblClick && mouse->button()==Qt::MiddleButton) {
+        m_impl->clicking=false;
+        m_impl->customDrag=true;
+        m_impl->lastMouse=pos;
+        fitScene();
+        return true;
+    }
     if (press && !m_impl->customDrag) m_impl->checkpoint();
     using ZKRender::MouseGesture;
-    const auto gesture=ZKRender::gesture(m_impl->style,mouse->buttons(),mouse->modifiers());
+    const auto gesture=ZKRender::gesture(mouse->buttons(),mouse->modifiers());
     if (m_impl->customDrag || (press && gesture!=MouseGesture::Native)) {
         if (press) {
             m_impl->input->requestActivate();
             m_impl->clicking=!m_impl->customDrag && gesture==MouseGesture::Select;
             m_impl->customDrag=true;
             m_impl->press=m_impl->lastMouse=pos;
-            if (gesture==MouseGesture::Orbit || gesture==MouseGesture::Pan)
-                m_impl->pipeline.beginOrbit(pos,logical,synced);
+            if (gesture==MouseGesture::Orbit)
+                m_impl->pipeline.beginOrbit(pos,logical,synced,m_impl->orbitSelection);
+            m_impl->orbiting=gesture==MouseGesture::Orbit;
         } else if (event->type()==QEvent::MouseMove) {
             if ((pos-m_impl->press).manhattanLength()>=QApplication::startDragDistance())
                 m_impl->clicking=false;
+            if (gesture==MouseGesture::Orbit && !m_impl->orbiting)
+                m_impl->pipeline.beginOrbit(m_impl->lastMouse,logical,synced,m_impl->orbitSelection);
+            m_impl->orbiting=gesture==MouseGesture::Orbit;
             if (gesture==MouseGesture::Pan || gesture==MouseGesture::Orbit)
                 m_impl->pipeline.dragView(pos-m_impl->lastMouse,logical.height(),gesture==MouseGesture::Orbit);
             m_impl->lastMouse=pos;
@@ -414,20 +425,6 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
             m_impl->lastMouse=pos;
         }
         return true;
-    }
-    if (event->type() == QEvent::MouseButtonPress) {
-        if (mouse->button()==Qt::LeftButton) m_impl->pipeline.beginOrbit(pos,logical,synced);
-        m_impl->clicking = mouse->button() == Qt::LeftButton;
-        m_impl->press = pos;
-    } else if (m_impl->clicking) {
-        if ((pos - m_impl->press).manhattanLength() >= QApplication::startDragDistance())
-            m_impl->clicking = false;
-        if (event->type() == QEvent::MouseButtonRelease) {
-            const bool select = m_impl->clicking && mouse->button() == Qt::LeftButton;
-            m_impl->clicking = false;
-            if (select && sceneRevision() == m_impl->scene->revision())
-                m_impl->scene->select(objectAt(pos));
-        }
     }
     return false; // Keep native focus routing and trackball events intact.
 }
@@ -541,7 +538,7 @@ bool RenderViewWidget::stepView(int delta)
 void RenderViewWidget::setMouseNavigation(int style,bool reverse,double sensitivity)
 {
     if (QThread::currentThread()!=thread()) return;
-    m_impl->style=qBound(0,style,2);
+    m_impl->orbitSelection=style==3;
     m_impl->wheelScale=(reverse ? -1. : 1.)*qBound(.25,sensitivity,3.);
     m_impl->customDrag=m_impl->clicking=false;
 }
