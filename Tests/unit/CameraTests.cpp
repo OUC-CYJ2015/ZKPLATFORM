@@ -37,6 +37,13 @@ int main()
         const auto up=look->up;
         const auto center=look->center;
         const double ref=ball->zoomReference();
+        const auto time=vsg::clock::now();
+        auto left=vsg::ButtonPressEvent::create(nullptr,time,50,100,vsg::BUTTON_MASK_1,1);
+        left->accept(*ball);
+        CHECK(left->handled);
+        vsg::MoveEvent::create(nullptr,time,120,140,vsg::BUTTON_MASK_1)->accept(*ball);
+        vsg::ButtonReleaseEvent::create(nullptr,time,120,140,vsg::BUTTON_MASK_OFF,1)->accept(*ball);
+        CHECK(look->eye==before && look->center==center && look->up==up);
         ball->dragView(.1,0,false);
         CHECK(look->center!=center && vsg::length(look->eye-before)>0.);
         ball->dragView(.05,.1,true);

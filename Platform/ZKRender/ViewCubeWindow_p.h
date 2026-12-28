@@ -24,9 +24,15 @@ public:
     {
         setObjectName("zk.render.viewcube");
         auto fmt=format();
+#ifdef Q_OS_WIN
+        // Use the regular RGB backing-store blit for a native Vulkan child.
+        // The region below, not a layered HWND, exposes the view underneath.
+        fmt.setAlphaBufferSize(0);
+#else
         fmt.setAlphaBufferSize(8);
-        setFormat(fmt);
         setFlag(Qt::FramelessWindowHint);
+#endif
+        setFormat(fmt);
         setFlag(Qt::WindowDoesNotAcceptFocus);
         connect(host,&QWindow::widthChanged,this,[this]{ place(); });
         connect(host,&QWindow::heightChanged,this,[this]{ place(); });
@@ -163,11 +169,19 @@ private:
         const QRegion shape(QBitmap::fromImage(logical.createAlphaMask(Qt::ThresholdDither)));
         if (!shape.isEmpty() && mask()!=shape) setMask(shape);
         QPainter painter(this);
+#ifdef Q_OS_WIN
+        // An RGB child has no destination alpha. Keep even antialiased
+        // boundary pixels deterministic and dim only the visible footprint.
+        painter.fillRect(QRect(QPoint(),size()),QColor("#758ba0"));
+        if (!active && !pressed)
+            painter.setOpacity(.5+.5*qBound(.05f,options.inactiveOpacity,1.f));
+#else
         painter.setCompositionMode(QPainter::CompositionMode_Source);
         if (!active && !pressed) {
             painter.fillRect(QRect(QPoint(),size()),Qt::transparent);
             painter.setOpacity(qBound(.05f,options.inactiveOpacity,1.f));
         }
+#endif
         painter.drawImage(QPointF(),frame);
     }
 

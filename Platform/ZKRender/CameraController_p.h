@@ -39,6 +39,9 @@ public:
           home(vsg::LookAt::create(*_lookAt)), last(vsg::LookAt::create(*home)),
           viewId(id), tracing(trace)
     {
+        // Left clicks reach Trackball for focus only. Shift+middle orbit
+        // is handled explicitly by RenderViewWidget::eventFilter.
+        rotateButtonMask = vsg::BUTTON_MASK_OFF;
         supportsThrow = false;
         keyViewpointMap.clear();
         reset();

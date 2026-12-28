@@ -401,7 +401,7 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
     const auto gesture=ZKRender::gesture(mouse->buttons(),mouse->modifiers());
     if (m_impl->customDrag || (press && gesture!=MouseGesture::Native)) {
         if (press) {
-            m_impl->input->requestActivate();
+            if (mouse->button()!=Qt::LeftButton) m_impl->input->requestActivate();
             m_impl->clicking=!m_impl->customDrag && gesture==MouseGesture::Select;
             m_impl->customDrag=true;
             m_impl->press=m_impl->lastMouse=pos;
@@ -424,7 +424,9 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
             m_impl->customDrag=mouse->buttons()!=Qt::NoButton;
             m_impl->lastMouse=pos;
         }
-        return true;
+        // Selection also needs the native press/release pair for vsgQt
+        // keyboard focus. Never pass custom drag motion to the trackball.
+        return mouse->button()!=Qt::LeftButton;
     }
     return false; // Keep native focus routing and trackball events intact.
 }

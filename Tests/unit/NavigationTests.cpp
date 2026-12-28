@@ -79,6 +79,10 @@ int main(int argc,char** argv)
     host.show();
     cube.show();
     pump(25);
+#ifdef Q_OS_WIN
+    CHECK(cube.requestedFormat().alphaBufferSize()==0);
+    CHECK(!cube.flags().testFlag(Qt::FramelessWindowHint));
+#endif
     const auto overlay=cube.renderOverlay(2.);
     const int side=overlay.width();
     CHECK(qAlpha(overlay.pixel(0,0))==0 && qAlpha(overlay.pixel(side/2,side/2))==255);

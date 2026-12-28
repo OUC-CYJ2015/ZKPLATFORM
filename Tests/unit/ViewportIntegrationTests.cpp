@@ -21,6 +21,8 @@
 #include <QTemporaryDir>
 #include <QTreeWidget>
 #include <QWindow>
+#include <QScreen>
+#include <QPixmap>
 #include <cstdio>
 
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "failed at %d: %s\n", __LINE__, #x); return 1; } } while (false)
@@ -147,6 +149,19 @@ int main(int argc, char** argv)
                         camera.value("distance").toDouble())<1.e-9;
         }));
         CHECK(b->cameraDiagnostics()==home && a->sceneRevision()==revision);
+#ifdef Q_OS_WIN
+        // Sample the native child over Vulkan, outside the top face label.
+        // Checking renderOverlay() or the mask alone misses black blits.
+        if (QGuiApplication::platformName()=="windows") {
+            CHECK(waitFor([&]{
+                if (!cube->isExposed() || !cube->screen()) return false;
+                const auto image=cube->screen()->grabWindow(cube->winId()).toImage();
+                if (image.isNull()) return false;
+                const auto face=image.pixelColor(image.width()*58/100,image.height()*39/100);
+                return face.red()>100 && face.green()>100 && face.blue()>100;
+            }));
+        }
+#endif
         const QPointF reset(cube->width()*.5,6);
         sendMouse(cube,QEvent::MouseButtonPress,reset);
         sendMouse(cube,QEvent::MouseButtonRelease,reset);
