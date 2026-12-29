@@ -27,7 +27,12 @@ namespace ZKPluginRuntime
 		NotFound,
 		InvalidStateTransition,
 		AbiMismatch,
-		CallbackRejected
+		CallbackRejected,
+		DependencyFailed,
+		LoadFailed,
+		RestartRequired,
+		InUse,
+		Busy
 	};
 
 	struct PluginDescriptor

@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.21)
+project(PluginSdkConsumer LANGUAGES CXX)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core)
+add_library(ExternalFixture MODULE Fixture.cpp Headers.cpp)
+set_target_properties(ExternalFixture PROPERTIES AUTOMOC ON CXX_STANDARD 17)
+target_include_directories(ExternalFixture PRIVATE "${SDK_HEADERS}")
+target_link_libraries(ExternalFixture PRIVATE Qt6::Core)
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/fixture-$<CONFIG>.txt" CONTENT "$<TARGET_FILE:ExternalFixture>")

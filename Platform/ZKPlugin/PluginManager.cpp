@@ -1,20 +1,14 @@
 #include "PluginManager.h"
 #include "PluginLoader.h"
 #include <QFileInfo>
+#include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QSaveFile>
 #include <QScopedValueRollback>
 
 namespace ZKPluginRuntime
 {
-namespace
-{
-bool fail(QString* error, const QString& message)
-{
-    if (error)
-        *error = message;
-    return false;
-}
-}
-
 struct PluginManager::Impl
 {
     QString root, build;
@@ -31,43 +25,70 @@ struct PluginManager::Impl
     Impl(const QString& path, const QString& buildId, IZKPluginContext& host)
         : root(path), build(buildId), context(host) {}
 
+    QJsonArray events;
+    qint64 sequence = 0;
+    QMap<QString, QString> reasons;
+
+    void record(const QString& id, const QString& stage, PluginError code = PluginError::Ok,
+                const QString& detail = {})
+    {
+        if (events.size() >= 512)
+            events.removeFirst();
+        events.append(QJsonObject{
+            {QStringLiteral("seq"), ++sequence},
+            {QStringLiteral("utc"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+            {QStringLiteral("pluginId"), id}, {QStringLiteral("stage"), stage},
+            {QStringLiteral("code"), int(code)}, {QStringLiteral("detail"), detail}});
+    }
+
+    bool fail(const QString& id, const QString& stage, PluginError code,
+              QString* error, const QString& message)
+    {
+        record(id, stage, code, message);
+        if (error)
+            *error = message;
+        return false;
+    }
+
     bool ensure(const QString& id, bool activate, QString* error)
     {
         if (error)
             error->clear();
         if (busy || closing)
-            return fail(error, QStringLiteral("Manager busy or closing"));
+            return fail(id, QStringLiteral("request"), PluginError::Busy, error, QStringLiteral("Manager busy or closing"));
         QScopedValueRollback<bool> guard(busy, true);
         auto effective = disk;
         for (const auto& key : order)
             effective.byId.insert(key, loaders.value(key)->source());
         const auto plan = PluginDependencyResolver::resolve(effective, {id});
         if (plan.errors.contains(id))
-            return fail(error, plan.errors.value(id));
+            return fail(id, QStringLiteral("resolve"), PluginError::DependencyFailed, error, plan.errors.value(id));
 
         for (const auto& key : plan.order) {
             QString reason;
             if (!entries.contains(key)) {
                 const auto loader = loaders.value(key);
                 if (!loader || pending.contains(key))
-                    return fail(error, key + QStringLiteral(": restart or refresh required"));
+                    return fail(key, QStringLiteral("load"), PluginError::RestartRequired, error, key + QStringLiteral(": restart or refresh required"));
                 auto* entry = loader->load(build, &reason);
                 if (!entry)
-                    return fail(error, key + QStringLiteral(": ") + reason);
+                    return fail(key, QStringLiteral("load"), PluginError::LoadFailed, error, key + QStringLiteral(": ") + reason);
                 if (!entry->initialize(context, &reason))
-                    return fail(error, key + QStringLiteral(": initialize failed: ") + reason);
+                    return fail(key, QStringLiteral("initialize"), PluginError::CallbackRejected, error, key + QStringLiteral(": initialize failed: ") + reason);
                 if (!registry.registerPlugin(loader->source().manifest.descriptor)) {
                     entry->shutdown();
-                    return fail(error, registry.lastErrorMessage());
+                    return fail(key, QStringLiteral("register"), registry.lastErrorCode(), error, registry.lastErrorMessage());
                 }
                 entries.insert(key, entry);
                 order.append(key);
                 registry.setPluginState(key, PluginState::Loaded);
+                record(key, QStringLiteral("initialize"));
             }
             if (activate && registry.pluginState(key) != PluginState::Active) {
                 if (!entries.value(key)->activate(&reason))
-                    return fail(error, key + QStringLiteral(": activate failed: ") + reason);
+                    return fail(key, QStringLiteral("activate"), PluginError::CallbackRejected, error, key + QStringLiteral(": activate failed: ") + reason);
                 registry.setPluginState(key, PluginState::Active);
+                record(key, QStringLiteral("activate"));
             }
         }
         return true;
@@ -76,18 +97,20 @@ struct PluginManager::Impl
     bool pauseOne(const QString& id, QString* error)
     {
         if (registry.pluginState(id) != PluginState::Active)
-            return fail(error, id + QStringLiteral(": not active"));
+            return fail(id, QStringLiteral("pause"), PluginError::InvalidStateTransition, error, id + QStringLiteral(": not active"));
         for (const auto& key : order) {
             if (registry.pluginState(key) != PluginState::Active)
                 continue;
             for (const auto& dep : loaders.value(key)->source().manifest.dependencies)
                 if (dep.pluginId == id)
-                    return fail(error, id + QStringLiteral(" required by ") + key);
+                    return fail(id, QStringLiteral("pause"), PluginError::InUse, error, id + QStringLiteral(" required by ") + key);
         }
         QString reason;
         if (!entries.value(id)->deactivate(&reason))
-            return fail(error, id + QStringLiteral(": deactivate failed: ") + reason);
-        return registry.setPluginState(id, PluginState::Paused);
+            return fail(id, QStringLiteral("pause"), PluginError::CallbackRejected, error, id + QStringLiteral(": deactivate failed: ") + reason);
+        registry.setPluginState(id, PluginState::Paused);
+        record(id, QStringLiteral("pause"));
+        return true;
     }
 };
 
@@ -108,6 +131,9 @@ PluginCatalog PluginManager::refresh()
     QScopedValueRollback<bool> guard(d->busy, true);
     d->disk = PluginDiscovery::scan(d->root, d->build);
     d->pending.clear();
+    d->reasons.clear();
+    for (const auto& issue : d->disk.issues)
+        d->record({}, QStringLiteral("scan"), issue.code, issue.path + QStringLiteral(": ") + issue.message);
     for (auto it = d->loaders.begin(); it != d->loaders.end();) {
         if (!it.value()->resident()) {
             it = d->loaders.erase(it);
@@ -115,16 +141,28 @@ PluginCatalog PluginManager::refresh()
         }
         const auto& old = it.value()->source();
         const auto candidate = d->disk.byId.constFind(it.key());
-        if (candidate == d->disk.byId.cend() && !QFileInfo::exists(old.filePath))
-            d->pending.insert(it.key(), RestartAction::Remove);
-        else if (candidate == d->disk.byId.cend() || candidate->filePath != old.filePath ||
-                 !it.value()->unchanged())
-            d->pending.insert(it.key(), RestartAction::Update);
+        QString reason;
+        auto action = RestartAction::Update;
+        if (candidate == d->disk.byId.cend() && !QFileInfo::exists(old.filePath)) {
+            reason = QStringLiteral("file-missing");
+            action = RestartAction::Remove;
+        } else if (candidate == d->disk.byId.cend())
+            reason = QStringLiteral("candidate-rejected");
+        else if (candidate->filePath != old.filePath)
+            reason = QStringLiteral("path-changed");
+        else if (!it.value()->unchanged())
+            reason = QStringLiteral("content-changed");
+        if (!reason.isEmpty()) {
+            d->pending.insert(it.key(), action);
+            d->reasons.insert(it.key(), reason);
+            d->record(it.key(), QStringLiteral("refresh"), PluginError::RestartRequired, reason);
+        }
         ++it;
     }
     for (auto it = d->disk.byId.cbegin(); it != d->disk.byId.cend(); ++it)
         if (!d->loaders.contains(it.key()))
             d->loaders.insert(it.key(), std::make_shared<PluginLoader>(it.value()));
+    d->record({}, QStringLiteral("refresh"));
     return d->disk;
 }
 
@@ -151,7 +189,7 @@ bool PluginManager::pause(const QString& id, QString* error)
     if (error)
         error->clear();
     if (d->busy || d->closing)
-        return fail(error, QStringLiteral("Manager busy or closing"));
+        return d->fail(id, QStringLiteral("pause"), PluginError::Busy, error, QStringLiteral("Manager busy or closing"));
     QScopedValueRollback<bool> guard(d->busy, true);
     return d->pauseOne(id, error);
 }
@@ -161,7 +199,7 @@ bool PluginManager::shutdown(QString* error)
     if (error)
         error->clear();
     if (d->busy)
-        return fail(error, QStringLiteral("Manager busy"));
+        return d->fail({}, QStringLiteral("shutdown"), PluginError::Busy, error, QStringLiteral("Manager busy"));
     QScopedValueRollback<bool> guard(d->busy, true);
     d->closing = true;
     while (!d->order.isEmpty()) {
@@ -171,12 +209,59 @@ bool PluginManager::shutdown(QString* error)
         auto* entry = d->entries.value(id);
         QString reason;
         if (!entry->canUnload(&reason))
-            return fail(error, id + QStringLiteral(": shutdown blocked: ") + reason);
+            return d->fail(id, QStringLiteral("shutdown"), PluginError::CallbackRejected, error, id + QStringLiteral(": shutdown blocked: ") + reason);
         entry->shutdown();
         d->registry.setPluginState(id, PluginState::Unloaded);
+        d->record(id, QStringLiteral("shutdown"));
         d->entries.remove(id);
         d->order.removeLast();
     }
     return true;
+}
+
+QJsonObject PluginManager::diagnostics() const
+{
+    QJsonArray plugins, issues;
+    for (auto it = d->loaders.cbegin(); it != d->loaders.cend(); ++it) {
+        const auto info = status(it.key());
+        const auto& source = it.value()->source();
+        const auto disk = d->disk.byId.constFind(it.key());
+        QJsonObject item{
+            {QStringLiteral("pluginId"), it.key()},
+            {QStringLiteral("state"), int(info.state)},
+            {QStringLiteral("discovered"), info.discovered},
+            {QStringLiteral("resident"), info.resident},
+            {QStringLiteral("residentVersion"), info.residentVersion},
+            {QStringLiteral("sourcePath"), source.filePath},
+            {QStringLiteral("restart"), int(info.restart)},
+            {QStringLiteral("reason"), d->reasons.value(it.key())}};
+        if (disk != d->disk.byId.cend()) {
+            item.insert(QStringLiteral("diskVersion"), disk->manifest.descriptor.version);
+            item.insert(QStringLiteral("diskPath"), disk->filePath);
+        }
+        plugins.append(item);
+    }
+    for (const auto& issue : d->disk.issues)
+        issues.append(QJsonObject{{QStringLiteral("path"), issue.path},
+                                  {QStringLiteral("code"), int(issue.code)},
+                                  {QStringLiteral("detail"), issue.message}});
+    return {{QStringLiteral("schemaVersion"), 1}, {QStringLiteral("buildId"), d->build},
+            {QStringLiteral("closing"), d->closing}, {QStringLiteral("plugins"), plugins},
+            {QStringLiteral("issues"), issues}, {QStringLiteral("events"), d->events},
+            {QStringLiteral("eventCount"), d->sequence},
+            {QStringLiteral("loadedIds"), QJsonArray::fromStringList(d->order)}};
+}
+
+bool PluginManager::exportDiagnostics(const QString& path, QString* error) const
+{
+    if (error)
+        error->clear();
+    QSaveFile file(path);
+    const auto data = QJsonDocument(diagnostics()).toJson();
+    if (file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit())
+        return true;
+    if (error)
+        *error = file.errorString();
+    return false;
 }
 }

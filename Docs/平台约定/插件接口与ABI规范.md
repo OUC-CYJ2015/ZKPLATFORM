@@ -91,3 +91,28 @@ ctest --test-dir <build> -C Release -R '^ZKPluginContractTests$' --no-tests=erro
 [加载器](../../Platform/ZKPlugin/PluginLoader.h) 仅接受来自受信发现流程的记录。首次实例化前复核文件路径、内容指纹、接口兼容性、身份、版本和依赖。指纹用于发现文件变化，部署方仍须控制安装目录写权限，避免扫描或加载期间并发改包。插件初始化失败时应自行清理部分初始化状态。失败的入口可能已驻留，此时逻辑状态仍为 Unloaded。
 
 刷新后，已驻留文件消失且无替代项时标记 Remove。发现入口路径或内容变化、冲突或原文件不再合格时标记 Update。标记反映最近一次扫描结果，恢复原包后可以清除。已初始化入口继续使用驻留版本。Windows 锁定 DLL 时由安装程序另行暂存，宿主退出后再切换。管理器不覆盖、删除或物理卸载动态库。
+
+## 诊断、重试与关闭
+
+管理器的 diagnostics() 返回当前 JSON 快照。exportDiagnostics(path, error) 通过 QSaveFile 写入并提交，失败时返回 false 和文件错误。报告含本机路径和插件提供的错误消息，对外共享前须检查内容。
+
+| 字段 | 解释 |
+|---|---|
+| schemaVersion、buildId、closing | 报告格式版本、宿主构建标识以及是否已进入终止阶段 |
+| plugins | 逐项记录 ID、来源路径、磁盘与驻留版本、发现状态、驻留标志、逻辑状态和重启动作 |
+| loadedIds | 成功初始化且尚未逻辑关闭的插件，按初始化顺序排列 |
+| issues | 最近一次有效扫描的文件路径、错误码及说明 |
+| events、eventCount | 按序保留最近 512 条事件及累计总数。每条包含序号、UTC 时间、插件 ID、阶段、错误码和详情。无明确归属的扫描事件使用空 ID |
+
+state、restart、code 分别按 PluginState、RestartAction、PluginError 的整数值编码。既有枚举值保持稳定。重启原因 file-missing 表示原入口消失，candidate-rejected 表示磁盘候选未通过检查，path-changed 和 content-changed 分别表示路径与内容变化。
+
+| 诊断 | 处理方式 |
+|---|---|
+| DependencyFailed | 根据依赖路径修复缺包、版本或环路，refresh 后重试 |
+| LoadFailed | 核查路径、文件变化、依赖库与入口类型，重新扫描。已驻留且文件已变更时重启 |
+| CallbackRejected | 按事件阶段处理插件初始化、启停或关闭拒绝。插件需回滚失败调用的局部资源，宿主显式重试 |
+| InUse | 先停用依赖该提供方的使用方 |
+| RestartRequired | 根据重启原因核对磁盘包，保留驻留实例，退出进程后处理文件 |
+| Busy | 避免回调重入。终止阶段只能继续关闭，不能再次加载 |
+
+首次调用 shutdown() 即进入终止阶段，即使某次回调拒绝关闭也不会恢复服务。解除占用后再次调用 shutdown()，已关闭项不会重复执行。终止阶段的 refresh() 只返回上一次的磁盘快照，不重新扫描或清空驻留记录。

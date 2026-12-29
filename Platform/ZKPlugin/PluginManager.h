@@ -23,6 +23,8 @@ public:
     PluginManager(const QString& trustedRoot, const QString& buildId, IZKPluginContext& context);
     ~PluginManager();
     PluginCatalog refresh();
+    QJsonObject diagnostics() const;
+    bool exportDiagnostics(const QString& path, QString* error = nullptr) const;
     PluginStatus status(const QString& id) const;
     QStringList loadedIds() const;
     bool load(const QString& id, QString* error = nullptr);

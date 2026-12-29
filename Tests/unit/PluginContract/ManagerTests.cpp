@@ -4,27 +4,49 @@
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QProcess>
+#include <QJsonDocument>
+#include <QJsonArray>
 
 using namespace ZKPluginRuntime;
 #define CHECK(expr) do { if (!(expr)) { qCritical("Line %d: %s", __LINE__, #expr); return 1; } } while (false)
 
 struct Context final : IZKPluginContext
 {
+    bool allowTest = false;
+    bool blockPause = false;
     mutable QStringList events;
     QObject* service(const QString& id, int, int) const noexcept override
     {
         events.append(id);
-        return id == QStringLiteral("test") ? nullptr : QCoreApplication::instance();
+        if ((!allowTest && id == QStringLiteral("test")) ||
+            (blockPause && id == QStringLiteral("pause.a")))
+            return nullptr;
+        return QCoreApplication::instance();
     }
 };
 
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
-    CHECK(argc == 5);
-    QTemporaryDir temp;
-    CHECK(temp.isValid());
-    QDir root(temp.path());
+    if (argc == 5) {
+        // Only the child maps DLLs. Always reap it before checking cleanup.
+        QTemporaryDir temp;
+        CHECK(temp.isValid());
+        QProcess child;
+        child.setProcessChannelMode(QProcess::ForwardedChannels);
+        child.start(app.applicationFilePath(), app.arguments().mid(1) << temp.path());
+        const bool finished = child.waitForStarted(5000) && child.waitForFinished(90000);
+        if (!finished) {
+            child.kill();
+            child.waitForFinished(5000);
+        }
+        CHECK(temp.remove());
+        CHECK(finished && child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0);
+        return 0;
+    }
+    CHECK(argc == 6);
+    QDir root(app.arguments().last());
     const auto a = QStringLiteral("org.test.a");
     const auto b = QStringLiteral("org.test.b");
     const auto c = QStringLiteral("org.test.c");
@@ -67,12 +89,19 @@ int main(int argc, char** argv)
     spoofed.manifest.descriptor.pluginId = other;
     PluginLoader loader(spoofed);
     CHECK(!loader.load(build, &error) && !loader.resident());
+    const auto lastCode = [&] {
+        return manager.diagnostics().value(QStringLiteral("events")).toArray().last()
+            .toObject().value(QStringLiteral("code")).toInt(-1);
+    };
     CHECK(!manager.load(QStringLiteral("unknown"), &error));
+    CHECK(lastCode() == int(PluginError::DependencyFailed));
     CHECK(QFile::remove(paths[c]));
     CHECK(!manager.load(a, &error) && !error.isEmpty() && manager.loadedIds().isEmpty());
+    CHECK(lastCode() == int(PluginError::LoadFailed));
     CHECK(QFile::copy(app.arguments().at(3), paths[c]));
     manager.refresh();
     CHECK(!manager.load(other, &error) && error.contains(other));
+    CHECK(lastCode() == int(PluginError::CallbackRejected));
     CHECK(manager.status(other).state == PluginState::Unloaded && manager.status(other).resident);
     context.events.clear();
     CHECK(manager.load(a, &error) && error.isEmpty());
@@ -87,12 +116,32 @@ int main(int argc, char** argv)
     CHECK(manager.pause(a) && manager.status(a).state == PluginState::Paused);
     CHECK(manager.activate(a) && context.events.count(QStringLiteral("init.a")) == 1);
 
+    if (qEnvironmentVariableIsSet("ZK_PLUGIN_STRESS")) {
+        context.allowTest = true;
+        CHECK(manager.load(other, &error) && error.isEmpty());
+        for (int i = 0; i < 100; ++i) {
+            CHECK(manager.refresh().issues.isEmpty());
+            CHECK(manager.load(a) && manager.pause(a) && manager.pause(b) && manager.pause(c));
+            CHECK(manager.activate(a) && manager.activate(other) && manager.pause(other));
+            CHECK(manager.loadedIds().size() == 4);
+        }
+        CHECK(context.events.count(QStringLiteral("init.a")) == 1);
+        CHECK(context.events.count(QStringLiteral("init.b")) == 1);
+        CHECK(context.events.count(QStringLiteral("init.c")) == 1);
+        CHECK(context.events.count(QStringLiteral("test")) == 1);
+        const auto log = manager.diagnostics();
+        CHECK(log.value(QStringLiteral("events")).toArray().size() == 512);
+        CHECK(log.value(QStringLiteral("eventCount")).toInt() > 512);
+    }
+
     // A second candidate invalidates the disk index even when Windows locks the DLL.
     const auto extra = root.filePath(a + QStringLiteral("/other-") + QFileInfo(paths[a]).fileName());
     CHECK(QFile::copy(app.arguments().at(1), extra));
     manager.refresh();
     CHECK(manager.status(a).restart == RestartAction::Update && manager.status(a).resident);
     CHECK(manager.load(a) && context.events.count(QStringLiteral("init.a")) == 1);
+    CHECK(manager.diagnostics().value(QStringLiteral("issues")).toArray().size() == 2);
+    CHECK(QJsonDocument(manager.diagnostics()).toJson().contains("candidate-rejected"));
     CHECK(QFile::remove(extra));
     manager.refresh();
     CHECK(manager.status(a).restart == RestartAction::None);
@@ -113,9 +162,24 @@ int main(int argc, char** argv)
     CHECK(manager.status(b).resident && manager.load(a));
 #endif
     context.events.clear();
-    CHECK(manager.shutdown(&error));
+    context.blockPause = true;
+    CHECK(!manager.shutdown(&error) && !error.isEmpty());
+    CHECK(manager.status(a).state == PluginState::Active);
+    context.blockPause = false;
+    context.events.clear();
+    CHECK(manager.shutdown(&error) && error.isEmpty());
     CHECK(context.events.join(QLatin1Char(',')) == QStringLiteral("pause.a,shutdown.a,pause.b,shutdown.b,pause.c,shutdown.c"));
     CHECK(manager.loadedIds().isEmpty() && !manager.load(a));
+    CHECK(QFile::copy(app.arguments().at(1), extra));
+    CHECK(manager.refresh().byId.contains(a)); // closed catalog is frozen despite duplicate
+    CHECK(!manager.activate(a));
+    CHECK(lastCode() == int(PluginError::Busy));
+    CHECK(!manager.exportDiagnostics(root.path(), &error) && !error.isEmpty());
+    const auto report = qEnvironmentVariable("ZK_PLUGIN_REPORT", root.filePath(QStringLiteral("report.json")));
+    CHECK(manager.exportDiagnostics(report, &error) && error.isEmpty());
+    QFile saved(report);
+    CHECK(saved.open(QIODevice::ReadOnly));
+    CHECK(QJsonDocument::fromJson(saved.readAll()).object() == manager.diagnostics());
     CHECK(manager.status(a).state == PluginState::Unloaded && manager.status(a).resident);
     return 0;
 }

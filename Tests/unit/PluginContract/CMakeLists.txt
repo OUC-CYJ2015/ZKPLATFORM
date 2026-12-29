@@ -39,4 +39,22 @@ add_dependencies(ZKPluginManagerTests ZKFixture_a ZKFixture_b ZKFixture_c ZKCont
 add_test(NAME ZKPluginManagerTests COMMAND ZKPluginManagerTests
     "$<TARGET_FILE:ZKFixture_a>" "$<TARGET_FILE:ZKFixture_b>" "$<TARGET_FILE:ZKFixture_c>"
     "$<TARGET_FILE:ZKContractFixture>")
-set_tests_properties(ZKPluginManagerTests PROPERTIES TIMEOUT 45)
+set_tests_properties(ZKPluginManagerTests PROPERTIES TIMEOUT 120)
+
+add_test(NAME ZKPluginRecoveryTests COMMAND ZKPluginManagerTests
+    "$<TARGET_FILE:ZKFixture_a>" "$<TARGET_FILE:ZKFixture_b>" "$<TARGET_FILE:ZKFixture_c>"
+    "$<TARGET_FILE:ZKContractFixture>")
+set_tests_properties(ZKPluginRecoveryTests PROPERTIES TIMEOUT 120 ENVIRONMENT "ZK_PLUGIN_STRESS=1")
+
+# Reuse the configured toolchain when building a consumer outside the source tree.
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/PluginAcceptance-$<CONFIG>.cmake" CONTENT
+"set(generator [==[${CMAKE_GENERATOR}]==])
+set(platform [==[${CMAKE_GENERATOR_PLATFORM}]==])
+set(toolset [==[${CMAKE_GENERATOR_TOOLSET}]==])
+set(compiler [==[${CMAKE_CXX_COMPILER}]==])
+set(qt [==[${Qt6_DIR}]==])
+set(qtBin [==[$<TARGET_FILE_DIR:Qt6::Core>]==])
+set(zkBin [==[$<TARGET_FILE_DIR:ZKPlugin>]==])
+set(headers [==[${CMAKE_INSTALL_INCLUDEDIR}/ZKPlugin]==])
+set(contract [==[$<TARGET_FILE:ZKPluginContractTests>]==])
+")
