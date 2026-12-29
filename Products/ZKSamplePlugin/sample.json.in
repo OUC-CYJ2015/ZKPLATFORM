@@ -1,0 +1,12 @@
+{
+    "pluginId": "com.zkun.sample",
+    "displayName": "ZK Sample",
+    "provider": "ZKPlatform",
+    "version": "1.0.0",
+    "abiVersion": 1,
+    "apiMajor": 1,
+    "minApiMinor": 0,
+    "buildId": "@sampleId@",
+    "dependencies": [],
+    "autoLoad": false
+}

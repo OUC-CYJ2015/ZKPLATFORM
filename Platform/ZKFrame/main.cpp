@@ -11,6 +11,7 @@
 #include "CommandBuiltin.h"
 #include "ZKSettingService.h"
 #include "ZKGui.h"
+#include "FramePluginSession.h"
 #include "ZKRender.h"
 #include "IShaderService.h"
 #include "ZKI18n.h"
@@ -210,6 +211,7 @@ static int runFrame(int argc, char* argv[], RunLog& log)
 		ZKApp::zkLog(QStringLiteral("AIRoad command extension not found, frame starts with platform-only commands."),
 			QStringLiteral("Startup"), QtInfoMsg, true);
 #endif
+        ZKHost::FramePluginSession plugins(*mainWindow);
 		mainWindow->show();
 
 #if ZKLOUD_STARTUP_TIMING
@@ -219,8 +221,9 @@ static int runFrame(int argc, char* argv[], RunLog& log)
 		log.mark("eventLoop");
         const int ret = a.exec();
         log.mark("eventLoopReturned "+QByteArray::number(ret));
+        const bool pluginsOk = plugins.finish();
 		appLifecycle.shutdown();
-		return ret;
+		return pluginsOk ? ret : 2;
 	}
 	catch (const std::exception& e)
 	{

@@ -50,3 +50,4 @@ set(
     "${CMAKE_BINARY_DIR}/bin/$<CONFIG>"
     CACHE INTERNAL "Directory containing ZKFrame.exe after build"
 )
+zk_attach_plugin_host(ZKFrame)

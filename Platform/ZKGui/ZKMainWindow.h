@@ -8,6 +8,7 @@
 #include <zkgui_global.h>
 #include <ZKRibbonMainWindow.h>
 #include <IRenderViewService.h>
+#include <functional>
 #include "ZKViewportManager.h"
 class QLabel;
 class QMdiArea;
@@ -39,6 +40,10 @@ class ZKGUI_EXPORT ZKMainWindow
 public:
 	explicit ZKMainWindow(QWidget* parent = nullptr);
 	~ZKMainWindow() override;
+
+    using ViewObserver = std::function<void(const QString&, RenderViewWidget*)>;
+    ZKRender::SceneModel* renderScene() const { return m_renderViewService->scene(); }
+    void setHostHooks(ViewObserver observer, std::function<bool()> beforeClose);
 
 	void setProjectName(const QString& projectName);
 	void setStatusText(const QString& text);
@@ -153,6 +158,8 @@ private:
 	QString m_cachedProjectName;
 	ZKViewportManager m_viewportManager;
 	IRenderViewService* m_renderViewService;
+    ViewObserver m_viewObserver;
+    std::function<bool()> m_beforeClose;
 	QHash<QMdiSubWindow*, QString> m_renderViewIds;
 	QHash<QMdiSubWindow*, RenderBackgroundPreset> m_backgrounds;
 	QLabel* m_viewportLabel = nullptr;

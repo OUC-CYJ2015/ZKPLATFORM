@@ -1,4 +1,5 @@
-#include "PluginHostServices.h"
+#include "FramePlugins.h"
+#include <QDir>
 #include "ProjectSceneAdapter_p.h"
 #include <PluginContext.h>
 #include <QCoreApplication>
@@ -24,7 +25,7 @@ struct View : QObject
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
-    CHECK(argc == 2);
+    CHECK(argc == 3);
     ZKApp::DocumentManager docs;
     ZKApp::CommandService commands;
     ZKRender::SceneModel scene;
@@ -103,5 +104,32 @@ int main(int argc, char** argv)
     CHECK(!project->commit(handle, batch, &error) && !project->undo(handle));
     host.withdraw(registry);
     CHECK(!projectService(context) && !renderService(context));
+    {
+        const auto missing = QDir(app.arguments().at(2)).filePath(QStringLiteral("absent"));
+        ZKHost::FramePlugins empty(missing, docs, commands, scene);
+        CHECK(empty.start(false) && empty.manager.loadedIds().isEmpty() && empty.stop());
+    }
+    ZKHost::FramePlugins runtime(QDir::cleanPath(app.arguments().at(2)), docs, commands, scene);
+    CHECK(runtime.start(true));
+    auto& manager = runtime.manager;
+    const auto id = runtime.sample();
+    CHECK(manager.loadedIds().isEmpty());
+    auto* demo = docs.currentDocument();
+    QObject::connect(demo, &ZKApp::ZKDocument::sceneChanged, &scene, [&] {
+        ProjectSceneAdapter::present(demo->scene(), scene, &demo->lastChange());
+    });
+    View first, second;
+    first.ready = second.ready = true;
+    runtime.services.bindView(QStringLiteral("first"), &first);
+    if (!manager.activate(id, &error)) { qCritical() << error; return 1; }
+    CHECK(scene.objects().size() == 100 && runtime.services.selectedIds().size() == 100);
+    CHECK(manager.pause(id) && runtime.services.objectIds().size() == 100);
+    CHECK(runtime.services.undo(demo->id()) && scene.objects().isEmpty());
+    CHECK(runtime.services.redo(demo->id()));
+    runtime.services.bindView(QStringLiteral("second"), &second);
+    CHECK(manager.activate(id) && second.updates && first.updates == 1);
+    CHECK(runtime.services.selectedIds().size() == 100);
+    CHECK(runtime.stop() && runtime.stop() && manager.loadedIds().isEmpty());
+    CHECK(manager.status(id).resident && manager.status(id).state == PluginState::Unloaded);
     return 0;
 }

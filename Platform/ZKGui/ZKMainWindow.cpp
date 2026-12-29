@@ -1148,6 +1148,13 @@ QMdiSubWindow* ZKMainWindow::currentRenderViewport() const
 	return !id.isEmpty() && m_renderViewService->widget(id) == sub->widget() ? sub : nullptr;
 }
 
+void ZKMainWindow::setHostHooks(ViewObserver observer, std::function<bool()> beforeClose)
+{
+    m_viewObserver = std::move(observer);
+    m_beforeClose = std::move(beforeClose);
+    if (m_viewObserver) syncViewportUi();
+}
+
 void ZKMainWindow::syncViewportUi()
 {
 	auto* sub = currentViewport();
@@ -1168,7 +1175,8 @@ void ZKMainWindow::syncViewportUi()
 	auto* target = currentRenderViewport();
 	m_sceneExample->setEnabled(target && m_renderViewService->scene()->objects().isEmpty());
 	auto* view = target ? qobject_cast<RenderViewWidget*>(target->widget()) : nullptr;
-	m_resetCamera->setEnabled(view != nullptr);
+	if (m_viewObserver) m_viewObserver(m_renderViewIds.value(target), view);
+    m_resetCamera->setEnabled(view != nullptr);
     m_fitScene->setEnabled(view != nullptr);
     m_previousView->setEnabled(view!=nullptr);
     m_nextView->setEnabled(view!=nullptr);
@@ -1733,6 +1741,7 @@ void ZKMainWindow::highlightActiveViewportInDocumentTree(QMdiSubWindow* subWindo
 void ZKMainWindow::closeEvent(QCloseEvent* event)
 {
 	if (!confirmProjectChange()) { event->ignore(); return; }
+    if (m_beforeClose && !m_beforeClose()) { event->ignore(); return; }
 	persistLayoutState();
 	ZKRibbonMainWindow::closeEvent(event);
 }

@@ -1,0 +1,12 @@
+# Evaluate independently in the host and SDK consumer toolchains.
+function(zk_plugin_build_id result)
+    set(runtime "")
+    if(MSVC)
+        set(crt "${CMAKE_MSVC_RUNTIME_LIBRARY}")
+        if(NOT crt)
+            set(crt "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+        endif()
+        set(runtime "-${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}-${crt}")
+    endif()
+    set(${result} "zk1-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}-${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}${runtime}-qt${Qt6Core_VERSION}-$<CONFIG>" PARENT_SCOPE)
+endfunction()
