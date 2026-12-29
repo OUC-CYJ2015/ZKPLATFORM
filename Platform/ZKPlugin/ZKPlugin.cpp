@@ -42,6 +42,10 @@ ZKPluginRuntime::PluginState ZKPlugin::state() const
 
 bool ZKPlugin::load()
 {
+	if (m_descriptor.abiVersion != ZKPluginRuntime::kPluginAbiVersion) {
+		setError(ZKPluginRuntime::PluginError::AbiMismatch, QStringLiteral("Incompatible plugin ABI"));
+		return false;
+	}
 	if (m_descriptor.pluginId.trimmed().isEmpty()) {
 		setError(ZKPluginRuntime::PluginError::InvalidArgument, QStringLiteral("pluginId 不能为空"));
 		return false;

@@ -1,3 +1,7 @@
+if(TARGET ZKPlugin)
+    add_subdirectory(PluginContract)
+endif()
+
 add_executable(ZKQualityTests QualityTests.cpp "${PROJECT_SOURCE_DIR}/Platform/ZKRender/SceneBatch.cpp")
 target_link_libraries(ZKQualityTests PRIVATE ZKRender vsg::vsg)
 if(WIN32)

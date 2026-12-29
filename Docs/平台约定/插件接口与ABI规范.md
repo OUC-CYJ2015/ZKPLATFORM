@@ -48,3 +48,17 @@ IZKPluginContext 按接口标识和版本提供命令、工程、选择、界面
 ## 错误与恢复
 
 沿用 PluginError 的重复注册、ABI 不符、非法转换和回调拒绝等分类。扩展诊断记录插件 ID、版本、阶段、原因以及恢复建议。缺依赖时指出具体提供方，停用受阻时列出活动任务或依赖方。失败后不得遗留可执行的半注册命令。生命周期和异常恢复见[总体设计](专业插件总体架构设计.md)。
+
+## SDK 接入入口
+
+插件包含 [IZKPlugin.h](../../Platform/ZKPlugin/IZKPlugin.h)，实现 ZKPluginRuntime 命名空间中的 IZKPlugin。入口声明使用 ZK_PLUGIN_IID，身份与版本只从 Qt 元数据读取。上下文的 service(interfaceId, major, minMinor) 返回借用的 QObject 指针。服务缺失或版本不满足时返回空指针。调用方应按服务的公开接口转换并检查结果。
+
+宿主在调用 instance() 前将 metaData() 返回的完整外层对象及宿主构建标识传给 [checkPluginCompatibility](../../Platform/ZKPlugin/PluginCompatibility.h)。该函数只核验 IID、ABI、API 及构建标识。受信路径、插件身份、依赖解析和自动启用策略仍由加载器检查。直接使用 PluginDescriptor 走旧接口只能核验其提供的 ABI 字段。
+
+[最小测试插件](../../Tests/unit/PluginContract/Fixture.cpp) 演示入口声明。配套元数据中的 test-only 仅用于测试。启用应用和测试构建后，重新运行 CMake 配置，构建 ZKPluginContractTests 目标并执行以下命令。
+
+```sh
+ctest --test-dir <build> -C Release -R '^ZKPluginContractTests$' --no-tests=error --output-on-failure
+```
+
+该测试独立于渲染性能验收。它覆盖接口调用与兼容性拒绝，完整界面、任务和资源回收仍按[插件测试与验收规范](插件测试与验收规范.md)执行。

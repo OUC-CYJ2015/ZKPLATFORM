@@ -1,0 +1,10 @@
+add_library(ZKContractFixture MODULE Fixture.cpp)
+set_target_properties(ZKContractFixture PROPERTIES AUTOMOC ON)
+target_link_libraries(ZKContractFixture PRIVATE Qt6::Core)
+target_include_directories(ZKContractFixture PRIVATE "$<TARGET_PROPERTY:ZKPlugin,INTERFACE_INCLUDE_DIRECTORIES>")
+
+add_executable(ZKPluginContractTests ContractTests.cpp)
+target_link_libraries(ZKPluginContractTests PRIVATE ZKPlugin)
+add_dependencies(ZKPluginContractTests ZKContractFixture)
+add_test(NAME ZKPluginContractTests COMMAND ZKPluginContractTests "$<TARGET_FILE:ZKContractFixture>")
+set_tests_properties(ZKPluginContractTests PROPERTIES TIMEOUT 30)
