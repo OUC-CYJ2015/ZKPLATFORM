@@ -30,7 +30,10 @@ file(GLOB privateHeaders "${prefix}/${headers}/*_p.h")
 if(privateHeaders OR NOT EXISTS "${prefix}/${headers}/IZKPlugin.h")
     message(FATAL_ERROR "Invalid SDK header installation")
 endif()
-set(src "${out}/consumer")
+# A changed toolchain can trigger a CMake cache reset that drops SDK_HEADERS.
+# Keep each installed SDK and its standalone consumer in the same fresh run.
+set(src "${out}/consumer-${runId}")
+set(consumerBuild "${out}/build-${runId}")
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/sdk/" DESTINATION "${src}")
 foreach(file Fixture.cpp fixture.json)
     file(COPY "${CMAKE_CURRENT_LIST_DIR}/../unit/PluginContract/${file}" DESTINATION "${src}")
@@ -49,11 +52,11 @@ foreach(key CMAKE_TOOLCHAIN_FILE CMAKE_MAKE_PROGRAM CMAKE_RC_COMPILER CMAKE_MT)
         list(APPEND args "-D${key}:FILEPATH=${${key}}")
     endif()
 endforeach()
-run("${CMAKE_COMMAND}" -S "${src}" -B "${out}/consumer-build" ${args}
+run("${CMAKE_COMMAND}" -S "${src}" -B "${consumerBuild}" ${args}
     "-DCMAKE_CXX_COMPILER=${compiler}" "-DQt6_DIR=${qt}" "-DSDK_HEADERS=${prefix}/${headers}"
     "-DCMAKE_BUILD_TYPE=${CONFIG}")
-run("${CMAKE_COMMAND}" --build "${out}/consumer-build" --config "${CONFIG}")
-file(READ "${out}/consumer-build/fixture-${CONFIG}.txt" fixture)
+run("${CMAKE_COMMAND}" --build "${consumerBuild}" --config "${CONFIG}")
+file(READ "${consumerBuild}/fixture-${CONFIG}.txt" fixture)
 run("${contract}" "${fixture}")
 run("${services}" "${fixture}")
 
