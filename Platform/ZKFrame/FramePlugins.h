@@ -1,5 +1,6 @@
 #pragma once
 #include "PluginHostServices.h"
+#include "FrameCommands.h"
 #include <LogService.h>
 #include <PluginContext.h>
 #include <PluginManager.h>
@@ -12,6 +13,7 @@ class FramePlugins
     SDK::ServiceRegistry registry;
     SDK::LogService log;
     SDK::PluginContext context{registry};
+    FrameCommands commandHost;
     bool stopped = false;
 public:
     PluginHostServices services;
@@ -20,7 +22,7 @@ public:
 
     FramePlugins(const QString& root, ZKApp::DocumentManager& docs,
                  ZKApp::CommandService& commands, ZKRender::SceneModel& scene)
-        : services(docs, commands, scene), manager(root, QStringLiteral(ZK_HOST_ID), context) {}
+        : commandHost(commands), services(docs, commands, scene), manager(root, QStringLiteral(ZK_HOST_ID), context, commandHost) {}
 
     bool start(bool demo)
     {

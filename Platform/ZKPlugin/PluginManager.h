@@ -5,6 +5,7 @@
 
 namespace ZKPluginRuntime
 {
+class ICommandHost;
 enum class RestartAction { None, Update, Remove };
 
 struct PluginStatus
@@ -21,6 +22,7 @@ class ZKPLUGIN_EXPORT PluginManager
 {
 public:
     PluginManager(const QString& trustedRoot, const QString& buildId, IZKPluginContext& context);
+    PluginManager(const QString& trustedRoot, const QString& buildId, IZKPluginContext& context, ICommandHost& commands);
     ~PluginManager();
     PluginCatalog refresh();
     QJsonObject diagnostics() const;

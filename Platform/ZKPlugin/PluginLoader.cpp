@@ -17,6 +17,11 @@ bool PluginLoader::unchanged() const
         !m_fingerprint.isEmpty() && fingerprint(m_source.filePath) == m_fingerprint;
 }
 
+QObject* PluginLoader::entryObject()
+{
+    return m_entry ? m_loader.instance() : nullptr;
+}
+
 IZKPlugin* PluginLoader::load(const QString& hostBuildId, QString* error)
 {
     if (error)

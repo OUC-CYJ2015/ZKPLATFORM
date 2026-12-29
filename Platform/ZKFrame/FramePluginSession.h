@@ -40,6 +40,7 @@ class FramePluginSession
         auto& host = runtime.services;
         auto& manager = runtime.manager;
         const auto sample = runtime.sample();
+        const auto fit = sample + QStringLiteral(".fit_selection");
         QString error;
         if (++ticks > 450) return fail(QStringLiteral("Viewport timeout"));
         if (stage == Stage::Create) {
@@ -62,13 +63,14 @@ class FramePluginSession
                 poll.stop();
                 return;
             }
+            if (!host.execute(fit, &error)) return fail(QStringLiteral("First command: ") + error);
             frame = view->completedFrames();
             return;
         }
         if (stage == Stage::FirstFrame) {
             if (active != firstView) return fail(QStringLiteral("Unexpected viewport change"));
             if (view->completedFrames() <= frame) return;
-            if (!manager.pause(sample, &error) || host.objectIds().size() != 100 ||
+            if (!manager.pause(sample, &error) || host.isRegistered(fit) || host.objectIds().size() != 100 ||
                 !host.undo(document) || !host.objectIds().isEmpty() ||
                 !host.redo(document) || host.objectIds().size() != 100)
                 return fail(QStringLiteral("Pause or history: ") + error);
@@ -87,7 +89,7 @@ class FramePluginSession
                 view->isLayerVisible(ZKRender::SceneLayer::Equipment) ||
                 !host.setLayerVisible(Layer::Equipment, true) ||
                 !view->isLayerVisible(ZKRender::SceneLayer::Equipment) ||
-                !manager.activate(sample, &error) || host.selectedIds().size() != 100 ||
+                !manager.activate(sample, &error) || !host.execute(fit, &error) || host.selectedIds().size() != 100 ||
                 host.objectIds().size() != 100) return fail(QStringLiteral("Second view: ") + error);
             frame = view->completedFrames();
             return;
@@ -96,7 +98,7 @@ class FramePluginSession
         poll.stop();
         if (!host.execute(QStringLiteral("close_project"), &error) ||
             !host.documentId().isEmpty() || !host.activeViewId().isEmpty() ||
-            !host.selectedIds().isEmpty()) return fail(QStringLiteral("Close project: ") + error);
+            !host.selectedIds().isEmpty() || window.commandService()->isEnabled(fit)) return fail(QStringLiteral("Close project: ") + error);
         passed = true;
         QCoreApplication::exit(0);
     }
@@ -133,6 +135,7 @@ public:
         if (!smoke) return clean;
         const auto status = runtime.manager.status(runtime.sample());
         const bool ok = passed && clean && runtime.manager.loadedIds().isEmpty() &&
+                        !runtime.services.isRegistered(runtime.sample() + QStringLiteral(".fit_selection")) &&
                         status.resident && status.state == SDK::PluginState::Unloaded;
         auto report = runtime.manager.diagnostics();
         report.insert(QStringLiteral("smokePassed"), ok);

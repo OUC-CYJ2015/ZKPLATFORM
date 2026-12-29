@@ -11,6 +11,7 @@ class ZKPLUGIN_EXPORT PluginLoader
 public:
     explicit PluginLoader(const DiscoveredPlugin& plugin);
     IZKPlugin* load(const QString& hostBuildId, QString* error = nullptr);
+    QObject* entryObject();
     bool resident() const;
     bool unchanged() const;
     const DiscoveredPlugin& source() const;

@@ -8,6 +8,74 @@
 using namespace ZKPluginRuntime;
 #define CHECK(expr) do { if (!(expr)) { qCritical("Line %d: %s", __LINE__, #expr); return 1; } } while (false)
 
+struct Probe : IPluginCommands
+{
+    QVector<CommandDescriptor> descriptors{{QStringLiteral("run"), QStringLiteral("Probe")}};
+    std::function<bool()> callback;
+    int fault = 0;
+    QVector<CommandDescriptor> commands() const override
+    {
+        if (fault == 1) throw 1;
+        return descriptors;
+    }
+    bool enabled(const QString&) const override
+    {
+        if (fault == 2) throw 2;
+        return true;
+    }
+    bool run(const QString&, QString*) override
+    {
+        if (fault == 3) throw 3;
+        return callback();
+    }
+};
+
+static int testCommands()
+{
+    ZKApp::CommandService service;
+    ZKHost::FrameCommands host(service);
+    const auto counter = QStringLiteral("counter");
+    CHECK(service.registerCommand(counter, [n = 0](QString*) mutable { return ++n == 2; }));
+    CHECK(!service.executeQuiet(counter, nullptr) && service.executeQuiet(counter, nullptr));
+    Probe probe;
+    QString error;
+    const QString a = QStringLiteral("com.test.a"), b = QStringLiteral("com.test.b");
+    const auto command = a + QStringLiteral(".run");
+    const auto reserved = a + QStringLiteral(".reserved");
+    CHECK(service.registerCommand(reserved, [](QString*) { return true; }));
+    probe.descriptors.append({QStringLiteral("reserved"), QStringLiteral("Conflict")});
+    CHECK(!host.stage(a, probe, &error) && !error.isEmpty() && !service.isRegistered(command));
+    probe.descriptors.last() = probe.descriptors.first();
+    CHECK(!host.stage(a, probe, &error) && !service.isRegistered(command));
+    probe.descriptors.last().key = QStringLiteral("foreign.key");
+    CHECK(!host.stage(a, probe, &error));
+    probe.descriptors.removeLast();
+    probe.fault = 1;
+    CHECK(!host.stage(a, probe, &error));
+    probe.fault = 0;
+    CHECK(host.stage(a, probe, &error) && host.stage(b, probe, &error));
+    CHECK(!service.isEnabled(command) && !service.executeQuiet(command, &error));
+    host.enable(a);
+    host.enable(b);
+    CHECK(!service.registerCommand(command, [](QString*) { return true; }));
+    CHECK(service.ownerOf(command) == a && service.titleOf(command) == QStringLiteral("Probe"));
+    probe.fault = 2;
+    CHECK(!service.isEnabled(command) && !service.executeQuiet(command, &error) && !error.isEmpty());
+    probe.fault = 3;
+    CHECK(!service.executeQuiet(command, &error) && !error.isEmpty());
+    probe.fault = 0;
+    probe.callback = [&] {
+        return !host.suspend(a) && !service.removeCommands(a) && !service.executeQuiet(command, nullptr);
+    };
+    CHECK(service.executeQuiet(command, &error) && error.isEmpty());
+    CHECK(host.suspend(a) && !service.isEnabled(command));
+    host.remove(a);
+    CHECK(!service.isRegistered(command) && service.isEnabled(b + QStringLiteral(".run")));
+    CHECK(service.executeQuiet(reserved, &error));
+    host.remove(b);
+    return 0;
+}
+
 struct View : QObject
 {
     bool ready = false;
@@ -26,6 +94,7 @@ int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
     CHECK(argc == 3);
+    CHECK(testCommands() == 0);
     ZKApp::DocumentManager docs;
     ZKApp::CommandService commands;
     ZKRender::SceneModel scene;
@@ -121,15 +190,27 @@ int main(int argc, char** argv)
     View first, second;
     first.ready = second.ready = true;
     runtime.services.bindView(QStringLiteral("first"), &first);
+    const auto fit = id + QStringLiteral(".fit_selection");
+    first.ready = false;
+    CHECK(!manager.activate(id, &error) && !commands.isRegistered(fit));
+    first.ready = true;
     if (!manager.activate(id, &error)) { qCritical() << error; return 1; }
     CHECK(scene.objects().size() == 100 && runtime.services.selectedIds().size() == 100);
-    CHECK(manager.pause(id) && runtime.services.objectIds().size() == 100);
+    CHECK(commands.ownerOf(fit) == id && commands.isEnabled(fit));
+    CHECK(runtime.services.execute(fit, &error) && first.updates == 2);
+    CHECK(runtime.services.clear() && !commands.isEnabled(fit) && !runtime.services.execute(fit, &error));
+    CHECK(manager.pause(id) && !commands.isRegistered(fit) && runtime.services.objectIds().size() == 100);
     CHECK(runtime.services.undo(demo->id()) && scene.objects().isEmpty());
     CHECK(runtime.services.redo(demo->id()));
     runtime.services.bindView(QStringLiteral("second"), &second);
-    CHECK(manager.activate(id) && second.updates && first.updates == 1);
+    CHECK(manager.activate(id) && second.updates && first.updates == 2);
     CHECK(runtime.services.selectedIds().size() == 100);
+    for (int i = 0; i < 100; ++i) {
+        CHECK(manager.pause(id) && !commands.isRegistered(fit));
+        CHECK(manager.activate(id) && commands.isEnabled(fit));
+    }
     CHECK(runtime.stop() && runtime.stop() && manager.loadedIds().isEmpty());
+    CHECK(!commands.isRegistered(fit) && commands.isRegistered(QStringLiteral("host.test")));
     CHECK(manager.status(id).resident && manager.status(id).state == PluginState::Unloaded);
     return 0;
 }

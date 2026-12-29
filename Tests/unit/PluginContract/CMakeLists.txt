@@ -106,3 +106,21 @@ if(TARGET ZKFrame)
         set_tests_properties(ZKFramePluginSmoke PROPERTIES TIMEOUT 90 RUN_SERIAL TRUE)
     endif()
 endif()
+
+# Direct CTest runs need the same DLL search path as SDK acceptance.
+if(WIN32)
+    get_property(pluginTests DIRECTORY PROPERTY TESTS)
+    foreach(test IN LISTS pluginTests)
+        if(test MATCHES "^ZKPlugin")
+            if(CMAKE_VERSION VERSION_LESS 3.22)
+                string(REPLACE ";" "\;" inheritedPath "$ENV{PATH}")
+                set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT
+                    "PATH=$<TARGET_FILE_DIR:ZKPlugin>\;$<TARGET_FILE_DIR:Qt6::Core>\;${inheritedPath}")
+            else()
+                set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT_MODIFICATION
+                    "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+                    "PATH=path_list_prepend:$<TARGET_FILE_DIR:ZKPlugin>")
+            endif()
+        endif()
+    endforeach()
+endif()

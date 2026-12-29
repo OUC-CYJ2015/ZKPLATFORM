@@ -1,18 +1,35 @@
 #include <ICommandService.h>
+#include <IPluginCommands.h>
 #include <IRenderService.h>
 #include <ISelectionService.h>
 
 using namespace ZKPluginRuntime;
 
-class Sample final : public QObject, public IZKPlugin
+class Sample final : public QObject, public IZKPlugin, public IPluginCommands
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID ZK_PLUGIN_IID FILE "sample.json")
-    Q_INTERFACES(ZKPluginRuntime::IZKPlugin)
+    Q_INTERFACES(ZKPluginRuntime::IZKPlugin ZKPluginRuntime::IPluginCommands)
 
     IZKPluginContext* context = nullptr;
     QString document;
 public:
+    QVector<CommandDescriptor> commands() const override
+    {
+        return {{QStringLiteral("fit_selection"), QStringLiteral("Fit selection")}};
+    }
+    bool enabled(const QString& key) const override
+    {
+        return key == QStringLiteral("fit_selection") && context && !document.isEmpty() &&
+            projectService(*context)->documentId() == document &&
+            !renderService(*context)->activeViewId().isEmpty() &&
+            !selectionService(*context)->selectedIds().isEmpty();
+    }
+    bool run(const QString& key, QString*) override
+    {
+        return enabled(key) && renderService(*context)->fitSelection();
+    }
+
     bool initialize(IZKPluginContext& host, QString* error) noexcept override
     {
         if (!projectService(host) || !commandService(host) || !selectionService(host) || !renderService(host)) {

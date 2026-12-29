@@ -1,5 +1,6 @@
 #include "PluginManager.h"
 #include "PluginLoader.h"
+#include "IPluginCommands.h"
 #include <QFileInfo>
 #include <QDateTime>
 #include <QJsonArray>
@@ -13,6 +14,7 @@ struct PluginManager::Impl
 {
     QString root, build;
     IZKPluginContext& context;
+    ICommandHost* commands = nullptr;
     ZKPluginRegistry registry;
     PluginCatalog disk;
     QMap<QString, std::shared_ptr<PluginLoader>> loaders;
@@ -85,9 +87,16 @@ struct PluginManager::Impl
                 record(key, QStringLiteral("initialize"));
             }
             if (activate && registry.pluginState(key) != PluginState::Active) {
-                if (!entries.value(key)->activate(&reason))
+                auto* provider = qobject_cast<IPluginCommands*>(loaders.value(key)->entryObject());
+                if (provider && (!commands || !commands->stage(key, *provider, &reason)))
+                    return fail(key, QStringLiteral("commands"), PluginError::CallbackRejected, error,
+                                commands ? reason : QStringLiteral("Command host unavailable"));
+                if (!entries.value(key)->activate(&reason)) {
+                    if (provider) commands->remove(key);
                     return fail(key, QStringLiteral("activate"), PluginError::CallbackRejected, error, key + QStringLiteral(": activate failed: ") + reason);
+                }
                 registry.setPluginState(key, PluginState::Active);
+                if (provider) commands->enable(key);
                 record(key, QStringLiteral("activate"));
             }
         }
@@ -106,8 +115,13 @@ struct PluginManager::Impl
                     return fail(id, QStringLiteral("pause"), PluginError::InUse, error, id + QStringLiteral(" required by ") + key);
         }
         QString reason;
-        if (!entries.value(id)->deactivate(&reason))
+        if (commands && !commands->suspend(id))
+            return fail(id, QStringLiteral("pause"), PluginError::InUse, error, id + QStringLiteral(": command busy"));
+        if (!entries.value(id)->deactivate(&reason)) {
+            if (commands) commands->enable(id);
             return fail(id, QStringLiteral("pause"), PluginError::CallbackRejected, error, id + QStringLiteral(": deactivate failed: ") + reason);
+        }
+        if (commands) commands->remove(id);
         registry.setPluginState(id, PluginState::Paused);
         record(id, QStringLiteral("pause"));
         return true;
@@ -116,6 +130,10 @@ struct PluginManager::Impl
 
 PluginManager::PluginManager(const QString& root, const QString& buildId, IZKPluginContext& context)
     : d(std::make_unique<Impl>(root, buildId, context)) {}
+
+PluginManager::PluginManager(const QString& root, const QString& buildId, IZKPluginContext& context,
+                             ICommandHost& commands)
+    : PluginManager(root, buildId, context) { d->commands = &commands; }
 
 PluginManager::~PluginManager()
 {

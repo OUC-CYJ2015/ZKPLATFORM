@@ -13,3 +13,4 @@
 #include <ICommandService.h>
 #include <ISelectionService.h>
 #include <IRenderService.h>
+#include <IPluginCommands.h>
