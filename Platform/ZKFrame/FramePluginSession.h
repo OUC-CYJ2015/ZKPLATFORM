@@ -16,6 +16,7 @@ namespace ZKHost
 class FramePluginSession
 {
     ZKMainWindow& window;
+    FrameRibbon ribbon;
     FramePlugins runtime;
     QPointer<RenderViewWidget> view;
     QTimer poll;
@@ -33,6 +34,19 @@ class FramePluginSession
         qCritical() << "Plugin demo failed" << reason;
         window.setStatusText(reason);
         if (smoke) QCoreApplication::exit(2);
+    }
+
+    bool trigger(const QString& id)
+    {
+        ribbon.refresh();
+        auto* action = window.findChild<QAction*>(id);
+        if (!action || !action->isEnabled()) return false;
+        bool ok = false;
+        auto watch = QObject::connect(window.commandService(), &ZKApp::CommandService::commandFinished,
+            &poll, [&](const QString& key, bool success) { if (key == id) ok = success; });
+        action->trigger();
+        QObject::disconnect(watch);
+        return ok;
     }
 
     void step()
@@ -63,14 +77,14 @@ class FramePluginSession
                 poll.stop();
                 return;
             }
-            if (!host.execute(fit, &error)) return fail(QStringLiteral("First command: ") + error);
+            if (!trigger(fit)) return fail(QStringLiteral("First command: ") + error);
             frame = view->completedFrames();
             return;
         }
         if (stage == Stage::FirstFrame) {
             if (active != firstView) return fail(QStringLiteral("Unexpected viewport change"));
             if (view->completedFrames() <= frame) return;
-            if (!manager.pause(sample, &error) || host.isRegistered(fit) || host.objectIds().size() != 100 ||
+            if (!manager.pause(sample, &error) || host.isRegistered(fit) || window.findChild<QAction*>(fit) || host.objectIds().size() != 100 ||
                 !host.undo(document) || !host.objectIds().isEmpty() ||
                 !host.redo(document) || host.objectIds().size() != 100)
                 return fail(QStringLiteral("Pause or history: ") + error);
@@ -89,7 +103,7 @@ class FramePluginSession
                 view->isLayerVisible(ZKRender::SceneLayer::Equipment) ||
                 !host.setLayerVisible(Layer::Equipment, true) ||
                 !view->isLayerVisible(ZKRender::SceneLayer::Equipment) ||
-                !manager.activate(sample, &error) || !host.execute(fit, &error) || host.selectedIds().size() != 100 ||
+                !manager.activate(sample, &error) || !trigger(fit) || host.selectedIds().size() != 100 ||
                 host.objectIds().size() != 100) return fail(QStringLiteral("Second view: ") + error);
             frame = view->completedFrames();
             return;
@@ -105,8 +119,9 @@ class FramePluginSession
 
 public:
     explicit FramePluginSession(ZKMainWindow& w)
-        : window(w), runtime(QCoreApplication::applicationDirPath() + QStringLiteral("/Plugins"),
-            *w.projectDocumentService(), *w.commandService(), *w.renderScene())
+        : window(w), ribbon(*w.ribbonBar(), w, *w.commandService()),
+          runtime(QCoreApplication::applicationDirPath() + QStringLiteral("/Plugins"),
+            *w.projectDocumentService(), *w.commandService(), *w.renderScene(), &ribbon)
     {
         window.setHostHooks([this](const QString& id, RenderViewWidget* current) {
             view = current;
@@ -135,6 +150,7 @@ public:
         if (!smoke) return clean;
         const auto status = runtime.manager.status(runtime.sample());
         const bool ok = passed && clean && runtime.manager.loadedIds().isEmpty() &&
+                        !window.findChild<QAction*>(runtime.sample() + QStringLiteral(".fit_selection")) &&
                         !runtime.services.isRegistered(runtime.sample() + QStringLiteral(".fit_selection")) &&
                         status.resident && status.state == SDK::PluginState::Unloaded;
         auto report = runtime.manager.diagnostics();

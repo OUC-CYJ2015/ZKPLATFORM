@@ -1,5 +1,5 @@
 #pragma once
-#include <CommandService.h>
+#include "FrameRibbon.h"
 #include <IPluginCommands.h>
 #include <QRegularExpression>
 #include <utility>
@@ -10,13 +10,14 @@ class FrameCommands final : public ZKPluginRuntime::ICommandHost
 {
     ZKApp::CommandService& service;
     QSet<QString> staged;
+    FrameRibbon* ribbon;
 public:
-    explicit FrameCommands(ZKApp::CommandService& commands) : service(commands) {}
+    explicit FrameCommands(ZKApp::CommandService& commands, FrameRibbon* ui = nullptr) : service(commands), ribbon(ui) {}
 
     ~FrameCommands() override
     {
         // Forced application exit may bypass a rejected close event.
-        for (const auto& owner : std::as_const(staged)) service.removeCommands(owner);
+        for (const auto& owner : staged.values()) remove(owner);
     }
     bool stage(const QString& owner, ZKPluginRuntime::IPluginCommands& provider, QString* error) override
     {
@@ -39,13 +40,29 @@ public:
             return false;
         }
         if (!service.stageCommands(owner, batch, error)) return false;
+        if (ribbon) {
+            auto* layout = dynamic_cast<ZKPluginRuntime::IPluginRibbon*>(&provider);
+            if (layout && !ribbon->stage(owner, *layout, error)) {
+                service.removeCommands(owner);
+                return false;
+            }
+        }
         staged.insert(owner);
         return true;
     }
-    void enable(const QString& owner) override { service.setCommandsActive(owner, true); }
-    bool suspend(const QString& owner) override { return service.setCommandsActive(owner, false); }
+    void enable(const QString& owner) override
+    {
+        if (service.setCommandsActive(owner, true) && ribbon) ribbon->enable(owner);
+    }
+    bool suspend(const QString& owner) override
+    {
+        if (!service.setCommandsActive(owner, false)) return false;
+        if (ribbon) ribbon->suspend(owner);
+        return true;
+    }
     void remove(const QString& owner) override
     {
+        if (ribbon) ribbon->remove(owner);
         if (service.removeCommands(owner)) staged.remove(owner);
     }
 };

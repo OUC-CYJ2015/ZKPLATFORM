@@ -2,7 +2,9 @@
 #include <QDir>
 #include "ProjectSceneAdapter_p.h"
 #include <PluginContext.h>
-#include <QCoreApplication>
+#include <QApplication>
+#include <QToolButton>
+#include <memory>
 #include <QPluginLoader>
 
 using namespace ZKPluginRuntime;
@@ -27,6 +29,15 @@ struct Probe : IPluginCommands
     {
         if (fault == 3) throw 3;
         return callback();
+    }
+};
+
+struct BadLayout : Probe, IPluginRibbon
+{
+    QVector<RibbonPage> ribbonPages() const override
+    {
+        RibbonPanel panel{QStringLiteral("Panel"), {{QStringLiteral("missing"), {}, {}}}};
+        return {{QStringLiteral("Invalid"), {panel}}};
     }
 };
 
@@ -92,8 +103,16 @@ struct View : QObject
 
 int main(int argc, char** argv)
 {
-    QCoreApplication app(argc, argv);
-    CHECK(argc == 3);
+    const bool graphical = argc == 4 && QByteArray(argv[3]) == "--ribbon";
+    CHECK(argc == 3 || graphical);
+    std::unique_ptr<QCoreApplication> application;
+    if (graphical) {
+#ifdef Q_OS_LINUX
+        if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "offscreen");
+#endif
+        application.reset(new QApplication(argc, argv));
+    } else application.reset(new QCoreApplication(argc, argv));
+    auto& app = *application;
     CHECK(testCommands() == 0);
     ZKApp::DocumentManager docs;
     ZKApp::CommandService commands;
@@ -178,7 +197,25 @@ int main(int argc, char** argv)
         ZKHost::FramePlugins empty(missing, docs, commands, scene);
         CHECK(empty.start(false) && empty.manager.loadedIds().isEmpty() && empty.stop());
     }
-    ZKHost::FramePlugins runtime(QDir::cleanPath(app.arguments().at(2)), docs, commands, scene);
+    std::unique_ptr<QWidget> window;
+    std::unique_ptr<ZKHost::FrameRibbon> ribbon;
+    ZKRibbonBar* bar = nullptr;
+    QAction* original = nullptr;
+    const auto shortcut = QKeySequence::fromString(QStringLiteral("Ctrl+Alt+F"));
+    if (graphical) {
+        window = std::make_unique<QWidget>();
+        bar = new ZKRibbonBar(window.get());
+        bar->addCategoryPage(QStringLiteral("Home"));
+        original = new QAction(window.get());
+        original->setShortcut(shortcut);
+        window->addAction(original);
+        ribbon = std::make_unique<ZKHost::FrameRibbon>(*bar, *window, commands);
+        BadLayout invalid;
+        ZKHost::FrameCommands bridge(commands, ribbon.get());
+        CHECK(!bridge.stage(QStringLiteral("com.test.invalid"), invalid, &error));
+        CHECK(!commands.isRegistered(QStringLiteral("com.test.invalid.run")) && bar->categoryPages().size() == 1);
+    }
+    ZKHost::FramePlugins runtime(QDir::cleanPath(app.arguments().at(2)), docs, commands, scene, ribbon.get());
     CHECK(runtime.start(true));
     auto& manager = runtime.manager;
     const auto id = runtime.sample();
@@ -193,12 +230,29 @@ int main(int argc, char** argv)
     const auto fit = id + QStringLiteral(".fit_selection");
     first.ready = false;
     CHECK(!manager.activate(id, &error) && !commands.isRegistered(fit));
+    if (bar) CHECK(bar->categoryPages().size() == 1 && !window->findChild<QAction*>(fit));
     first.ready = true;
     if (!manager.activate(id, &error)) { qCritical() << error; return 1; }
     CHECK(scene.objects().size() == 100 && runtime.services.selectedIds().size() == 100);
     CHECK(commands.ownerOf(fit) == id && commands.isEnabled(fit));
-    CHECK(runtime.services.execute(fit, &error) && first.updates == 2);
+    if (bar) {
+        auto* action = window->findChild<QAction*>(fit);
+        CHECK(action && action->isEnabled() && !action->icon().isNull());
+        CHECK(original->shortcut() == shortcut && action->shortcut().isEmpty());
+        CHECK(bar->categoryPages().size() == 2 && bar->categoryPages().last()->panelCount() == 1);
+        QToolButton* button = nullptr;
+        for (auto* candidate : bar->findChildren<QToolButton*>())
+            if (candidate->defaultAction() == action) button = candidate;
+        CHECK(button && button->isEnabled());
+        button->click();
+        CHECK(first.updates == 2);
+        original->setShortcut(QKeySequence());
+    } else CHECK(runtime.services.execute(fit, &error) && first.updates == 2);
     CHECK(runtime.services.clear() && !commands.isEnabled(fit) && !runtime.services.execute(fit, &error));
+    if (bar) {
+        ribbon->refresh();
+        CHECK(!window->findChild<QAction*>(fit)->isEnabled());
+    }
     CHECK(manager.pause(id) && !commands.isRegistered(fit) && runtime.services.objectIds().size() == 100);
     CHECK(runtime.services.undo(demo->id()) && scene.objects().isEmpty());
     CHECK(runtime.services.redo(demo->id()));
@@ -206,11 +260,22 @@ int main(int argc, char** argv)
     CHECK(manager.activate(id) && second.updates && first.updates == 2);
     CHECK(runtime.services.selectedIds().size() == 100);
     for (int i = 0; i < 100; ++i) {
+        QPointer<QAction> action;
+        QPointer<ZKRibbonCategory> page;
+        if (bar) {
+            CHECK(window->findChildren<QAction*>(fit).size() == 1 && bar->categoryPages().size() == 2);
+            action = window->findChild<QAction*>(fit);
+            page = bar->categoryPages().last();
+            CHECK(action->shortcut() == shortcut && action->isEnabled());
+        }
         CHECK(manager.pause(id) && !commands.isRegistered(fit));
+        if (bar) CHECK(!page && !action && bar->categoryPages().size() == 1 && window->actions().size() == 1);
         CHECK(manager.activate(id) && commands.isEnabled(fit));
     }
     CHECK(runtime.stop() && runtime.stop() && manager.loadedIds().isEmpty());
     CHECK(!commands.isRegistered(fit) && commands.isRegistered(QStringLiteral("host.test")));
+    if (bar) CHECK(!window->findChild<QAction*>(fit) && bar->categoryPages().size() == 1 &&
+                   bar->categoryByName(QStringLiteral("Home")) && window->actions().contains(original));
     CHECK(manager.status(id).resident && manager.status(id).state == PluginState::Unloaded);
     return 0;
 }

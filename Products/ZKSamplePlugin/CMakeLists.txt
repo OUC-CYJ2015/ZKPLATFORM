@@ -10,7 +10,7 @@ zk_plugin_build_id(sampleId)
 configure_file(sample.json.in sample.in @ONLY)
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/sample.json"
     INPUT "${CMAKE_CURRENT_BINARY_DIR}/sample.in")
-add_library(ZKSamplePlugin MODULE Sample.cpp)
+add_library(ZKSamplePlugin MODULE Sample.cpp sample.qrc)
 target_link_libraries(ZKSamplePlugin PRIVATE Qt6::Core)
 if(TARGET ZKPlugin)
     set(SDK_HEADERS "$<TARGET_PROPERTY:ZKPlugin,INTERFACE_INCLUDE_DIRECTORIES>")
@@ -20,9 +20,12 @@ set(dest "${CMAKE_BINARY_DIR}/bin/$<CONFIG>/Plugins/com.zkun.sample")
 if(ZK_OUTPUT_ROOT)
     set(dest "${ZK_OUTPUT_ROOT}/bin/$<CONFIG>/Plugins/com.zkun.sample")
 endif()
-set_target_properties(ZKSamplePlugin PROPERTIES AUTOMOC ON CXX_STANDARD 17
+set_target_properties(ZKSamplePlugin PROPERTIES AUTOMOC ON AUTORCC ON CXX_STANDARD 17
     RUNTIME_OUTPUT_DIRECTORY "${dest}" LIBRARY_OUTPUT_DIRECTORY "${dest}")
 foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
     set_target_properties(ZKSamplePlugin PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${config} "${dest}"
         LIBRARY_OUTPUT_DIRECTORY_${config} "${dest}")
 endforeach()
+if(MSVC)
+    target_compile_options(ZKSamplePlugin PRIVATE /utf-8)
+endif()

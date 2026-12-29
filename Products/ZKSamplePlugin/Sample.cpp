@@ -1,22 +1,30 @@
 #include <ICommandService.h>
 #include <IPluginCommands.h>
+#include <IPluginRibbon.h>
 #include <IRenderService.h>
 #include <ISelectionService.h>
 
 using namespace ZKPluginRuntime;
 
-class Sample final : public QObject, public IZKPlugin, public IPluginCommands
+class Sample final : public QObject, public IZKPlugin, public IPluginCommands, public IPluginRibbon
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID ZK_PLUGIN_IID FILE "sample.json")
-    Q_INTERFACES(ZKPluginRuntime::IZKPlugin ZKPluginRuntime::IPluginCommands)
+    Q_INTERFACES(ZKPluginRuntime::IZKPlugin ZKPluginRuntime::IPluginCommands ZKPluginRuntime::IPluginRibbon)
 
     IZKPluginContext* context = nullptr;
     QString document;
 public:
+    QVector<RibbonPage> ribbonPages() const override
+    {
+        RibbonButton fit{QStringLiteral("fit_selection"), QStringLiteral(":/com.zkun.sample/fit.svg"), QStringLiteral("Ctrl+Alt+F")};
+        RibbonPanel panel{tr("视图操作"), {fit}};
+        return {{tr("光伏示范"), {panel}}};
+    }
+
     QVector<CommandDescriptor> commands() const override
     {
-        return {{QStringLiteral("fit_selection"), QStringLiteral("Fit selection")}};
+        return {{QStringLiteral("fit_selection"), tr("定位选中对象")}};
     }
     bool enabled(const QString& key) const override
     {

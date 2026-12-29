@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/com.zkun.sample">
+        <file>fit.svg</file>
+    </qresource>
+</RCC>

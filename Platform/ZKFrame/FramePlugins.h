@@ -21,8 +21,8 @@ public:
     static QString sample() { return QStringLiteral("com.zkun.sample"); }
 
     FramePlugins(const QString& root, ZKApp::DocumentManager& docs,
-                 ZKApp::CommandService& commands, ZKRender::SceneModel& scene)
-        : commandHost(commands), services(docs, commands, scene), manager(root, QStringLiteral(ZK_HOST_ID), context, commandHost) {}
+                 ZKApp::CommandService& commands, ZKRender::SceneModel& scene, FrameRibbon* ui = nullptr)
+        : commandHost(commands, ui), services(docs, commands, scene), manager(root, QStringLiteral(ZK_HOST_ID), context, commandHost) {}
 
     bool start(bool demo)
     {
