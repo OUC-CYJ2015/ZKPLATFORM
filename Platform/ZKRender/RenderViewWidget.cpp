@@ -133,6 +133,15 @@ struct RenderViewWidget::Impl
     }
     bool orbitSelection=false;
     double wheelScale=1.;
+    bool whiteBackground=false;
+    void syncCubeBackground()
+    {
+        if (!cube) return;
+        const bool white=whiteBackground && !pipeline.layers().visible(ZKRender::SceneLayer::Atmosphere);
+        if (cube->whiteBackground==white) return;
+        cube->whiteBackground=white;
+        cube->update();
+    }
     QPointF lastMouse;
     bool customDrag=false,orbiting=false;
     bool clicking = false;
@@ -447,6 +456,7 @@ bool RenderViewWidget::setQuality(RenderQualityPreset preset)
     const auto settings = ZKRender::policy(effective);
     if (!settings.lodPixels) return false;
     m_impl->pipeline.setQuality(settings,m_impl->scene.data());
+    m_impl->syncCubeBackground();
     m_impl->requested = preset;
     return true;
 }
@@ -492,6 +502,7 @@ bool RenderViewWidget::setLayerVisible(ZKRender::SceneLayer layer, bool visible)
         m_impl->pipeline.setVisible(layer, old);
         return false;
     }
+    if (layer==ZKRender::SceneLayer::Atmosphere) m_impl->syncCubeBackground();
     return true;
 }
 
@@ -649,6 +660,7 @@ void RenderViewWidget::configureViewCube(const ZKRender::ViewCubeOptions& option
         cube->sync(m_impl->pipeline.orientation());
     }
     auto* cube=m_impl->cube.data();
+    m_impl->syncCubeBackground();
     cube->options=options;
     cube->english=m_locale.startsWith("en");
     cube->material=m_renderMode=="material";
@@ -681,7 +693,10 @@ bool RenderViewWidget::setViewCubeRenderMode(const QString& mode)
 bool RenderViewWidget::setBackgroundColor(const QColor& color)
 {
     if (QThread::currentThread() != thread() || !color.isValid()) return false;
-    return m_impl->pipeline.setBackground(VkClearColorValue{{
+    if (!m_impl->pipeline.setBackground(VkClearColorValue{{
         static_cast<float>(color.redF()), static_cast<float>(color.greenF()),
-        static_cast<float>(color.blueF()), 1.0f}});
+        static_cast<float>(color.blueF()), 1.0f}})) return false;
+    m_impl->whiteBackground=color.rgb()==qRgb(255,255,255);
+    m_impl->syncCubeBackground();
+    return true;
 }

@@ -87,6 +87,12 @@ int main(int argc,char** argv)
     const int side=overlay.width();
     CHECK(qAlpha(overlay.pixel(0,0))==0 && qAlpha(overlay.pixel(side/2,side/2))==255);
     CHECK(!cube.mask().contains({0,0}) && cube.mask().contains({cube.width()/2,cube.height()/2}));
+    QImage coverage(4,1,QImage::Format_ARGB32_Premultiplied);
+    coverage.fill(Qt::transparent);
+    coverage.setPixel(1,0,qRgba(0,0,0,64));
+    coverage.setPixel(2,0,qRgba(0,0,0,255));
+    CHECK(ViewCubeWindow::footprint(coverage,true)==QRegion(1,0,2,1));
+    CHECK(ViewCubeWindow::footprint(coverage,false)==QRegion(2,0,1,1));
     // Check for seams across the former vertical hit-zone boundary.
     for (int x=int(side*.58);x<int(side*.64);++x) {
         const auto color=overlay.pixel(x,int(side*.39));
@@ -126,5 +132,40 @@ int main(int argc,char** argv)
     mouse(cube,QEvent::MouseButtonPress,{w*.5,5});
     mouse(cube,QEvent::MouseButtonRelease,{w*.5,5});
     CHECK(homes==1 && starts==3);
-    std::printf("26 directions, 486 cells, 676 transitions and native child input passed\n");
+    cube.options.compass=true;
+    cube.whiteBackground=true;
+    cube.place();
+    pump(30);
+    // Click each target from a different orientation via the child window.
+    int clicked=0;
+    for (const auto& target:rotations) {
+        const auto dir=Nav::nearest(target.rotatedVector({0,0,1}));
+        bool found=false;
+        for (const auto& start:rotations) {
+            if (Nav::nearest(start.rotatedVector({0,0,1}))==dir) continue;
+            const auto tiles=Nav::tiles(start,{w*.5,w*.525},w*.201);
+            for (const auto& tile:tiles) {
+                if (tile.direction!=dir) continue;
+                const auto point=tile.polygon.boundingRect().center().toPoint();
+                if (Nav::hit(tiles,point)!=dir) continue;
+                cube.sync(start);
+                pump(25);
+                CHECK(cube.mask().contains(point));
+                const int previous=fits;
+                mouse(cube,QEvent::MouseButtonPress,point);
+                mouse(cube,QEvent::MouseButtonRelease,point);
+                QElapsedTimer elapsed;
+                elapsed.start();
+                while (fits==previous && elapsed.elapsed()<700) pump(5);
+                CHECK(fits==previous+1 && qAbs(QQuaternion::dotProduct(pose,target))>.9999f);
+                ++clicked;
+                found=true;
+                break;
+            }
+            if (found) break;
+        }
+        CHECK(found);
+    }
+    CHECK(clicked==26);
+    std::printf("DPR=%.2f, 26 clicks, 26 directions, 486 cells, 676 transitions and native child input passed\n",cube.devicePixelRatio());
 }

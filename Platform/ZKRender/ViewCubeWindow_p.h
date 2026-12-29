@@ -54,6 +54,22 @@ public:
     std::function<void()> home,fit,started;
     ViewCubeOptions options;
     bool english=false,material=false;
+    bool whiteBackground=false;
+
+    // Preserve partial coverage on white. The RGB child blends the retained
+    // fringe against white, while fully transparent pixels stay outside it.
+    static QRegion footprint(QImage logical,bool white)
+    {
+        logical.setDevicePixelRatio(1.);
+        if (white) {
+            for (int y=0;y<logical.height();++y) {
+                auto* row=reinterpret_cast<QRgb*>(logical.scanLine(y));
+                for (int x=0;x<logical.width();++x)
+                    row[x]=qAlpha(row[x])>=16 ? 0xffffffffu : 0;
+            }
+        }
+        return QRegion(QBitmap::fromImage(logical.createAlphaMask(Qt::ThresholdDither)));
+    }
 
     void place()
     {
@@ -161,18 +177,28 @@ private:
 
     void paintEvent(QPaintEvent*) override
     {
-        const auto frame=renderOverlay(devicePixelRatio());
+        const auto dpr=devicePixelRatio();
+#ifdef Q_OS_WIN
+        const bool smoothWhite=whiteBackground;
+#else
+        constexpr bool smoothWhite=false;
+#endif
+        auto frame=renderOverlay(smoothWhite ? 2*dpr : dpr);
+        if (smoothWhite) {
+            frame=frame.scaled(qCeil(width()*dpr),qCeil(height()*dpr),
+                               Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+            frame.setDevicePixelRatio(dpr);
+        }
         // Native Vulkan siblings may ignore per-pixel alpha on some platforms.
         // Clip to painted pixels there as well, leaving unused space to the view.
         auto logical=frame.scaled(size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
-        logical.setDevicePixelRatio(1.);
-        const QRegion shape(QBitmap::fromImage(logical.createAlphaMask(Qt::ThresholdDither)));
+        const auto shape=footprint(logical,smoothWhite);
         if (!shape.isEmpty() && mask()!=shape) setMask(shape);
         QPainter painter(this);
 #ifdef Q_OS_WIN
         // An RGB child has no destination alpha. Keep even antialiased
         // boundary pixels deterministic and dim only the visible footprint.
-        painter.fillRect(QRect(QPoint(),size()),QColor("#758ba0"));
+        painter.fillRect(QRect(QPoint(),size()),smoothWhite ? QColor(Qt::white) : QColor("#758ba0"));
         if (!active && !pressed)
             painter.setOpacity(.5+.5*qBound(.05f,options.inactiveOpacity,1.f));
 #else

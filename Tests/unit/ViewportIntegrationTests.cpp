@@ -16,6 +16,8 @@
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QPointer>
+#include <QProcess>
+#include <cmath>
 #include <QTableWidget>
 #include <QTimer>
 #include <QTemporaryDir>
@@ -58,6 +60,20 @@ int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
+    QTemporaryDir settingsDir;
+    const bool saveEnglish=app.arguments().contains("--save-cube-en");
+    if (saveEnglish) {
+        CHECK(app.arguments().size()==3 && !app.arguments().last().isEmpty());
+        app.setProperty("zk.viewcube.settingsFile",app.arguments().last());
+    } else if (app.arguments().contains("--navigation")) {
+        CHECK(settingsDir.isValid());
+        const auto path=settingsDir.filePath("cube.ini");
+        QProcess writer;
+        writer.setProcessChannelMode(QProcess::ForwardedChannels);
+        writer.start(app.applicationFilePath(),{"--save-cube-en",path});
+        CHECK(writer.waitForFinished(20000) && writer.exitStatus()==QProcess::NormalExit && writer.exitCode()==0);
+        app.setProperty("zk.viewcube.settingsFile",path);
+    }
     ZKMainWindow frame;
     frame.show();
     auto* area = frame.findChild<QMdiArea*>("zk_workspace");
@@ -75,6 +91,13 @@ int main(int argc, char** argv)
     CHECK(area->subWindowList().size() == 1);
     QPointer<QMdiSubWindow> first = area->currentSubWindow();
     CHECK(first && qobject_cast<RenderViewWidget*>(first->widget()));
+    if (saveEnglish) {
+        auto* english=frame.findChild<QAction*>("zk.action.viewcube_locale_en");
+        CHECK(english && english->isEnabled());
+        english->trigger();
+        CHECK(qobject_cast<RenderViewWidget*>(first->widget())->viewCubeLocale()=="en");
+        return 0;
+    }
     QPointer<QWindow> input;
     for (auto* w : app.allWindows())
         if (w->objectName() == QStringLiteral("zk.render.input")) input = w;
@@ -139,6 +162,14 @@ int main(int argc, char** argv)
         auto* sync=frame.findChild<QAction*>("zk.action.sync_camera");
         auto* cube=input->findChild<QWindow*>("zk.render.viewcube");
         CHECK(a && b && cube && sync && sync->isEnabled());
+        CHECK(a->viewCubeLocale()=="en" && b->viewCubeLocale()=="en");
+        auto* chinese=frame.findChild<QAction*>("zk.action.viewcube_locale_zh");
+        CHECK(chinese && chinese->isEnabled());
+        chinese->trigger();
+        CHECK(a->viewCubeLocale()=="zh-CN" && b->viewCubeLocale()=="zh-CN");
+        const auto originalQuality=a->quality();
+        CHECK(a->setQuality(RenderQualityPreset::Performance) && a->setBackgroundColor(Qt::white));
+        pump();
         const auto home=b->cameraDiagnostics();
         const auto revision=a->sceneRevision();
         CHECK(!a->standardView(0,0,0) && !a->standardView(2,0,0));
@@ -162,6 +193,7 @@ int main(int argc, char** argv)
             }));
         }
 #endif
+        CHECK(a->setBackgroundColor(QColor("#1a1a1a")) && a->setQuality(originalQuality));
         const QPointF reset(cube->width()*.5,6);
         sendMouse(cube,QEvent::MouseButtonPress,reset);
         sendMouse(cube,QEvent::MouseButtonRelease,reset);
@@ -205,6 +237,11 @@ int main(int argc, char** argv)
         sendMouse(input,QEvent::MouseButtonRelease,p*3);
         CHECK(a->cameraDiagnostics()==before);
         windowZoom->trigger();
+        sendMouse(input,QEvent::MouseButtonPress,p);
+        sendMouse(input,QEvent::MouseMove,p+QPointF(3,20));
+        sendMouse(input,QEvent::MouseButtonRelease,p+QPointF(3,20));
+        CHECK(a->cameraDiagnostics()==before && a->sceneRevision()==revision);
+        windowZoom->trigger();
         sendMouse(input,QEvent::MouseButtonPress,p*3);
         sendMouse(input,QEvent::MouseMove,p);
         sendMouse(input,QEvent::MouseButtonRelease,p);
@@ -221,6 +258,16 @@ int main(int argc, char** argv)
         const auto oldDistance=a->cameraDiagnostics().value("distance").toDouble();
         QCoreApplication::sendEvent(input,&wheel);
         CHECK(a->cameraDiagnostics().value("distance").toDouble()>oldDistance);
+        for (double speed : {.25,3.}) {
+            const double start=a->cameraDiagnostics().value("distance").toDouble();
+            for (bool reverse : {false,true}) {
+                a->setMouseNavigation(1,reverse,speed);
+                QCoreApplication::sendEvent(input,&wheel);
+                const double actual=a->cameraDiagnostics().value("distance").toDouble();
+                CHECK(qAbs(actual/start-(reverse ? 1. : std::exp(-.18*speed)))<1.e-7);
+            }
+        }
+        CHECK(b->cameraDiagnostics()==before && a->sceneRevision()==revision);
         const auto oldCenter=a->cameraDiagnostics().value("center");
         sendMouse(input,QEvent::MouseButtonPress,p,Qt::MiddleButton);
         sendMouse(input,QEvent::MouseMove,p*1.25,Qt::MiddleButton);
@@ -253,6 +300,25 @@ int main(int argc, char** argv)
         sendMouse(input,QEvent::MouseButtonDblClick,p,Qt::MiddleButton);
         sendMouse(input,QEvent::MouseButtonRelease,p,Qt::MiddleButton);
         CHECK(a->cameraDiagnostics()!=rotated && a->sceneRevision()==selected);
+        auto* section=frame.findChild<QAction*>("zk.action.new_section_viewport");
+        CHECK(section);
+        auto cubeCount=[] {
+            int n=0;
+            for (auto* w:QGuiApplication::allWindows())
+                if (w->objectName()=="zk.render.viewcube") ++n;
+            return n;
+        };
+        CHECK(cubeCount()==2);
+        for (auto* action : {plan,section}) {
+            const auto count=area->subWindowList().size();
+            CHECK(action->isEnabled());
+            action->trigger();
+            pump();
+            auto* pane=area->currentSubWindow();
+            CHECK(pane && area->subWindowList().size()==count+1);
+            CHECK(!qobject_cast<RenderViewWidget*>(pane->widget()) && cubeCount()==2);
+            CHECK(!pane->widget()->findChild<QWindow*>("zk.render.viewcube"));
+        }
         return 0;
     }
     if (app.arguments().contains("--camera")) {

@@ -1459,9 +1459,17 @@ void ZKMainWindow::applyViewCubeSettingsToRenderView(RenderViewWidget* view)
                              settings.clickZoomToFit, settings.keepSceneUpright, settings.showCompassBelow});
 }
 
+// Allow a private settings file for isolated, cross-process UI tests.
+static QSettings viewCubeSettingsStore()
+{
+    const QString file=qApp->property("zk.viewcube.settingsFile").toString();
+    if (!file.isEmpty()) return QSettings(file,QSettings::IniFormat);
+    return QSettings(QStringLiteral("AiRoad"),QStringLiteral("zCloud_V2026"));
+}
+
 ViewCubeSettingsData ZKMainWindow::loadViewCubeSettings() const
 {
-	QSettings settingsStore(QStringLiteral("AiRoad"), QStringLiteral("zCloud_V2026"));
+	auto settingsStore=viewCubeSettingsStore();
 	ViewCubeSettingsData settings;
 	settings.screenPosition = settingsStore.value(QStringLiteral("viewcube/screenPosition"), settings.screenPosition).toString();
 	settings.sizeAuto = settingsStore.value(QStringLiteral("viewcube/sizeAuto"), settings.sizeAuto).toBool();
@@ -1481,7 +1489,7 @@ ViewCubeSettingsData ZKMainWindow::loadViewCubeSettings() const
 
 void ZKMainWindow::saveViewCubeSettings(const ViewCubeSettingsData& settings) const
 {
-	QSettings settingsStore(QStringLiteral("AiRoad"), QStringLiteral("zCloud_V2026"));
+	auto settingsStore=viewCubeSettingsStore();
 	settingsStore.setValue(QStringLiteral("viewcube/screenPosition"), settings.screenPosition);
 	settingsStore.setValue(QStringLiteral("viewcube/sizeAuto"), settings.sizeAuto);
 	settingsStore.setValue(QStringLiteral("viewcube/sizePercent"), settings.sizePercent);
