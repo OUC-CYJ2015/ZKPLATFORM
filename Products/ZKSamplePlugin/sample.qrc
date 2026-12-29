@@ -1,5 +1,11 @@
 <RCC>
     <qresource prefix="/com.zkun.sample">
         <file>fit.svg</file>
+        <file>create.svg</file>
+        <file>remove.svg</file>
+        <file>select.svg</file>
+        <file>clear.svg</file>
+        <file>show.svg</file>
+        <file>hide.svg</file>
     </qresource>
 </RCC>

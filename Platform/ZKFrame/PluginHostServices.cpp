@@ -80,14 +80,17 @@ QStringList PluginHostServices::objectIds() const noexcept
 }
 bool PluginHostServices::object(const QString& id, SDK::ObjectData& out) const noexcept
 {
+    // A caller may refresh a record in place with object(out.id, out).
+    if (auto* doc = document()) {
+        const auto& objects = doc->scene().objects;
+        const auto it = objects.constFind(id);
+        if (it != objects.cend()) {
+            out = convert<SDK::ObjectData>(*it);
+            return true;
+        }
+    }
     out = {};
-    auto* doc = document();
-    if (!doc) return false;
-    const auto& objects = doc->scene().objects;
-    const auto it = objects.constFind(id);
-    if (it == objects.cend()) return false;
-    out = convert<SDK::ObjectData>(*it);
-    return true;
+    return false;
 }
 bool PluginHostServices::commit(const QString& handle, const QVector<SDK::ObjectEdit>& edits,
                                 QString* error) noexcept

@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QTimer>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QSaveFile>
 
 namespace ZKHost
@@ -18,14 +19,15 @@ class FramePluginSession
     ZKMainWindow& window;
     FrameRibbon ribbon;
     FramePlugins runtime;
-    QPointer<RenderViewWidget> view;
+    QPointer<RenderViewWidget> view, originalView;
+    QStringList executed;
     QTimer poll;
     QString document, firstView, secondView, failure;
     enum class Stage { Create, Activate, FirstFrame, Switch, SecondFrame };
     Stage stage = Stage::Create;
     quint64 frame = 0;
     int ticks = 0;
-    bool smoke = false, passed = false;
+    bool smoke = false, passed = false, emptyDemo = false;
 
     void fail(const QString& reason)
     {
@@ -46,6 +48,7 @@ class FramePluginSession
             &poll, [&](const QString& key, bool success) { if (key == id) ok = success; });
         action->trigger();
         QObject::disconnect(watch);
+        if (ok && !executed.contains(id)) executed.append(id);
         return ok;
     }
 
@@ -55,6 +58,8 @@ class FramePluginSession
         auto& manager = runtime.manager;
         const auto sample = runtime.sample();
         const auto fit = sample + QStringLiteral(".fit_selection");
+        const auto create = sample + QStringLiteral(".create_array");
+        const auto selectAll = sample + QStringLiteral(".select_all");
         QString error;
         if (++ticks > 450) return fail(QStringLiteral("Viewport timeout"));
         if (stage == Stage::Create) {
@@ -71,13 +76,20 @@ class FramePluginSession
         if (stage == Stage::Activate) {
             stage = Stage::FirstFrame;
             firstView = active;
-            if (!manager.activate(sample, &error) || host.objectIds().size() != 100 ||
-                host.selectedIds().size() != 100) return fail(QStringLiteral("Sample activation: ") + error);
+            originalView = view;
+            if (!manager.activate(sample, &error) || !host.objectIds().isEmpty())
+                return fail(QStringLiteral("Expected an empty demo project: ") + error);
+            if (!emptyDemo && (!trigger(create) || host.objectIds().size() != 100 ||
+                !trigger(selectAll) || host.selectedIds().size() != 100 || !trigger(fit)))
+                return fail(QStringLiteral("Create, select or fit failed"));
             if (!smoke) {
                 poll.stop();
                 return;
             }
-            if (!trigger(fit)) return fail(QStringLiteral("First command: ") + error);
+            if (window.commandService()->isEnabled(create) ||
+                !trigger(sample + QStringLiteral(".clear_selection")) || !host.selectedIds().isEmpty() ||
+                window.commandService()->isEnabled(fit) || !trigger(selectAll) || !trigger(fit))
+                return fail(QStringLiteral("Selection or duplicate guard failed"));
             frame = view->completedFrames();
             return;
         }
@@ -98,18 +110,22 @@ class FramePluginSession
         if (stage == Stage::Switch) {
             secondView = active;
             stage = Stage::SecondFrame;
-            using SDK::Layer;
-            if (!host.setLayerVisible(Layer::Equipment, false) ||
+            if (!manager.activate(sample, &error) || !trigger(sample + QStringLiteral(".hide_layer")) ||
+                !originalView || !originalView->isLayerVisible(ZKRender::SceneLayer::Equipment) ||
                 view->isLayerVisible(ZKRender::SceneLayer::Equipment) ||
-                !host.setLayerVisible(Layer::Equipment, true) ||
+                !trigger(sample + QStringLiteral(".show_layer")) ||
                 !view->isLayerVisible(ZKRender::SceneLayer::Equipment) ||
-                !manager.activate(sample, &error) || !trigger(fit) || host.selectedIds().size() != 100 ||
+                !trigger(selectAll) || !trigger(fit) || host.selectedIds().size() != 100 ||
                 host.objectIds().size() != 100) return fail(QStringLiteral("Second view: ") + error);
             frame = view->completedFrames();
             return;
         }
         if (active != secondView || view->completedFrames() <= frame) return;
         poll.stop();
+        if (!trigger(sample + QStringLiteral(".clear_array")) || !host.objectIds().isEmpty() ||
+            !host.undo(document) || host.objectIds().size() != 100 || !host.redo(document) ||
+            !host.objectIds().isEmpty() || !host.undo(document) || host.objectIds().size() != 100)
+            return fail(QStringLiteral("Clear or restore failed"));
         if (!host.execute(QStringLiteral("close_project"), &error) ||
             !host.documentId().isEmpty() || !host.activeViewId().isEmpty() ||
             !host.selectedIds().isEmpty() || window.commandService()->isEnabled(fit)) return fail(QStringLiteral("Close project: ") + error);
@@ -133,7 +149,8 @@ public:
         });
         const auto args = QCoreApplication::arguments();
         smoke = args.contains(QStringLiteral("--plugin-smoke"));
-        const bool demo = smoke || args.contains(QStringLiteral("--plugin-demo"));
+        emptyDemo = !smoke && args.contains(QStringLiteral("--plugin-empty"));
+        const bool demo = smoke || emptyDemo || args.contains(QStringLiteral("--plugin-demo"));
         const bool ready = runtime.start(demo);
         if (demo) {
             QObject::connect(&poll, &QTimer::timeout, &poll, [this, ready] {
@@ -149,12 +166,17 @@ public:
         const bool clean = runtime.stop();
         if (!smoke) return clean;
         const auto status = runtime.manager.status(runtime.sample());
-        const bool ok = passed && clean && runtime.manager.loadedIds().isEmpty() &&
+        bool removed = true;
+        for (const auto& id : executed)
+            removed = removed && !window.findChild<QAction*>(id) && !runtime.services.isRegistered(id);
+        const bool ok = passed && clean && removed && executed.size() == 7 && runtime.manager.loadedIds().isEmpty() &&
                         !window.findChild<QAction*>(runtime.sample() + QStringLiteral(".fit_selection")) &&
                         !runtime.services.isRegistered(runtime.sample() + QStringLiteral(".fit_selection")) &&
                         status.resident && status.state == SDK::PluginState::Unloaded;
         auto report = runtime.manager.diagnostics();
         report.insert(QStringLiteral("smokePassed"), ok);
+        report.insert(QStringLiteral("executedCommands"), QJsonArray::fromStringList(executed));
+        report.insert(QStringLiteral("commandsRemoved"), removed);
         report.insert(QStringLiteral("failure"), failure);
         report.insert(QStringLiteral("firstView"), firstView);
         report.insert(QStringLiteral("secondView"), secondView);

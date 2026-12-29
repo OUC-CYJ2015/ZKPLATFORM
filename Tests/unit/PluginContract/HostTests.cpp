@@ -3,6 +3,8 @@
 #include "ProjectSceneAdapter_p.h"
 #include <PluginContext.h>
 #include <QApplication>
+#include <ProjectDocumentService.h>
+#include <QTemporaryDir>
 #include <QToolButton>
 #include <memory>
 #include <QPluginLoader>
@@ -91,13 +93,16 @@ struct View : QObject
 {
     bool ready = false;
     int updates = 0;
+    bool equipment = true;
     bool isReady() const { return ready; }
     bool fitScene() { return true; }
     bool fitSelection() { return updates > 0; }
     bool refreshScene() { ++updates; return true; }
     bool setLayerVisible(ZKRender::SceneLayer layer, bool visible)
     {
-        return layer == ZKRender::SceneLayer::Equipment && !visible;
+        if (layer != ZKRender::SceneLayer::Equipment) return false;
+        equipment = visible;
+        return true;
     }
 };
 
@@ -114,7 +119,7 @@ int main(int argc, char** argv)
     } else application.reset(new QCoreApplication(argc, argv));
     auto& app = *application;
     CHECK(testCommands() == 0);
-    ZKApp::DocumentManager docs;
+    ZKApp::ProjectDocumentService docs;
     ZKApp::CommandService commands;
     ZKRender::SceneModel scene;
     ZKHost::PluginHostServices host(docs, commands, scene);
@@ -228,18 +233,26 @@ int main(int argc, char** argv)
     first.ready = second.ready = true;
     runtime.services.bindView(QStringLiteral("first"), &first);
     const auto fit = id + QStringLiteral(".fit_selection");
+    const auto create = id + ".create_array";
+    const auto remove = id + ".clear_array";
+    const auto selectAll = id + ".select_all";
+    const auto run = [&](const QString& cmd) { return runtime.services.execute(cmd, &error); };
     first.ready = false;
-    CHECK(!manager.activate(id, &error) && !commands.isRegistered(fit));
+    CHECK(!manager.activate(id, &error) && !commands.isRegistered(create));
     if (bar) CHECK(bar->categoryPages().size() == 1 && !window->findChild<QAction*>(fit));
     first.ready = true;
-    if (!manager.activate(id, &error)) { qCritical() << error; return 1; }
+    CHECK(manager.activate(id, &error));
+    CHECK(runtime.services.objectIds().isEmpty() && commands.isEnabled(create));
+    CHECK(run(create) && !commands.isEnabled(create) && !run(create));
+    CHECK(run(selectAll) && run(fit));
     CHECK(scene.objects().size() == 100 && runtime.services.selectedIds().size() == 100);
     CHECK(commands.ownerOf(fit) == id && commands.isEnabled(fit));
     if (bar) {
+        QCoreApplication::processEvents();
         auto* action = window->findChild<QAction*>(fit);
         CHECK(action && action->isEnabled() && !action->icon().isNull());
         CHECK(original->shortcut() == shortcut && action->shortcut().isEmpty());
-        CHECK(bar->categoryPages().size() == 2 && bar->categoryPages().last()->panelCount() == 1);
+        CHECK(bar->categoryPages().size() == 2 && bar->categoryPages().last()->panelCount() == 3 && window->actions().size() == 8);
         QToolButton* button = nullptr;
         for (auto* candidate : bar->findChildren<QToolButton*>())
             if (candidate->defaultAction() == action) button = candidate;
@@ -248,7 +261,7 @@ int main(int argc, char** argv)
         CHECK(first.updates == 2);
         original->setShortcut(QKeySequence());
     } else CHECK(runtime.services.execute(fit, &error) && first.updates == 2);
-    CHECK(runtime.services.clear() && !commands.isEnabled(fit) && !runtime.services.execute(fit, &error));
+    CHECK(run(id + ".clear_selection") && !commands.isEnabled(fit) && !runtime.services.execute(fit, &error));
     if (bar) {
         ribbon->refresh();
         CHECK(!window->findChild<QAction*>(fit)->isEnabled());
@@ -257,9 +270,43 @@ int main(int argc, char** argv)
     CHECK(runtime.services.undo(demo->id()) && scene.objects().isEmpty());
     CHECK(runtime.services.redo(demo->id()));
     runtime.services.bindView(QStringLiteral("second"), &second);
-    CHECK(manager.activate(id) && second.updates && first.updates == 2);
+    CHECK(manager.activate(id) && run(selectAll) && run(fit) && second.updates && first.updates == 2);
+    CHECK(run(id + ".hide_layer") && !second.equipment && first.equipment);
+    CHECK(run(id + ".show_layer") && second.equipment);
+    CHECK(run(remove) && scene.objects().isEmpty());
+    CHECK(runtime.services.undo(demo->id()) && scene.objects().size() == 100);
+    CHECK(runtime.services.redo(demo->id()) && scene.objects().isEmpty());
+    CHECK(runtime.services.undo(demo->id()));
+    ObjectData child = a;
+    child.parentId = QStringLiteral("sample-pv-0");
+    CHECK(runtime.services.commit(demo->id(), {{Action::Add, child}}, &error));
+    CHECK(!run(remove) && !error.isEmpty() && scene.objects().size() == 101);
+    CHECK(runtime.services.undo(demo->id()));
+    CHECK(runtime.services.commit(demo->id(), {{Action::Add, a}}, &error));
+    QTemporaryDir temp;
+    const auto path = temp.filePath(QStringLiteral("demo.zkproj"));
+    CHECK(temp.isValid() && docs.saveProjectAs(path, ZKApp::ProjectFormat::JsonV1, &error));
+    CHECK(manager.pause(id) && docs.closeCurrentProject());
+    scene.clear();
+    CHECK(docs.openProject(path, &error));
+    demo = docs.currentProject();
+    CHECK(ProjectSceneAdapter::present(demo->scene(), scene));
+    QObject::connect(demo, &ZKApp::ZKDocument::sceneChanged, &scene, [&] {
+        ProjectSceneAdapter::present(demo->scene(), scene, &demo->lastChange());
+    });
+    CHECK(manager.activate(id) && !commands.isEnabled(create) && run(selectAll));
+    CHECK(runtime.services.object("sample-pv-23", copy) && copy.attributes.value("schemaVersion") == 1);
+    CHECK(copy.attributes.value("pluginId") == "com.zkun.sample" && copy.attributes.value("arrayId") == "demo-array-001");
+    CHECK(run(remove) && runtime.services.objectIds() == QStringList{a.id});
+    CHECK(runtime.services.undo(demo->id()));
+    copy.attributes["schemaVersion"] = 2;
+    CHECK(runtime.services.commit(demo->id(), {{Action::Update, copy}}, &error));
+    CHECK(run(remove) && runtime.services.objectIds().size() == 2 && !commands.isEnabled(create));
+    CHECK(runtime.services.object(copy.id, copy) && copy.attributes.value("schemaVersion") == 2);
+    CHECK(runtime.services.undo(demo->id()) && runtime.services.undo(demo->id()) && run(selectAll));
     CHECK(runtime.services.selectedIds().size() == 100);
     for (int i = 0; i < 100; ++i) {
+        if (bar) QCoreApplication::processEvents();
         QPointer<QAction> action;
         QPointer<ZKRibbonCategory> page;
         if (bar) {
@@ -270,7 +317,7 @@ int main(int argc, char** argv)
         }
         CHECK(manager.pause(id) && !commands.isRegistered(fit));
         if (bar) CHECK(!page && !action && bar->categoryPages().size() == 1 && window->actions().size() == 1);
-        CHECK(manager.activate(id) && commands.isEnabled(fit));
+        CHECK(manager.activate(id) && commands.isEnabled(fit) && runtime.services.objectIds().size() == 101);
     }
     CHECK(runtime.stop() && runtime.stop() && manager.loadedIds().isEmpty());
     CHECK(!commands.isRegistered(fit) && commands.isRegistered(QStringLiteral("host.test")));

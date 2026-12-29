@@ -85,6 +85,10 @@ if((TARGET ZKApp AND TARGET ZKRender) OR ZK_PLUGIN_HOST_TESTS)
         target_link_libraries(ZKPluginHostTests PRIVATE ZKApp ZKRender)
     else()
         set(app "${root}/Platform/ZKApp")
+        find_package(Qt6 6.5 REQUIRED COMPONENTS Sql)
+        target_link_libraries(ZKPluginHostTests PRIVATE Qt6::Sql)
+        target_sources(ZKPluginHostTests PRIVATE "${app}/ProjectDocumentService.cpp"
+            "${app}/ProjectFile.cpp" "${app}/ProjectStore.cpp")
         set(render "${root}/Platform/ZKRender")
         target_sources(ZKPluginHostTests PRIVATE "${app}/ZKDocument.cpp" "${app}/ProjectHistory.cpp"
             "${app}/ProjectScene.cpp" "${app}/CommandService.cpp" "${app}/ZKApp.cpp"
