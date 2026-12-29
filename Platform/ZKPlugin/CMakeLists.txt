@@ -1,6 +1,7 @@
 zk_collect_sources(ZKPlugin_SOURCES BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_library(ZKPlugin ${ZKPlugin_SOURCES})
+set_target_properties(ZKPlugin PROPERTIES AUTOMOC ON)
 add_library(ZK::ZKPlugin ALIAS ZKPlugin)
 
 zk_configure_target(ZKPlugin)

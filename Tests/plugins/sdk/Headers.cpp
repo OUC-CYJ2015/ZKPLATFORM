@@ -4,3 +4,8 @@
 #include <PluginLoader.h>
 #include <PluginManager.h>
 #include <PluginManifest.h>
+#include <ILogService.h>
+#include <LogService.h>
+#include <ServiceRegistry.h>
+#include <PluginContext.h>
+#include <PlatformServices.h>

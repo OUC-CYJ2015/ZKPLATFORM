@@ -1,4 +1,5 @@
 #include <IZKPlugin.h>
+#include <ILogService.h>
 
 class Fixture final : public QObject, public ZKPluginRuntime::IZKPlugin
 {
@@ -9,6 +10,11 @@ public:
     bool initialize(ZKPluginRuntime::IZKPluginContext& context, QString*) noexcept override
     {
         ready = context.service(QStringLiteral("test"), 1, 0) != nullptr;
+        if (!ready) {
+            auto* log = ZKPluginRuntime::logService(context);
+            ready = log && log->write(ZKPluginRuntime::LogLevel::Info,
+                QStringLiteral("com.zkun.test.contract"), QStringLiteral("fixture initialized"));
+        }
         return ready;
     }
     bool activate(QString*) noexcept override { return active = ready; }

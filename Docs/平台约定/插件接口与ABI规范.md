@@ -116,3 +116,5 @@ state、restart、code 分别按 PluginState、RestartAction、PluginError 的�
 | Busy | 避免回调重入。终止阶段只能继续关闭，不能再次加载 |
 
 首次调用 shutdown() 即进入终止阶段，即使某次回调拒绝关闭也不会恢复服务。解除占用后再次调用 shutdown()，已关闭项不会重复执行。终止阶段的 refresh() 只返回上一次的磁盘快照，不重新扫描或清空驻留记录。
+
+服务 ID、版本匹配、借用期限及日志接口见[插件上下文与服务访问规范](插件上下文与服务访问规范.md)。
