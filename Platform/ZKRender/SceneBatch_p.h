@@ -74,6 +74,7 @@ struct ChunkScene
     GeometryStats stats(bool changedOnly = false) const;
     vsg::dbox selectedBounds;
     QString selected;
+    QSet<QString> selectedIds;
     quint64 revision = 0;
     QSet<const SceneBatch*> changed;
     std::shared_ptr<GeometryPool> pool;

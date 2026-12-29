@@ -48,6 +48,8 @@ public:
     using Objects = QMap<QString, SceneObject>;
     const Objects& objects() const { return m_objects; }
     QString selectedId() const { return m_selected; }
+    const QStringList& selectedIds() const { return m_selection; }
+    bool setSelection(const QStringList& ids);
     quint64 revision() const { return m_revision; }
     bool layerVisible(SceneLayer layer) const;
     bool visible(const QString& id) const;
@@ -68,6 +70,7 @@ private:
     Objects m_objects;
     QSet<SceneLayer> m_hidden;
     QString m_selected;
+    QStringList m_selection;
     quint64 m_revision = 0;
 };
 }

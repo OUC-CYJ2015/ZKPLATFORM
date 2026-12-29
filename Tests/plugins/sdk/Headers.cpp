@@ -9,3 +9,7 @@
 #include <ServiceRegistry.h>
 #include <PluginContext.h>
 #include <PlatformServices.h>
+#include <IProjectService.h>
+#include <ICommandService.h>
+#include <ISelectionService.h>
+#include <IRenderService.h>

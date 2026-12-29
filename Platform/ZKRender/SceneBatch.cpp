@@ -1,6 +1,8 @@
 #include "SceneBatch_p.h"
 #include "PickBvh_p.h"
 #include <mutex>
+#include <algorithm>
+#include <utility>
 #include "SceneShaders_p.h"
 #include <vsg/all.h>
 #include <cmath>
@@ -385,6 +387,11 @@ static SceneBatch buildRange(const SceneModel& model, const SceneLayers& layers,
     result.revision = model.revision();
     Mesh mesh;
     std::map<Primitive,std::vector<const SceneObject*>> groups;
+    QSet<QString> selected;
+    if (tint && !subset) {
+        const auto& ids = model.selectedIds();
+        selected = QSet<QString>(ids.cbegin(), ids.cend());
+    }
     auto append = [&](const SceneObject& o) {
         if (!o.visible || !model.layerVisible(o.layer) || !layers.visible(o.layer)) return;
         if (library && (o.primitive==Primitive::Box || o.primitive==Primitive::Cylinder ||
@@ -392,7 +399,7 @@ static SceneBatch buildRange(const SceneModel& model, const SceneLayers& layers,
             groups[o.primitive].push_back(&o);
             return;
         }
-        mesh.append(o,tint && o.id==model.selectedId());
+        mesh.append(o,tint && (subset || selected.contains(o.id)));
         if (mesh.positions.size() > UINT32_MAX) throw vsg::Exception{"Scene vertex limit exceeded"};
         result.ends.emplace(static_cast<uint32_t>(mesh.positions.size()), o.id);
     };
@@ -546,7 +553,9 @@ vsg::ref_ptr<SceneDisplay> ChunkScene::display(vsg::ref_ptr<vsg::Camera> camera,
             }
             if (lod && set.coarse) {
                 const auto& cylinders = set.streams.at(Primitive::Cylinder);
-                block.selected = !selected.isEmpty() && cylinders.ids.contains(selected);
+                block.selected = !selectedIds.isEmpty() &&
+                    std::any_of(cylinders.ids.cbegin(), cylinders.ids.cend(),
+                        [this](const QString& id) { return selectedIds.contains(id); });
                 if (!block.selected) {
                     auto* source = block.full->children.front()->cast<vsg::StateGroup>();
                     auto state = vsg::StateGroup::create();
@@ -800,26 +809,31 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
         }
     }
 
-    const auto id = model.selectedId();
-    const auto owner = grid.locations.constFind(id);
-    if (owner!=grid.locations.cend() && next.blocks.contains(owner.value())) {
-        next.selected = id;
-        auto old = blocks.constFind(owner.value());
-        if (compatible && selected==id && old!=blocks.cend() && old->version==grid.cells.value(owner.value()).version) {
+    for (const auto& id : model.selectedIds()) {
+        const auto owner = grid.locations.constFind(id);
+        if (owner != grid.locations.cend() && next.blocks.contains(owner.value())) {
+            if (next.selected.isEmpty()) next.selected = id;
+            next.selectedIds.insert(id);
+        }
+    }
+    if (!next.selectedIds.isEmpty()) {
+        const auto owner = grid.locations.value(next.selected);
+        auto old = blocks.constFind(owner);
+        if (compatible && next.selectedIds.size() == 1 && selectedIds == next.selectedIds &&
+            old != blocks.cend() && old->version == grid.cells.value(owner).version) {
             next.highlight = highlight;
             next.selectedBounds = selectedBounds;
         } else {
-            QSet<QString> one{id};
-            const auto picked=buildRange(model,layers,pipeline.get(),&one,true,next.library.get());
-            next.highlight=picked.graph;
+            const auto picked = buildRange(model, layers, pipeline.get(), &next.selectedIds,
+                                           true, next.library.get());
+            next.highlight = picked.graph;
             if (next.highlight) {
-                // BVH spheres deliberately overestimate instance extents. Frame the
-                // selected geometry itself, without expanding any other instance.
-                if (picked.instances) {
+                // Frame actual geometry, including mixed regular and instanced objects.
+                for (const auto& id : std::as_const(next.selectedIds)) {
                     Mesh mesh;
-                    mesh.append(*model.objects().constFind(id),true);
-                    for (const auto& p:mesh.positions) next.selectedBounds.add(p);
-                } else next.selectedBounds=ObjectIndex(picked).bounds;
+                    mesh.append(*model.objects().constFind(id), true);
+                    for (const auto& p : mesh.positions) next.selectedBounds.add(p);
+                }
                 uploads->addChild(next.highlight);
             }
         }

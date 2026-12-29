@@ -124,6 +124,15 @@ int main(int argc, char** argv) try
     };
     CHECK(colors(batch) && colors(highlighted) && colors(batch)->at(0) != colors(highlighted)->at(0));
     CHECK(model.objects().value("box").color == box.color);
+    {
+        ChunkScene chunks;
+        CHECK(model.setSelection({"box", "mesh", "box"}) && chunks.sync(model, layers));
+        CHECK(chunks.highlight && chunks.selectedIds.size() == 2);
+        CHECK(chunks.selectedBounds.valid() && chunks.selectedBounds.min.x <= -4 &&
+              chunks.selectedBounds.max.x >= 4);
+        CHECK(model.select("box") && chunks.sync(model, layers));
+        CHECK(chunks.selectedIds.size() == 1 && chunks.selectedBounds.max.x < 1);
+    }
     CHECK(layers.setVisible(box.layer,false) && hit(buildBatch(model,layers),0) == "mesh");
     CHECK(model.visible("box") && layers.setVisible(box.layer,true));
     CHECK(model.setLayerVisible(box.layer,false) && model.selectedId().isEmpty());

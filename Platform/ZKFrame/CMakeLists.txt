@@ -6,6 +6,8 @@ endif()
 add_executable(ZK::ZKFrame ALIAS ZKFrame)
 
 zk_configure_target(ZKFrame)
+target_sources(ZKFrame PRIVATE PluginHostServices.cpp PluginHostServices.h PluginViewport.cpp)
+target_link_libraries(ZKFrame PRIVATE ZKPlugin)
 
 target_link_libraries(
     ZKFrame

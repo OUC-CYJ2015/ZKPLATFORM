@@ -69,7 +69,8 @@ bool SceneModel::visible(const QString& id) const
 
 void SceneModel::publish()
 {
-    if (!visible(m_selected)) m_selected.clear();
+    m_selection.removeIf([this](const QString& id) { return !visible(id); });
+    m_selected = m_selection.value(0);
     ++m_revision;
     emit changed();
 }
@@ -156,9 +157,18 @@ bool SceneModel::setLayerVisible(SceneLayer layer, bool enabled)
 
 bool SceneModel::select(const QString& id)
 {
-    if (QThread::currentThread() != thread() || (!id.isEmpty() && !visible(id))) return false;
-    if (m_selected == id) return true;
-    m_selected = id;
+    return setSelection(id.isEmpty() ? QStringList{} : QStringList{id});
+}
+
+bool SceneModel::setSelection(const QStringList& ids)
+{
+    if (QThread::currentThread() != thread()) return false;
+    QStringList next = ids;
+    next.removeDuplicates();
+    for (const auto& id : next)
+        if (!visible(id)) return false;
+    if (next == m_selection) return true;
+    m_selection = next;
     publish();
     return true;
 }

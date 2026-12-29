@@ -26,36 +26,33 @@ namespace ZKApp
 
 	bool CommandService::execute(const QString& commandId)
 	{
-		m_lastError.clear();
-		const QString id = commandId.trimmed();
-		if (id.isEmpty()) {
-			m_lastError = QStringLiteral("命令 id 为空");
-			zkLog(m_lastError, QStringLiteral("CommandService"), QtWarningMsg, true);
-			emit commandFinished(id, false);
-			return false;
-		}
+        QString error;
+        const bool ok = executeQuiet(commandId, &error);
+        if (!ok)
+            ZKWarning(error, QStringLiteral("命令"), nullptr, QStringLiteral("确定"));
+        return ok;
+    }
 
-		const auto it = m_handlers.find(id);
-		if (it == m_handlers.end()) {
-			m_lastError = QStringLiteral("未注册的命令: %1").arg(id);
-			zkLog(m_lastError, QStringLiteral("CommandService"), QtWarningMsg, true);
-			ZKWarning(m_lastError, QStringLiteral("命令"), nullptr, QStringLiteral("确定"));
-			emit commandFinished(id, false);
-			return false;
-		}
-
-		QString err;
-		const bool ok = it.value()(&err);
-		if (!ok) {
-			m_lastError = err.isEmpty() ? QStringLiteral("命令执行失败: %1").arg(id) : err;
-			zkLog(m_lastError, QStringLiteral("CommandService"), QtWarningMsg, true);
-			ZKWarning(m_lastError, QStringLiteral("命令"), nullptr, QStringLiteral("确定"));
-		}
-		else {
-			zkLog(QStringLiteral("command ok: %1").arg(id), QStringLiteral("CommandService"), QtInfoMsg, true);
-		}
-
-		emit commandFinished(id, ok);
-		return ok;
-	}
+    bool CommandService::executeQuiet(const QString& commandId, QString* error)
+    {
+        const QString id = commandId.trimmed();
+        const auto handler = m_handlers.constFind(id);
+        QString reason;
+        bool ok = false;
+        if (id.isEmpty())
+            reason = QStringLiteral("命令 id 为空");
+        else if (handler == m_handlers.cend())
+            reason = QStringLiteral("未注册的命令: %1").arg(id);
+        else {
+            ok = handler.value()(&reason);
+            if (ok) reason.clear();
+            else if (reason.isEmpty()) reason = QStringLiteral("命令执行失败: %1").arg(id);
+        }
+        if (error) *error = reason;
+        m_lastError = reason;
+        zkLog(ok ? QStringLiteral("command ok: %1").arg(id) : reason,
+              QStringLiteral("CommandService"), ok ? QtInfoMsg : QtWarningMsg, true);
+        emit commandFinished(id, ok);
+        return ok;
+    }
 }

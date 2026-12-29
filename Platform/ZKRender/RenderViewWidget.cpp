@@ -570,6 +570,14 @@ void RenderViewWidget::beginWindowZoom()
     m_impl->input->requestActivate();
 }
 
+bool RenderViewWidget::refreshScene()
+{
+    if (QThread::currentThread() != thread() || !isReady() || !m_impl->scene) return false;
+    if (!m_impl->pipeline.syncScene(*m_impl->scene)) return false;
+    update();
+    return true;
+}
+
 bool RenderViewWidget::fitSelection()
 {
     if (QThread::currentThread()!=thread() || !m_impl->scene ||

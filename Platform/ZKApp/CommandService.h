@@ -19,6 +19,7 @@ namespace ZKApp
 
 		bool registerCommand(const QString& commandId, CommandHandler handler);
 		bool execute(const QString& commandId);
+        bool executeQuiet(const QString& commandId, QString* error);
 		QString lastError() const { return m_lastError; }
 		bool isRegistered(const QString& commandId) const;
 

@@ -1,3 +1,6 @@
+#include <ICommandService.h>
+#include <IRenderService.h>
+#include <ISelectionService.h>
 #include <IZKPlugin.h>
 #include <ILogService.h>
 
@@ -14,6 +17,17 @@ public:
             auto* log = ZKPluginRuntime::logService(context);
             ready = log && log->write(ZKPluginRuntime::LogLevel::Info,
                 QStringLiteral("com.zkun.test.contract"), QStringLiteral("fixture initialized"));
+        }
+        if (!ready) {
+            using namespace ZKPluginRuntime;
+            auto* project = projectService(context);
+            auto* commands = commandService(context);
+            auto* selection = selectionService(context);
+            auto* render = renderService(context);
+            ready = project && commands && selection && render &&
+                commands->execute(QStringLiteral("host.test"), nullptr) &&
+                selection->select(project->objectIds(), SelectionMode::Replace) &&
+                render->fitSelection();
         }
         return ready;
     }

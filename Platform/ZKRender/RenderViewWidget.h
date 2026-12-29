@@ -44,6 +44,7 @@ public:
     bool standardView(int x,int y,int z);
     void resetCamera();
     bool fitScene();
+    bool refreshScene();
     bool fitSelection();
     bool isOrthographic() const;
     bool setOrthographic(bool enabled);

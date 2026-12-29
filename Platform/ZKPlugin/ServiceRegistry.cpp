@@ -1,3 +1,7 @@
+#include "IRenderService.h"
+#include "ISelectionService.h"
+#include "ICommandService.h"
+#include "IProjectService.h"
 #include "ServiceRegistry.h"
 #include "ILogService.h"
 #include <QMap>
@@ -35,6 +39,14 @@ bool ServiceRegistry::registerService(const QString& id, int major, int minor,
         return reject(QStringLiteral("Invalid service ID or version"));
     if (id == Services::log() && major == 1 && !qobject_cast<ILogService*>(provider))
         return reject(QStringLiteral("Expected ILogService/1.0"));
+    if (id == Services::project() && major == 1 && !qobject_cast<IProjectService*>(provider))
+        return reject(QStringLiteral("Expected IProjectService/1.0"));
+    if (id == Services::command() && major == 1 && !qobject_cast<ICommandService*>(provider))
+        return reject(QStringLiteral("Expected ICommandService/1.0"));
+    if (id == Services::selection() && major == 1 && !qobject_cast<ISelectionService*>(provider))
+        return reject(QStringLiteral("Expected ISelectionService/1.0"));
+    if (id == Services::render() && major == 1 && !qobject_cast<IRenderService*>(provider))
+        return reject(QStringLiteral("Expected IRenderService/1.0"));
     const auto key = qMakePair(id, major);
     const auto it = d->services.constFind(key);
     if (it != d->services.cend() && it->provider)
