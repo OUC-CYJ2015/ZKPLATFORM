@@ -1,0 +1,26 @@
+#include <IZKPlugin.h>
+
+class Fixture_@name@ final : public QObject, public ZKPluginRuntime::IZKPlugin
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID ZK_PLUGIN_IID FILE "metadata.json")
+    Q_INTERFACES(ZKPluginRuntime::IZKPlugin)
+public:
+    bool initialize(ZKPluginRuntime::IZKPluginContext& host, QString*) noexcept override
+    {
+        context = &host;
+        return notify(QStringLiteral("init"));
+    }
+    bool activate(QString*) noexcept override { return notify(QStringLiteral("activate")); }
+    bool deactivate(QString*) noexcept override { return notify(QStringLiteral("pause")); }
+    bool canUnload(QString*) const noexcept override { return true; }
+    void shutdown() noexcept override { notify(QStringLiteral("shutdown")); context = nullptr; }
+
+private:
+    bool notify(const QString& action)
+    {
+        return context->service(action + QStringLiteral(".@name@"), 1, 0) != nullptr;
+    }
+    ZKPluginRuntime::IZKPluginContext* context = nullptr;
+};
+#include "ManagerFixture.moc"

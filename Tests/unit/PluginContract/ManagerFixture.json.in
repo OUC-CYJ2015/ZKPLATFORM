@@ -1,0 +1,12 @@
+{
+    "pluginId": "org.test.@name@",
+    "displayName": "Fixture @name@",
+    "provider": "ZKPlatform",
+    "version": "1.10.0",
+    "abiVersion": 1,
+    "apiMajor": 1,
+    "minApiMinor": 0,
+    "buildId": "test-only",
+    "dependencies": [@deps@],
+    "autoLoad": false
+}

@@ -30,4 +30,5 @@ install(
         PATTERN "*.h"
         PATTERN "*.hpp"
         PATTERN "stdafx.h" EXCLUDE
+        PATTERN "*_p.h" EXCLUDE
 )
