@@ -1,0 +1,50 @@
+# 插件接口与 ABI 规范
+
+本约定定义进程内 Qt 插件的目标契约。接口名用于 SDK 设计，实际签名以发布的公共头文件为准。宿主与插件共享同一套头文件及构建兼容清单。
+
+## 发现与装载
+
+每个插件安装在受信根目录下独立的插件 ID 子目录中。管理器使用 QPluginLoader::metaData() 读取 IID 和 MetaData，先校验再调用 instance()。入口实现 QObject 和 IZKPlugin，通过 Q_DECLARE_INTERFACE、Q_INTERFACES 和 Q_PLUGIN_METADATA 关联同一 IID。实例由加载器管理，宿主不得直接删除入口对象。
+
+建议首版 IID 为 `com.zkun.platform.IZKPlugin/1.0`。以下示例是嵌入 MetaData 的 JSON，构建标识须在打包时按实际环境生成。
+
+```json
+{
+  "pluginId": "com.zkun.sample",
+  "displayName": "示范插件",
+  "provider": "ZKPlatform",
+  "version": "1.0.0",
+  "abiVersion": 1,
+  "apiMajor": 1,
+  "minApiMinor": 0,
+  "buildId": "windows-x64-msvc143-md-qt6.5.3-release",
+  "dependencies": [],
+  "autoLoad": false
+}
+```
+
+前五个字段映射到现有 PluginDescriptor。扩展字段由加载器维护。pluginId 是稳定且唯一的反向域名标识，显示名允许本地化。autoLoad 仅表示自动启用意愿，受本机策略约束。
+
+- IID、abiVersion、apiMajor 必须匹配，宿主 API 次版本不得低于 minApiMinor。首版要求 buildId 一致，涵盖系统、架构、工具链、运行库、Qt 版本及构建模式。Qt 自身的加载检查同样必须通过。
+- dependencies 中每项含 pluginId 和 minVersion。首版仅接收三段非负整数版本，按数值逐段比较，同主版本且达到最低版本才可用。依赖先启用，使用方先停用。重复 ID、缺失依赖或环路须拒绝受影响项并记录路径。
+- version 为插件发行版本。schemaVersion 为专业数据格式版本，随工程保存。修改虚表布局、签名、所有权或跨边界数据布局须提升 ABI 并重编相关插件。新增可选能力使用独立版本化接口，禁止向已发布虚表追加方法。
+
+## 调用与所有权
+
+| 接口动作 | 契约 |
+|---|---|
+| initialize(context) | 对应 load。上下文由宿主借出，直到 shutdown 结束。初始化仅检查服务并建立实例级状态 |
+| activate() | 每次启用取得新作用域和代次。注册成功后统一开放入口，失败回滚 |
+| deactivate() | 对应 pause。拒绝新工作，取消或等待已有任务，解除事件连接并撤销本次注册 |
+| canUnload() | 只读检查依赖、任务及资源引用。返回允许仅表示可继续逻辑关闭 |
+| shutdown() | 在非 Active 且无未结引用时调用一次。释放实例级状态，之后禁止访问旧上下文 |
+
+IZKPluginContext 按接口标识和版本提供命令、工程、选择、界面、几何、渲染、任务与日志服务。必需服务缺失时初始化失败，可选服务缺失时禁用相应入口。插件不得删除借用服务或在失效后继续调用。
+
+管理器在主线程串行调用生命周期函数。工作线程只使用只读快照和明确支持并发的服务。完成通知由宿主投递并校验代次。停止等待不得阻塞任务完成所需的主线程事件处理。
+
+每次注册返回由宿主管理的撤销句柄，绑定插件 ID 和启用代次。命令以插件 ID 为前缀，重名拒绝覆盖。作用域逆序释放句柄，重复释放无副作用。跨库对象由创建方销毁，禁止把异常、私有实现指针或未约定的 STL 容器作为跨库接口。
+
+## 错误与恢复
+
+沿用 PluginError 的重复注册、ABI 不符、非法转换和回调拒绝等分类。扩展诊断记录插件 ID、版本、阶段、原因以及恢复建议。缺依赖时指出具体提供方，停用受阻时列出活动任务或依赖方。失败后不得遗留可执行的半注册命令。生命周期和异常恢复见[总体设计](专业插件总体架构设计.md)。
