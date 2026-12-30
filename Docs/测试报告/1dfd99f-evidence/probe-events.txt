@@ -1,0 +1,246 @@
+21:30:47.987 focusWindowChanged -> ZKRibbonMainWindowClassWindow[1d033785ff0]
+21:30:48.303 zk.render.input[1d0338857a0] Show
+21:30:48.304 zk.render.input[1d0338857a0] Hide
+21:30:48.304 zk.render.input[1d0338857a0] Show
+21:30:48.306 zk.render.input[1d0338857a0] Hide
+21:30:48.307 zk.render.input[1d0338857a0] Show
+21:30:48.324 zk.render.input[1d0338857a0] Resize
+21:30:48.325 zk.render.input[1d0338857a0] Resize
+21:30:48.969 zk.render.input[1d0338857a0] Enter
+21:31:19.065 zk.render.input[1d0338857a0] Leave
+21:31:20.479 zk.render.input[1d0c255a5c0] Show
+21:31:20.481 zk.render.input[1d0338857a0] Hide
+21:31:20.482 zk.render.input[1d0338857a0] Show
+21:31:20.485 zk.render.input[1d0c255a5c0] Hide
+21:31:20.486 zk.render.input[1d0c255a5c0] Show
+21:31:20.490 zk.render.input[1d0c255a5c0] Hide
+21:31:20.490 zk.render.input[1d0c255a5c0] Show
+21:31:20.500 zk.render.input[1d0338857a0] Resize
+21:31:20.501 zk.render.input[1d0c255a5c0] Resize
+21:31:20.501 zk.render.input[1d0338857a0] Resize
+21:31:20.501 zk.render.input[1d0c255a5c0] Resize
+21:31:23.332 zk.render.input[1d0c255a5c0] Hide
+21:31:23.333 zk.render.input[1d0c255a5c0] Show
+21:31:23.348 zk.render.input[1d0c255a5c0] Resize
+21:31:23.348 zk.render.input[1d0c255a5c0] Resize
+21:31:23.348 zk.render.input[1d0338857a0] Resize
+21:31:25.949 zk.render.input[1d0c255a5c0] Enter
+21:31:26.169 zk.render.input[1d0c255a5c0] FocusIn
+21:31:26.169 zk.render.input[1d0c255a5c0] WindowActivate
+21:31:26.170 focusWindowChanged -> zk.render.input[1d0c255a5c0]
+21:31:26.170 zk.render.input[1d0c255a5c0] MouseButtonPress pos=95.4286,586.286 buttons=1
+21:31:26.238 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=95.4286,586.286 buttons=0
+21:31:27.250 zk.render.input[1d0c255a5c0] MouseButtonPress pos=95.4286,638.857 buttons=1
+21:31:27.328 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=95.4286,638.857 buttons=0
+21:31:28.361 zk.render.input[1d0c255a5c0] Leave
+21:31:28.361 zk.render.input[1d0338857a0] Enter
+21:31:28.600 zk.render.input[1d0c255a5c0] FocusAboutToChange
+21:31:28.601 zk.render.input[1d0c255a5c0] FocusOut
+21:31:28.601 zk.render.input[1d0338857a0] FocusIn
+21:31:28.601 zk.render.input[1d0c255a5c0] WindowDeactivate
+21:31:28.601 zk.render.input[1d0338857a0] WindowActivate
+21:31:28.601 focusWindowChanged -> zk.render.input[1d0338857a0]
+21:31:28.601 zk.render.input[1d0338857a0] MouseButtonPress pos=16.5714,494.857 buttons=1
+21:31:28.606 zk.render.input[1d0338857a0] FocusAboutToChange
+21:31:28.607 zk.render.input[1d0338857a0] FocusOut
+21:31:28.607 zk.render.input[1d0338857a0] WindowDeactivate
+21:31:28.607 focusWindowChanged -> ZKRibbonMainWindowClassWindow[1d033785ff0]
+21:31:28.607 zk.render.input[1d0338857a0] FocusIn
+21:31:28.607 zk.render.input[1d0338857a0] WindowActivate
+21:31:28.607 focusWindowChanged -> zk.render.input[1d0338857a0]
+21:31:28.711 zk.render.input[1d0338857a0] MouseMove pos=29.7143,498.857 buttons=1
+21:31:28.744 zk.render.input[1d0338857a0] MouseMove pos=42.2857,502.286 buttons=1
+21:31:28.777 zk.render.input[1d0338857a0] MouseMove pos=54.8571,505.714 buttons=1
+21:31:28.826 zk.render.input[1d0338857a0] MouseMove pos=68,509.143 buttons=1
+21:31:28.860 zk.render.input[1d0338857a0] MouseMove pos=80.5714,512.571 buttons=1
+21:31:28.893 zk.render.input[1d0338857a0] MouseMove pos=93.1429,516 buttons=1
+21:31:28.927 zk.render.input[1d0338857a0] MouseMove pos=105.714,519.429 buttons=1
+21:31:28.943 zk.render.input[1d0338857a0] MouseMove pos=118.857,522.857 buttons=1
+21:31:28.976 zk.render.input[1d0338857a0] MouseMove pos=131.429,526.286 buttons=1
+21:31:29.010 zk.render.input[1d0338857a0] MouseMove pos=144,529.714 buttons=1
+21:31:29.043 zk.render.input[1d0338857a0] MouseMove pos=157.143,533.143 buttons=1
+21:31:29.076 zk.render.input[1d0338857a0] MouseMove pos=169.714,537.143 buttons=1
+21:31:29.461 zk.render.input[1d0338857a0] MouseButtonRelease pos=169.714,537.143 buttons=0
+21:31:30.690 zk.render.input[1d0338857a0] MouseButtonPress pos=16.5714,494.857 buttons=1
+21:31:30.789 zk.render.input[1d0338857a0] MouseMove pos=29.7143,498.857 buttons=1
+21:31:30.822 zk.render.input[1d0338857a0] MouseMove pos=42.2857,502.286 buttons=1
+21:31:30.855 zk.render.input[1d0338857a0] MouseMove pos=54.8571,505.714 buttons=1
+21:31:30.889 zk.render.input[1d0338857a0] MouseMove pos=68,509.143 buttons=1
+21:31:30.922 zk.render.input[1d0338857a0] MouseMove pos=80.5714,512.571 buttons=1
+21:31:30.938 zk.render.input[1d0338857a0] MouseMove pos=93.1429,516 buttons=1
+21:31:30.972 zk.render.input[1d0338857a0] MouseMove pos=105.714,519.429 buttons=1
+21:31:31.004 zk.render.input[1d0338857a0] MouseMove pos=118.857,522.857 buttons=1
+21:31:31.037 zk.render.input[1d0338857a0] MouseMove pos=131.429,526.286 buttons=1
+21:31:31.071 zk.render.input[1d0338857a0] MouseMove pos=144,529.714 buttons=1
+21:31:31.105 zk.render.input[1d0338857a0] MouseMove pos=157.143,533.143 buttons=1
+21:31:31.138 zk.render.input[1d0338857a0] MouseMove pos=169.714,537.143 buttons=1
+21:31:31.517 zk.render.input[1d0338857a0] MouseButtonRelease pos=169.714,537.143 buttons=0
+21:31:32.502 zk.render.input[1d0338857a0] Leave
+21:31:32.502 zk.render.input[1d0c255a5c0] Enter
+21:31:32.720 zk.render.input[1d0338857a0] FocusAboutToChange
+21:31:32.720 zk.render.input[1d0338857a0] FocusOut
+21:31:32.720 zk.render.input[1d0c255a5c0] FocusIn
+21:31:32.720 zk.render.input[1d0338857a0] WindowDeactivate
+21:31:32.720 zk.render.input[1d0c255a5c0] WindowActivate
+21:31:32.720 focusWindowChanged -> zk.render.input[1d0c255a5c0]
+21:31:32.720 zk.render.input[1d0c255a5c0] MouseButtonPress pos=300.571,377.714 buttons=1
+21:31:32.723 zk.render.input[1d0c255a5c0] FocusAboutToChange
+21:31:32.723 zk.render.input[1d0c255a5c0] FocusOut
+21:31:32.723 zk.render.input[1d0c255a5c0] WindowDeactivate
+21:31:32.723 focusWindowChanged -> ZKRibbonMainWindowClassWindow[1d033785ff0]
+21:31:32.723 zk.render.input[1d0c255a5c0] FocusIn
+21:31:32.723 zk.render.input[1d0c255a5c0] WindowActivate
+21:31:32.723 focusWindowChanged -> zk.render.input[1d0c255a5c0]
+21:31:32.795 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=300.571,377.714 buttons=0
+21:31:34.001 zk.render.input[1d0c255a5c0] MouseButtonPress pos=300.571,377.714 buttons=1
+21:31:34.071 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=300.571,377.714 buttons=0
+21:31:35.264 zk.render.input[1d0c255a5c0] MouseButtonPress pos=193.714,295.429 buttons=1
+21:31:35.378 zk.render.input[1d0c255a5c0] MouseMove pos=210.857,299.429 buttons=1
+21:31:35.395 zk.render.input[1d0c255a5c0] MouseMove pos=228,304 buttons=1
+21:31:35.429 zk.render.input[1d0c255a5c0] MouseMove pos=245.143,308.571 buttons=1
+21:31:35.462 zk.render.input[1d0c255a5c0] MouseMove pos=262.286,312.571 buttons=1
+21:31:35.495 zk.render.input[1d0c255a5c0] MouseMove pos=279.429,317.143 buttons=1
+21:31:35.528 zk.render.input[1d0c255a5c0] MouseMove pos=296.571,321.143 buttons=1
+21:31:35.561 zk.render.input[1d0c255a5c0] MouseMove pos=313.714,325.714 buttons=1
+21:31:35.595 zk.render.input[1d0c255a5c0] MouseMove pos=330.857,330.286 buttons=1
+21:31:35.628 zk.render.input[1d0c255a5c0] MouseMove pos=348.571,334.286 buttons=1
+21:31:35.644 zk.render.input[1d0c255a5c0] MouseMove pos=365.714,338.857 buttons=1
+21:31:35.678 zk.render.input[1d0c255a5c0] MouseMove pos=382.857,343.429 buttons=1
+21:31:35.711 zk.render.input[1d0c255a5c0] MouseMove pos=400,347.429 buttons=1
+21:31:36.101 zk.render.input[1d0c255a5c0] FocusAboutToChange
+21:31:36.101 zk.render.input[1d0c255a5c0] FocusOut
+21:31:36.102 zk.render.input[1d0c255a5c0] WindowDeactivate
+21:31:36.102 focusWindowChanged -> ZKRibbonMainWindowClassWindow[1d033785ff0]
+21:31:36.847 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=400,347.429 buttons=0
+21:32:08.040 zk.render.input[1d0c255a5c0] FocusIn
+21:32:08.040 zk.render.input[1d0c255a5c0] WindowActivate
+21:32:08.040 focusWindowChanged -> zk.render.input[1d0c255a5c0]
+21:32:08.040 zk.render.input[1d0c255a5c0] MouseButtonPress pos=95.4286,586.286 buttons=1
+21:32:08.043 zk.render.input[1d0c255a5c0] FocusAboutToChange
+21:32:08.043 zk.render.input[1d0c255a5c0] FocusOut
+21:32:08.043 zk.render.input[1d0c255a5c0] WindowDeactivate
+21:32:08.043 focusWindowChanged -> ZKRibbonMainWindowClassWindow[1d033785ff0]
+21:32:08.043 zk.render.input[1d0c255a5c0] FocusIn
+21:32:08.043 zk.render.input[1d0c255a5c0] WindowActivate
+21:32:08.044 focusWindowChanged -> zk.render.input[1d0c255a5c0]
+21:32:08.113 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=95.4286,586.286 buttons=0
+21:32:09.102 zk.render.input[1d0c255a5c0] MouseButtonPress pos=95.4286,638.857 buttons=1
+21:32:09.173 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=95.4286,638.857 buttons=0
+21:32:10.185 zk.render.input[1d0c255a5c0] MouseButtonPress pos=300.571,377.714 buttons=1
+21:32:10.248 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=300.571,377.714 buttons=0
+21:32:11.062 zk.render.input[1d0c255a5c0] Leave
+21:32:12.110 zk.render.input[1d0c255a5c0] Enter
+21:32:12.332 zk.render.input[1d0c255a5c0] MouseButtonPress pos=186.857,347.429 buttons=1
+21:32:12.442 zk.render.input[1d0c255a5c0] MouseMove pos=213.143,353.714 buttons=1
+21:32:12.460 zk.render.input[1d0c255a5c0] MouseMove pos=239.429,360 buttons=1
+21:32:12.493 zk.render.input[1d0c255a5c0] MouseMove pos=265.143,366.286 buttons=1
+21:32:12.526 zk.render.input[1d0c255a5c0] MouseMove pos=291.429,372.571 buttons=1
+21:32:12.560 zk.render.input[1d0c255a5c0] MouseMove pos=317.714,378.857 buttons=1
+21:32:12.592 zk.render.input[1d0c255a5c0] MouseMove pos=344,385.143 buttons=1
+21:32:12.626 zk.render.input[1d0c255a5c0] MouseMove pos=369.714,391.429 buttons=1
+21:32:12.660 zk.render.input[1d0c255a5c0] MouseMove pos=396,398.286 buttons=1
+21:32:12.676 zk.render.input[1d0c255a5c0] MouseMove pos=422.286,404.571 buttons=1
+21:32:12.725 zk.render.input[1d0c255a5c0] MouseMove pos=448,410.857 buttons=1
+21:32:12.759 zk.render.input[1d0c255a5c0] MouseMove pos=474.286,417.143 buttons=1
+21:32:12.792 zk.render.input[1d0c255a5c0] MouseMove pos=500.571,423.429 buttons=1
+21:32:13.428 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=500.571,423.429 buttons=0
+21:32:15.136 zk.render.input[1d0c255a5c0] Leave
+21:32:18.147 zk.render.input[1d0c255a5c0] Enter
+21:32:18.373 zk.render.input[1d0c255a5c0] MouseButtonPress pos=186.857,347.429 buttons=1
+21:32:18.480 zk.render.input[1d0c255a5c0] MouseMove pos=213.143,353.714 buttons=1
+21:32:18.496 zk.render.input[1d0c255a5c0] MouseMove pos=239.429,360 buttons=1
+21:32:18.529 zk.render.input[1d0c255a5c0] MouseMove pos=265.143,366.286 buttons=1
+21:32:18.579 zk.render.input[1d0c255a5c0] MouseMove pos=291.429,372.571 buttons=1
+21:32:18.612 zk.render.input[1d0c255a5c0] MouseMove pos=317.714,378.857 buttons=1
+21:32:18.645 zk.render.input[1d0c255a5c0] MouseMove pos=344,385.143 buttons=1
+21:32:18.679 zk.render.input[1d0c255a5c0] MouseMove pos=369.714,391.429 buttons=1
+21:32:18.712 zk.render.input[1d0c255a5c0] MouseMove pos=396,398.286 buttons=1
+21:32:18.729 zk.render.input[1d0c255a5c0] MouseMove pos=422.286,404.571 buttons=1
+21:32:18.762 zk.render.input[1d0c255a5c0] MouseMove pos=448,410.857 buttons=1
+21:32:18.795 zk.render.input[1d0c255a5c0] MouseMove pos=474.286,417.143 buttons=1
+21:32:18.828 zk.render.input[1d0c255a5c0] MouseMove pos=500.571,423.429 buttons=1
+21:32:19.564 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=500.571,423.429 buttons=0
+21:32:20.541 zk.render.input[1d0c255a5c0] Leave
+21:33:02.745 zk.render.input[1d0c255a5c0] Enter
+21:33:02.962 zk.render.input[1d0c255a5c0] MouseButtonPress pos=95.4286,586.286 buttons=1
+21:33:03.033 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=95.4286,586.286 buttons=0
+21:33:04.059 zk.render.input[1d0c255a5c0] MouseButtonPress pos=186.857,342.286 buttons=1
+21:33:04.174 zk.render.input[1d0c255a5c0] MouseMove pos=213.143,349.143 buttons=1
+21:33:04.226 zk.render.input[1d0c255a5c0] MouseMove pos=239.429,356 buttons=1
+21:33:04.241 zk.render.input[1d0c255a5c0] MouseMove pos=265.143,362.286 buttons=1
+21:33:04.274 zk.render.input[1d0c255a5c0] MouseMove pos=291.429,369.143 buttons=1
+21:33:04.307 zk.render.input[1d0c255a5c0] MouseMove pos=317.714,376 buttons=1
+21:33:04.340 zk.render.input[1d0c255a5c0] MouseMove pos=344,382.857 buttons=1
+21:33:04.373 zk.render.input[1d0c255a5c0] MouseMove pos=369.714,389.714 buttons=1
+21:33:04.406 zk.render.input[1d0c255a5c0] MouseMove pos=396,396 buttons=1
+21:33:04.440 zk.render.input[1d0c255a5c0] MouseMove pos=422.286,402.857 buttons=1
+21:33:04.474 zk.render.input[1d0c255a5c0] MouseMove pos=448,409.714 buttons=1
+21:33:04.491 zk.render.input[1d0c255a5c0] MouseMove pos=474.286,416.571 buttons=1
+21:33:04.523 zk.render.input[1d0c255a5c0] MouseMove pos=500.571,423.429 buttons=1
+21:33:04.914 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=500.571,423.429 buttons=0
+21:33:06.155 zk.render.input[1d0c255a5c0] MouseButtonPress pos=500.571,423.429 buttons=1
+21:33:06.252 zk.render.input[1d0c255a5c0] MouseMove pos=474.286,416.571 buttons=1
+21:33:06.287 zk.render.input[1d0c255a5c0] MouseMove pos=448,409.714 buttons=1
+21:33:06.319 zk.render.input[1d0c255a5c0] MouseMove pos=422.286,402.857 buttons=1
+21:33:06.352 zk.render.input[1d0c255a5c0] MouseMove pos=396,396 buttons=1
+21:33:06.385 zk.render.input[1d0c255a5c0] MouseMove pos=369.714,389.714 buttons=1
+21:33:06.419 zk.render.input[1d0c255a5c0] MouseMove pos=344,382.857 buttons=1
+21:33:06.452 zk.render.input[1d0c255a5c0] MouseMove pos=317.714,376 buttons=1
+21:33:06.485 zk.render.input[1d0c255a5c0] MouseMove pos=291.429,369.143 buttons=1
+21:33:06.502 zk.render.input[1d0c255a5c0] MouseMove pos=265.143,362.286 buttons=1
+21:33:06.535 zk.render.input[1d0c255a5c0] MouseMove pos=239.429,356 buttons=1
+21:33:06.585 zk.render.input[1d0c255a5c0] MouseMove pos=213.143,349.143 buttons=1
+21:33:06.618 zk.render.input[1d0c255a5c0] MouseMove pos=186.857,342.286 buttons=1
+21:33:07.000 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=186.857,342.286 buttons=0
+21:33:08.217 zk.render.input[1d0c255a5c0] MouseButtonPress pos=500.571,377.714 buttons=1
+21:33:08.287 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=500.571,377.714 buttons=0
+21:33:09.246 zk.render.input[1d0c255a5c0] Leave
+21:33:11.219 zk.render.input[1d0c255a5c0] FocusAboutToChange
+21:33:11.219 zk.render.input[1d0c255a5c0] FocusOut
+21:33:11.219 zk.render.input[1d0c255a5c0] WindowDeactivate
+21:33:11.219 focusWindowChanged -> ZKRibbonMainWindowClassWindow[1d033785ff0]
+21:33:18.949 focusWindowChanged -> zk.plugin.browserWindow[1d112e57310]
+21:34:44.808 focusWindowChanged -> ZKRibbonMainWindowClassWindow[1d033785ff0]
+21:34:44.852 zk.render.input[1d0338857a0] Enter
+21:34:45.586 zk.render.input[1d0338857a0] Leave
+21:34:46.683 zk.render.input[1d0c255a5c0] Enter
+21:34:46.902 zk.render.input[1d0c255a5c0] FocusIn
+21:34:46.902 zk.render.input[1d0c255a5c0] WindowActivate
+21:34:46.902 focusWindowChanged -> zk.render.input[1d0c255a5c0]
+21:34:46.903 zk.render.input[1d0c255a5c0] MouseButtonPress pos=95.4286,586.286 buttons=1
+21:34:46.978 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=95.4286,586.286 buttons=0
+21:34:47.973 zk.render.input[1d0c255a5c0] MouseButtonPress pos=95.4286,638.857 buttons=1
+21:34:48.036 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=95.4286,638.857 buttons=0
+21:34:49.032 zk.render.input[1d0c255a5c0] MouseButtonPress pos=500.571,423.429 buttons=1
+21:34:49.144 zk.render.input[1d0c255a5c0] MouseMove pos=474.286,417.143 buttons=1
+21:34:49.162 zk.render.input[1d0c255a5c0] MouseMove pos=448,410.857 buttons=1
+21:34:49.195 zk.render.input[1d0c255a5c0] MouseMove pos=422.286,404.571 buttons=1
+21:34:49.228 zk.render.input[1d0c255a5c0] MouseMove pos=396,398.286 buttons=1
+21:34:49.261 zk.render.input[1d0c255a5c0] MouseMove pos=369.714,391.429 buttons=1
+21:34:49.295 zk.render.input[1d0c255a5c0] MouseMove pos=344,385.143 buttons=1
+21:34:49.327 zk.render.input[1d0c255a5c0] MouseMove pos=317.714,378.857 buttons=1
+21:34:49.344 zk.render.input[1d0c255a5c0] MouseMove pos=291.429,372.571 buttons=1
+21:34:49.377 zk.render.input[1d0c255a5c0] MouseMove pos=265.143,366.286 buttons=1
+21:34:49.411 zk.render.input[1d0c255a5c0] MouseMove pos=239.429,360 buttons=1
+21:34:49.444 zk.render.input[1d0c255a5c0] MouseMove pos=213.143,353.714 buttons=1
+21:34:49.477 zk.render.input[1d0c255a5c0] MouseMove pos=186.857,347.429 buttons=1
+21:34:49.873 zk.render.input[1d0c255a5c0] MouseButtonRelease pos=186.857,347.429 buttons=0
+21:34:50.890 zk.render.input[1d0c255a5c0] Leave
+21:34:53.232 zk.render.input[1d0c255a5c0] FocusAboutToChange
+21:34:53.232 zk.render.input[1d0c255a5c0] FocusOut
+21:34:53.232 zk.render.input[1d0c255a5c0] WindowDeactivate
+21:34:53.232 focusWindowChanged -> ZKRibbonMainWindowClassWindow[1d033785ff0]
+21:35:02.866 zk.render.input[1d0338857a0] Enter
+21:35:18.155 zk.render.input[1d0338857a0] Leave
+21:35:18.219 zk.render.input[1d0338857a0] Enter
+21:35:18.267 zk.render.input[1d0338857a0] Leave
+21:35:18.306 zk.render.input[1d0338857a0] Enter
+21:35:18.658 zk.render.input[1d0338857a0] Leave
+21:35:37.173 focusWindowChanged -> QMessageBoxClassWindow[1d07a20ef90]
+21:35:38.669 focusWindowChanged -> ZKRibbonMainWindowClassWindow[1d033785ff0]
+21:35:38.681 zk.render.input[1d0338857a0] Hide
+21:35:38.681 zk.render.input[1d0c255a5c0] Hide
+21:35:38.693 zk.render.input[1d0338857a0] Hide
+21:35:38.700 zk.render.input[1d0c255a5c0] Hide
+21:35:38.706 zk.render.input[1d0338857a0] Resize
+21:35:38.706 zk.render.input[1d0c255a5c0] Resize
