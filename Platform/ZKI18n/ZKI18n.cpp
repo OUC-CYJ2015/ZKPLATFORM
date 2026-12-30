@@ -126,7 +126,9 @@ bool installTranslators(const QString& languageTag)
 	if (normalized.startsWith(QStringLiteral("en"))) {
 		return loadQm(QStringLiteral("zkplatform_en_US.qm"));
 	}
-	// 中文为源语言，无需加载 .qm
+	// The platform uses Chinese source strings, but Qt standard buttons use English.
+    if (!loadQm(QStringLiteral("qtbase_zh_CN.qm")))
+        loadQm(QStringLiteral("zkstandard_zh_CN.qm"));
 	return true;
 }
 

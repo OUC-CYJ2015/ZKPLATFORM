@@ -129,6 +129,7 @@ private:
     void configureMouseNavigation();
     QAction* m_parallel = nullptr;
     QAction* m_windowZoom = nullptr;
+    QAction* m_selectionFilter = nullptr;
     QAction* m_fitSelection = nullptr;
 	QAction* m_actionThemeLight;
 	QAction* m_actionThemeDark;

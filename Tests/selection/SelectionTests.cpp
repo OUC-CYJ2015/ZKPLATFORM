@@ -1,4 +1,5 @@
 #include "SelectionFixture.h"
+#include "RectangleSelection_p.h"
 #include "SceneSelection_p.h"
 #include <QApplication>
 #include <cstdio>
@@ -10,6 +11,55 @@ int main(int argc,char** argv)
     QApplication app(argc,argv);
     SceneModel scene;
     CHECK(scene.insertBatch(SelectionFixture::objects()));
+    const auto project=[](const QVector3D& p) {
+        return ClipVertex{p.x()/400.-1.,1.-p.y()/300.,-p.z()/100.,1.};
+    };
+    const auto all=[](SceneLayer) {return true;};
+    const auto devices=[](SceneLayer layer) {return layer==SceneLayer::Equipment;};
+    const QSize viewport(800,600);
+    const QRectF area(90,90,220,80);
+    SelectionFilter filter;
+    CHECK(rectangleHits(scene,filter,area,viewport,false,all,project).join(',')=="A,B,E");
+    CHECK(rectangleHits(scene,filter,area,viewport,true,all,project).join(',')=="A,B,C,D,E");
+    CHECK(rectangleHits(scene,filter,{290,95,10,70},viewport,true,all,project).join(',')=="C");
+    CHECK(rectangleHits(scene,filter,area,viewport,false,devices,project).join(',')=="A,B");
+    CHECK(filteredHit(scene,filter,{230,120},viewport,all,project,false)=="E");
+    filter.objectType="pv.module";
+    CHECK(rectangleHits(scene,filter,area,viewport,true,all,project).join(',')=="A,B,C");
+    CHECK(filteredHit(scene,filter,{230,120},viewport,all,project,false)=="B");
+    filter={};
+    filter.layers.insert(SceneLayer::Equipment);
+    CHECK(filteredHit(scene,filter,{230,120},viewport,all,project,false)=="B");
+    filter.types.insert(Primitive::Cylinder);
+    CHECK(rectangleHits(scene,filter,area,viewport,true,all,project).isEmpty());
+    filter={};
+    const SelectionVolume center({390,290,20,20},viewport);
+    CHECK(center.intersects({-1,-1,.1,1},{1,-1,.1,1},{0,1,.1,1}));
+    CHECK(!center.intersects({-.8,-.8,.5,1},{.1,-.8,.5,1},{-.8,.1,.5,1}));
+    CHECK(center.intersects({0,0,-.2,1},{.01,0,.2,1},{0,.01,.2,1}));
+    CHECK(!center.intersects({0,0,-.2,1},{.01,0,-.3,1},{0,.01,-.5,1}));
+    CHECK(!center.intersects({0,0,2,1},{.01,0,2,1},{0,.01,2,1}));
+    CHECK(center.contains({.04,0,1,2}) && !center.contains({.04,0,.5,1}));
+    SceneObject shape;
+    shape.vertices={{400,300,-50}};
+    for (auto kind : {Primitive::Point,Primitive::Cylinder,Primitive::Box}) {
+        shape.primitive=kind;
+        shape.rotation=QQuaternion::fromAxisAndAngle(0,0,1,45);
+        CHECK(center.matches(shape,false,project));
+    }
+    shape.size={30,2,1};
+    CHECK(!center.matches(shape,false,project) && center.matches(shape,true,project));
+    shape.rotation={};
+    shape.primitive=Primitive::Polyline;
+    shape.vertices={{50,300,-50},{750,300,-50}};
+    CHECK(!center.matches(shape,false,project) && center.matches(shape,true,project));
+    shape.primitive=Primitive::TriangleMesh;
+    shape.vertices={{100,100,-50},{700,100,-50},{400,500,-50}};
+    shape.indices={0,1,2};
+    CHECK(center.matches(shape,true,project) && !center.matches(shape,false,project));
+    shape.vertices={{399,298,10},{402,298,-10},{400,302,-10}};
+    CHECK(center.matches(shape,true,project) && !center.matches(shape,false,project));
+    std::puts("window/crossing, edge contact, five primitives, clipping and filters passed");
     const auto hit = [&](int x,int y) {
         QString result;
         float nearest=1;
@@ -50,6 +100,17 @@ int main(int argc,char** argv)
     CHECK(scene.selectedIds()==QStringList({"B","A","C"}));
     CHECK(selectHit(scene,"A",Qt::ControlModifier|Qt::ShiftModifier));
     CHECK(scene.selectedIds()==QStringList({"B","C"}));
+    QTreeWidgetItem parent;
+    for (int i : {100,10,1,25,2}) {
+        auto* row=new ZKGuiSelection::ObjectItem(&parent);
+        row->setText(0,QString("PV %1").arg(i));
+    }
+    QTreeWidget sorted;
+    sorted.addTopLevelItem(&parent);
+    parent.sortChildren(0,Qt::AscendingOrder);
+    const bool natural=parent.child(1)->text(0)=="PV 2" && parent.child(4)->text(0)=="PV 100";
+    sorted.takeTopLevelItem(0);
+    CHECK(natural);
     QTreeWidget tree;
     QHash<QString,QTreeWidgetItem*> items;
     for (const auto& id : scene.objects().keys()) items.insert(id,new QTreeWidgetItem(&tree,{id}));
@@ -81,6 +142,7 @@ int main(int argc,char** argv)
     CHECK(scene.selectedIds()==QStringList({"A","D"}) && tree.selectedItems().size()==2);
     click("A",Qt::ControlModifier);
     CHECK(scene.selectedId()=="D" && tree.currentItem()==items["D"]);
+    CHECK(items["D"]->font(0).bold() && !items["A"]->font(0).bold());
     click("D",Qt::ControlModifier|Qt::ShiftModifier);
     CHECK(scene.selectedIds().isEmpty() && tree.selectedItems().isEmpty());
     std::puts("tree mouse gestures: replace, add, toggle, remove passed");

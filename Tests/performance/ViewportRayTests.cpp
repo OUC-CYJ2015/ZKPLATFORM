@@ -1,3 +1,4 @@
+#include "RectangleSelection_p.h"
 #include "BenchmarkScene.h"
 #include "../selection/SelectionFixture.h"
 #include "SceneBatch_p.h"
@@ -87,6 +88,15 @@ int main()
         CHECK(ball->setParallel(mode));
         const auto projected=projection->transform()*(look->transform()*vsg::dvec3(1,0,1));
         const QPointF pos((projected.x+1)*180,(projected.y+1)*130);
+        const auto matrix=projection->transform()*look->transform();
+        auto project=[&](const QVector3D& p) {
+            const auto v=matrix*vsg::dvec4(p.x(),p.y(),p.z(),1.);
+            return ClipVertex{v.x,v.y,v.z,v.w};
+        };
+        auto visible=[](SceneLayer){return true;};
+        const QRectF box(pos-QPointF(4,4),QSizeF(8,8));
+        CHECK(rectangleHits(model,{},box,size,false,visible,project)==QStringList{"offset"});
+        CHECK(filteredHit(model,{},pos,size,visible,project,projection->transform()(2,2)>0.)=="offset");
         vsg::dvec3 a,b;
         auto ray=viewportRay(*camera,pos,size,&a,&b);
         double ratio=2.;

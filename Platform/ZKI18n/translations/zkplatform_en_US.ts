@@ -3,6 +3,8 @@
 <TS version="2.1" language="en_US">
 <context>
     <name>QObject</name>
+    <message><source>交叉选择 %1</source><translation>Crossing %1</translation></message>
+    <message><source>窗口选择 %1</source><translation>Window %1</translation></message>
     <message>
         <source>ZKRibbon Warning !!! customize rename category,but get an empty category object name,if you want to customize ZKRibbon,please make sure every element has been set object name.</source>
         <translation>ZKRibbon Warning !!! customize rename category,but get an empty category object name,if you want to customize ZKRibbon,please make sure every element has been set object name.</translation>
@@ -163,6 +165,7 @@
 </context>
 <context>
     <name>ZKMainWindow</name>
+    <message><source>选择过滤</source><translation>Selection filter</translation></message>
     <message>
         <source>工程: 未创建</source>
         <translation>Project: None</translation>
@@ -799,5 +802,25 @@
         <source>Close(C)</source>
         <translation>Close(C)</translation>
     </message>
+</context>
+<context>
+    <name>RenderViewWidget</name>
+    <message><source>选择过滤</source><translation>Selection filter</translation></message>
+    <message><source>全部类型</source><translation>All primitives</translation></message>
+    <message><source>点</source><translation>Point</translation></message>
+    <message><source>折线</source><translation>Polyline</translation></message>
+    <message><source>三角网</source><translation>Triangle mesh</translation></message>
+    <message><source>箱体</source><translation>Box</translation></message>
+    <message><source>圆柱</source><translation>Cylinder</translation></message>
+    <message><source>全部可见图层</source><translation>All visible layers</translation></message>
+    <message><source>地形</source><translation>Terrain</translation></message>
+    <message><source>建筑</source><translation>Buildings</translation></message>
+    <message><source>设备</source><translation>Equipment</translation></message>
+    <message><source>分析</source><translation>Analysis</translation></message>
+    <message><source>辅助</source><translation>Helpers</translation></message>
+    <message><source>全部对象类型</source><translation>All object types</translation></message>
+    <message><source>对象类型</source><translation>Object type</translation></message>
+    <message><source>当前视口图元类型</source><translation>Viewport primitive</translation></message>
+    <message><source>当前视口图层</source><translation>Viewport layer</translation></message>
 </context>
 </TS>

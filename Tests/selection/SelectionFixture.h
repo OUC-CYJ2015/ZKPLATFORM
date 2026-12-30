@@ -19,6 +19,7 @@ inline QVector<ZKRender::SceneObject> objects()
         o.primitive=ZKRender::Primitive::Box;
         o.size={float(box.pixels.width()),float(box.pixels.height()),1};
         o.vertices={{float(box.pixels.center().x()),float(600-box.pixels.center().y()),-100*box.depth}};
+        o.attributes.insert("objectType",o.id=="E" ? "obstacle" : o.id=="D" ? "support" : "pv.module");
         if (o.id=="C") o.attributes.insert("locked",true);
         if (o.id=="E") o.layer=ZKRender::SceneLayer::Buildings;
         result.append(o);

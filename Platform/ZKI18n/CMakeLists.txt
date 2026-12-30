@@ -24,7 +24,24 @@ set(ZK_I18N_TS_FILES
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS LinguistTools)
 
-qt_add_translation(ZK_I18N_QM_FILES ${ZK_I18N_TS_FILES})
+qt_add_translation(ZK_I18N_QM_FILES ${ZK_I18N_TS_FILES}
+    "${ZK_I18N_TS_DIR}/zkstandard_zh_CN.ts")
+# Keep the platform button fallback separate from lupdate's source scan.
+if(TARGET Qt6::qmake)
+    get_target_property(_zk_qmake Qt6::qmake IMPORTED_LOCATION)
+    if(EXISTS "${_zk_qmake}")
+        execute_process(COMMAND "${_zk_qmake}" -query QT_INSTALL_TRANSLATIONS
+            OUTPUT_VARIABLE _zk_qt_translations OUTPUT_STRIP_TRAILING_WHITESPACE)
+    endif()
+endif()
+find_file(ZK_QTBASE_ZH_QM qtbase_zh_CN.qm
+    HINTS "${_zk_qt_translations}" "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}"
+          "${Qt6_DIR}/../../../translations" "${Qt6_DIR}/../../../../share/qt6/translations"
+    NO_DEFAULT_PATH)
+if(ZK_QTBASE_ZH_QM)
+    configure_file("${ZK_QTBASE_ZH_QM}" "${CMAKE_CURRENT_BINARY_DIR}/qtbase_zh_CN.qm" COPYONLY)
+    list(APPEND ZK_I18N_QM_FILES "${CMAKE_CURRENT_BINARY_DIR}/qtbase_zh_CN.qm")
+endif()
 add_custom_target(zk_i18n_qm DEPENDS ${ZK_I18N_QM_FILES})
 add_dependencies(ZKI18n zk_i18n_qm)
 
@@ -44,6 +61,7 @@ add_custom_target(
         -no-obsolete
         -I "${PROJECT_SOURCE_DIR}/SDK/Include"
         "${CMAKE_SOURCE_DIR}/Platform/ZKGui"
+        "${CMAKE_SOURCE_DIR}/Platform/ZKRender/RenderViewWidget.cpp"
         "${CMAKE_SOURCE_DIR}/Platform/ZKFrame"
         "${CMAKE_SOURCE_DIR}/Public/ZKRibbon"
         -ts ${ZK_I18N_TS_FILES}

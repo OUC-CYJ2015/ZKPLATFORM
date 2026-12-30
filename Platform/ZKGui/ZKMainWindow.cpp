@@ -279,6 +279,9 @@ void ZKMainWindow::setupRibbonViewPage()
     m_fitSelection->setObjectName("zk.action.fit_selection");
     m_fitSelection->setToolTip(tr("保持观察方向，将当前选中的可见对象放到视口中心"));
     navigation->addSmallAction(m_fitSelection);
+    m_selectionFilter=new QAction(tr("选择过滤"),this);
+    m_selectionFilter->setObjectName("zk.action.selection_filter");
+    navigation->addSmallAction(m_selectionFilter);
 
     m_resetCamera = new QAction(tr("视图复位"), this);
     m_resetCamera->setObjectName(QStringLiteral("zk.action.reset_camera"));
@@ -535,6 +538,7 @@ void ZKMainWindow::retranslateUi()
 	if (m_resetCamera) m_resetCamera->setText(tr("视图复位"));
     if (m_parallel) m_parallel->setText(tr("正交投影"));
     if (m_windowZoom) m_windowZoom->setText(tr("框选缩放"));
+    if (m_selectionFilter) m_selectionFilter->setText(tr("选择过滤"));
     if (m_fitSelection) m_fitSelection->setText(tr("定位选中对象"));
     if (m_fitScene) m_fitScene->setText(tr("全景显示"));
     if (m_actionSyncCamera) m_actionSyncCamera->setText(tr("同步视图"));
@@ -625,6 +629,7 @@ void ZKMainWindow::createDockWidgets()
 	documentPanel->setObjectName(QStringLiteral("zk.document.panel"));
 	m_documentTree = new QTreeWidget(documentPanel);
 	m_documentTree->setObjectName(QStringLiteral("zk.document.tree"));
+    m_documentTree->setProperty("zkProjectTree",true);
 	m_documentTree->setHeaderLabel(tr("文档结构"));
 	QTreeWidgetItem* placeholderItem = new QTreeWidgetItem(QStringList() << tr("当前暂无文档"));
 	m_documentTree->addTopLevelItem(placeholderItem);
@@ -801,6 +806,9 @@ void ZKMainWindow::setupConnections()
     });
     connect(m_windowZoom,&QAction::triggered,this,[active3D] {
         if (auto* view=active3D()) view->beginWindowZoom();
+    });
+    connect(m_selectionFilter,&QAction::triggered,this,[active3D] {
+        if (auto* view=active3D()) view->configureSelectionFilter();
     });
     connect(m_fitSelection,&QAction::triggered,this,[this,active3D] {
         if (auto* view=active3D())
@@ -1190,6 +1198,7 @@ void ZKMainWindow::syncViewportUi()
     m_parallel->setChecked(view && view->isOrthographic());
     m_windowZoom->setEnabled(view != nullptr);
     m_fitSelection->setEnabled(view != nullptr);
+    m_selectionFilter->setEnabled(view != nullptr);
     if (m_actionSyncCamera) m_actionSyncCamera->setEnabled(view && m_renderViewIds.size()>1);
     if (auto* views=findChild<QMenu*>("zk.menu.standard_views")) views->setEnabled(view!=nullptr);
     const auto preset = m_backgrounds.value(target, RenderBackgroundPreset::Black);

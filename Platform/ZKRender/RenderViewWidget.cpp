@@ -10,6 +10,13 @@
 #include <QElapsedTimer>
 #include "ViewHistory_p.h"
 #include "Selection_p.h"
+#include "RectangleSelection_p.h"
+#include <QComboBox>
+#include <QPushButton>
+#include <QDialogButtonBox>
+#include <QDialog>
+#include <QFormLayout>
+#include <QPainter>
 #include <QEvent>
 #include <QApplication>
 #include <QMouseEvent>
@@ -47,6 +54,52 @@ private:
     {
         QPainter painter(this);
         painter.fillRect(QRect(QPoint(),size()),QColor("#38bcff"));
+    }
+};
+
+class SelectionOutline final : public QRasterWindow
+{
+    QRectF box;
+    bool crossing=false;
+    QString label;
+public:
+    explicit SelectionOutline(QWindow* parent) : QRasterWindow(parent)
+    {
+        setFlags(Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus | Qt::FramelessWindowHint);
+        auto f=format();
+        f.setAlphaBufferSize(8);
+        setFormat(f);
+        setObjectName("zk.selection.outline");
+    }
+    void display(QRectF area,bool reverse,qsizetype hits)
+    {
+        crossing=reverse;
+        label=(reverse ? QObject::tr("交叉选择 %1") : QObject::tr("窗口选择 %1")).arg(hits);
+        const auto bounds=area.toAlignedRect().adjusted(-2,-26,2,26)
+            .united(QRect(area.topLeft().toPoint(),QSize(150,26)))
+            .intersected(QRect(QPoint(),parent()->size()));
+        setGeometry(bounds);
+        box=area.translated(-bounds.topLeft());
+        show();
+        update();
+    }
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter p(this);
+        p.setCompositionMode(QPainter::CompositionMode_Source);
+        p.fillRect(QRect(QPoint(),size()),Qt::transparent);
+        QColor color(crossing ? "#16b66b" : "#278bfa");
+        p.setPen(QPen(color,2,crossing ? Qt::DashLine : Qt::SolidLine));
+        color.setAlpha(52);
+        p.setBrush(color);
+        p.drawRect(box);
+        const auto w=p.fontMetrics().horizontalAdvance(label)+14;
+        QRect tag(0,box.top()>=24 ? 0 : int(box.bottom())+2,w,24);
+        tag.moveLeft(qMax(0,qMin(int(box.left()),width()-w)));
+        if (tag.bottom()>=height()) tag.moveTop(0);
+        p.fillRect(tag,QColor(crossing ? "#075c3d" : "#124b88"));
+        p.setPen(Qt::white);
+        p.drawText(tag,Qt::AlignCenter,label);
     }
 };
 
@@ -146,6 +199,10 @@ struct RenderViewWidget::Impl
     QPointF lastMouse;
     bool customDrag=false,orbiting=false;
     bool clicking = false;
+    bool selecting = false;
+    ZKRender::SelectionFilter filter;
+    QPointer<SelectionOutline> selectionOutline;
+    QTimer preview;
     Qt::KeyboardModifiers pressModifiers{};
     quint64 pressRevision = 0;
     QJsonObject pressCamera;
@@ -253,6 +310,7 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
 RenderViewWidget::~RenderViewWidget()
 {
     m_impl->pipeline.viewer()->afterFrame = {};
+    delete m_impl->selectionOutline.data();
     delete m_impl->outline.data();
     delete m_impl->cube.data();
     if (m_impl->input) m_impl->input->removeEventFilter(this);
@@ -262,8 +320,26 @@ void RenderViewWidget::bindScene(ZKRender::SceneModel* scene)
 {
     cancelPendingSelection();
     m_impl->scene = scene;
+    m_impl->preview.setSingleShot(true);
+    connect(&m_impl->preview,&QTimer::timeout,this,[this] {
+        auto& d=*m_impl;
+        if (!d.selecting || !d.input || !d.scene || !isReady() ||
+            d.scene->revision()!=d.pressRevision || sceneRevision()!=d.pressRevision ||
+            d.pressCamera!=viewState()) { cancelPendingSelection(); return; }
+        const auto size=d.input->size();
+        const auto area=QRectF(d.press,d.lastMouse).normalized().intersected(QRectF(QPointF(),size));
+        if (area.width()<3 || area.height()<3) {
+            if (d.selectionOutline) d.selectionOutline->hide();
+            return;
+        }
+        const bool reverse=d.lastMouse.x()<d.press.x();
+        const auto hits=d.pipeline.selectionHits(*d.scene,d.filter,area,size,reverse,false);
+        if (!d.selectionOutline) d.selectionOutline=new SelectionOutline(d.input);
+        d.selectionOutline->display(area,reverse,hits.size());
+    });
     m_impl->input->installEventFilter(this);
     auto schedule = [this] {
+        cancelPendingSelection();
         if (m_impl->pending) return;
         m_impl->pending = true;
         QTimer::singleShot(0, this, [this] {
@@ -346,8 +422,10 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
     const bool synced=sceneRevision()==m_impl->scene->revision();
     const QSize logical=m_impl->input->size();
     if (event->type()==QEvent::Resize || event->type()==QEvent::Wheel ||
-        event->type()==QEvent::Leave)
-        m_impl->clicking=false;
+        event->type()==QEvent::Leave || event->type()==QEvent::Hide ||
+        event->type()==QEvent::WindowDeactivate || event->type()==QEvent::FocusOut ||
+        event->type()==QEvent::UngrabMouse)
+        cancelPendingSelection();
     if (event->type()==QEvent::Hide || event->type()==QEvent::WindowDeactivate ||
         event->type()==QEvent::FocusOut || event->type()==QEvent::UngrabMouse) {
         m_impl->customDrag=false;
@@ -373,7 +451,7 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
         event->type()==QEvent::ShortcutOverride) {
         auto* key = static_cast<QKeyEvent*>(event);
         if (key->key()==Qt::Key_Escape && m_impl->clicking) {
-            if (event->type()==QEvent::KeyPress) m_impl->clicking=false;
+            if (event->type()==QEvent::KeyPress) cancelPendingSelection();
             key->accept();
             return true;
         }
@@ -411,6 +489,10 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
         return true;
     }
     const bool press=event->type()==QEvent::MouseButtonPress || event->type()==QEvent::MouseButtonDblClick;
+    if (press && m_impl->clicking) {
+        cancelPendingSelection();
+        return true;
+    }
     if (event->type()==QEvent::MouseButtonDblClick && mouse->button()==Qt::MiddleButton) {
         m_impl->clicking=false;
         m_impl->customDrag=true;
@@ -436,8 +518,9 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
                 m_impl->pipeline.beginOrbit(pos,logical,synced,m_impl->orbitSelection);
             m_impl->orbiting=gesture==MouseGesture::Orbit;
         } else if (event->type()==QEvent::MouseMove) {
-            if ((pos-m_impl->press).manhattanLength()>=QApplication::startDragDistance())
-                m_impl->clicking=false;
+            if (m_impl->clicking && (pos-m_impl->press).manhattanLength()>=QApplication::startDragDistance())
+                m_impl->selecting=true;
+            if (m_impl->selecting && !m_impl->preview.isActive()) m_impl->preview.start(32);
             if (gesture==MouseGesture::Orbit && !m_impl->orbiting)
                 m_impl->pipeline.beginOrbit(m_impl->lastMouse,logical,synced,m_impl->orbitSelection);
             m_impl->orbiting=gesture==MouseGesture::Orbit;
@@ -445,13 +528,18 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
                 m_impl->pipeline.dragView(pos-m_impl->lastMouse,logical.height(),gesture==MouseGesture::Orbit);
             m_impl->lastMouse=pos;
         } else if (event->type()==QEvent::MouseButtonRelease) {
-            const bool select=m_impl->clicking && mouse->button()==Qt::LeftButton && synced &&
-                m_impl->pressRevision==sceneRevision() && isReady() &&
-                pos.x()>=0 && pos.y()>=0 && pos.x()<logical.width() && pos.y()<logical.height() &&
-                (pos-m_impl->press).manhattanLength()<QApplication::startDragDistance() &&
-                m_impl->pressCamera==viewState();
-            m_impl->clicking=false;
-            if (select) ZKRender::selectHit(*m_impl->scene,objectAt(pos),m_impl->pressModifiers);
+            const bool valid=m_impl->clicking && mouse->button()==Qt::LeftButton && synced &&
+                m_impl->pressRevision==sceneRevision() && isReady() && m_impl->pressCamera==viewState();
+            const bool drag=m_impl->selecting ||
+                (pos-m_impl->press).manhattanLength()>=QApplication::startDragDistance();
+            const auto area=QRectF(m_impl->press,pos).normalized().intersected(QRectF(QPointF(),logical));
+            const bool inBounds=pos.x()>=0 && pos.y()>=0 && pos.x()<logical.width() && pos.y()<logical.height();
+            cancelPendingSelection();
+            if (valid && (drag ? area.width()>=3 && area.height()>=3 : inBounds)) {
+                const auto hits=m_impl->pipeline.selectionHits(*m_impl->scene,m_impl->filter,
+                    drag ? area : QRectF(pos,QSizeF(0,0)),logical,pos.x()<m_impl->press.x(),!drag);
+                ZKRender::applySelection(*m_impl->scene,hits,ZKRender::selectionOp(m_impl->pressModifiers));
+            }
             m_impl->customDrag=mouse->buttons()!=Qt::NoButton;
             m_impl->lastMouse=pos;
         }
@@ -518,7 +606,7 @@ bool RenderViewWidget::setLayerVisible(ZKRender::SceneLayer layer, bool visible)
     if (QThread::currentThread() != thread() || !isReady()) return false;
     const bool old = isLayerVisible(layer);
     if (!m_impl->pipeline.setVisible(layer, visible)) return false;
-    if (old != visible) m_impl->clicking=false;
+    if (old != visible) cancelPendingSelection();
     if (old != visible && layer >= ZKRender::SceneLayer::Terrain &&
         m_impl->scene && !m_impl->scene->objects().isEmpty() &&
         !m_impl->pipeline.syncScene(*m_impl->scene)) {
@@ -576,14 +664,70 @@ void RenderViewWidget::setMouseNavigation(int style,bool reverse,double sensitiv
     if (QThread::currentThread()!=thread()) return;
     m_impl->orbitSelection=style==3;
     m_impl->wheelScale=(reverse ? -1. : 1.)*qBound(.25,sensitivity,3.);
-    m_impl->customDrag=m_impl->clicking=false;
+    cancelPendingSelection();
+    m_impl->customDrag=false;
+}
+
+void RenderViewWidget::configureSelectionFilter()
+{
+    using namespace ZKRender;
+    cancelPendingSelection();
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("选择过滤"));
+    QFormLayout form(&dialog);
+    QComboBox types,layers;
+    types.addItem(tr("全部类型"),-1);
+    types.addItem(tr("点"),int(Primitive::Point));
+    types.addItem(tr("折线"),int(Primitive::Polyline));
+    types.addItem(tr("三角网"),int(Primitive::TriangleMesh));
+    types.addItem(tr("箱体"),int(Primitive::Box));
+    types.addItem(tr("圆柱"),int(Primitive::Cylinder));
+    layers.addItem(tr("全部可见图层"),-1);
+    layers.addItem(tr("地形"),int(SceneLayer::Terrain));
+    layers.addItem(tr("建筑"),int(SceneLayer::Buildings));
+    layers.addItem(tr("设备"),int(SceneLayer::Equipment));
+    layers.addItem(tr("分析"),int(SceneLayer::Analysis));
+    layers.addItem(tr("辅助"),int(SceneLayer::Helpers));
+    auto& filter=m_impl->filter;
+    if (!filter.types.isEmpty()) types.setCurrentIndex(types.findData(int(*filter.types.cbegin())));
+    if (!filter.layers.isEmpty()) layers.setCurrentIndex(layers.findData(int(*filter.layers.cbegin())));
+    QComboBox business;
+    business.addItem(tr("全部对象类型"));
+    QSet<QString> names{filter.objectType};
+    if (m_impl->scene)
+        for (const auto& o:m_impl->scene->objects())
+            names.insert(o.attributes.value("objectType").toString());
+    names.remove(QString());
+    auto sorted=names.values();
+    sorted.sort();
+    business.addItems(sorted);
+    if (!filter.objectType.isEmpty()) business.setCurrentIndex(sorted.indexOf(filter.objectType)+1);
+    form.addRow(tr("对象类型"),&business);
+    form.addRow(tr("当前视口图元类型"),&types);
+    form.addRow(tr("当前视口图层"),&layers);
+    QDialogButtonBox buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel|QDialogButtonBox::Reset);
+    connect(&buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
+    connect(&buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+    connect(buttons.button(QDialogButtonBox::Reset),&QPushButton::clicked,&dialog,[&] {
+        business.setCurrentIndex(0);
+        types.setCurrentIndex(0);
+        layers.setCurrentIndex(0);
+    });
+    form.addRow(&buttons);
+    if (dialog.exec()!=QDialog::Accepted) return;
+    filter={};
+    if (business.currentIndex()>0) filter.objectType=business.currentText();
+    if (types.currentIndex()>0) filter.types.insert(Primitive(types.currentData().toInt()));
+    if (layers.currentIndex()>0) filter.layers.insert(SceneLayer(layers.currentData().toInt()));
 }
 
 void RenderViewWidget::cancelPendingSelection()
 {
     if (QThread::currentThread()!=thread()) return;
     if (m_impl->clicking) m_impl->customDrag=false;
-    m_impl->clicking=false;
+    m_impl->preview.stop();
+    if (m_impl->selectionOutline) m_impl->selectionOutline->hide();
+    m_impl->clicking=m_impl->selecting=false;
 }
 
 void RenderViewWidget::beginWindowZoom()
@@ -591,6 +735,7 @@ void RenderViewWidget::beginWindowZoom()
     if (QThread::currentThread()!=thread() || !isReady() || !m_impl->input || !m_impl->scene) return;
     if (m_impl->cube) m_impl->cube->cancel();
     if (m_impl->framing) { m_impl->cancelFrame(); return; }
+    cancelPendingSelection();
     if (!m_impl->outline) m_impl->outline=new ZoomOutline(m_impl->input);
     m_impl->previousCursor=m_impl->input->cursor();
     m_impl->clicking=false;

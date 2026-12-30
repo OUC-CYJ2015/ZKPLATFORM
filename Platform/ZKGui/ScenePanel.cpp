@@ -165,6 +165,7 @@ void ZKMainWindow::syncScenePanel()
         for (auto it=m_sceneItems.cbegin(); it!=m_sceneItems.cend(); ++it) m_dirtyItems.insert(it.key());
         m_fullTreeSync = false;
     }
+    QSet<QTreeWidgetItem*> sortLayers;
     for (const auto& id : std::as_const(m_dirtyItems)) {
         auto it = model->objects().constFind(id);
         if (it == model->objects().cend()) {
@@ -184,13 +185,19 @@ void ZKMainWindow::syncScenePanel()
         if (item && item->parent() != layer) {
             item->parent()->removeChild(item);
             layer->addChild(item);
+            sortLayers.insert(layer);
         }
-        if (!item) item = new QTreeWidgetItem(layer);
-        item->setText(0, o.name.isEmpty() ? o.id : o.name);
+        if (!item) item = new ZKGuiSelection::ObjectItem(layer);
+        const auto name=o.name.isEmpty() ? o.id : o.name;
+        if (item->text(0)!=name) {
+            item->setText(0,name);
+            sortLayers.insert(layer);
+        }
         item->setData(0, ObjectRole, o.id);
         item->setCheckState(0, o.visible ? Qt::Checked : Qt::Unchecked);
         item->setDisabled(!enabled);
     }
+    for (auto* layer : std::as_const(sortLayers)) layer->sortChildren(0,Qt::AscendingOrder);
     m_dirtyItems.clear();
     auto* selected = m_sceneItems.value(model->selectedId());
     for (auto* layer : layers) if (!layer->childCount()) delete layer;

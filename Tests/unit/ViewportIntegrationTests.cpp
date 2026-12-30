@@ -537,6 +537,20 @@ int main(int argc, char** argv)
         sendMouse(input,QEvent::MouseButtonPress,center);
         sendMouse(input,QEvent::MouseButtonRelease,center);
         CHECK(waitFor([&]{return synced() && tree->currentItem()==item && tree->selectedItems().size()==1;}));
+        const auto beforeDrag=scene->revision();
+        const QPoint lo=center-QPoint(20,20), hi=center+QPoint(20,20);
+        sendMouse(input,QEvent::MouseButtonPress,lo);
+        sendMouse(input,QEvent::MouseMove,hi);
+        QCoreApplication::sendEvent(input,&escape);
+        sendMouse(input,QEvent::MouseButtonRelease,hi);
+        CHECK(scene->revision()==beforeDrag);
+        sendMouse(input,QEvent::MouseButtonPress,hi);
+        sendMouse(input,QEvent::MouseMove,lo);
+        CHECK(scene->revision()==beforeDrag);
+        sendMouse(input,QEvent::MouseButtonRelease,lo);
+        CHECK(waitFor([&]{return synced() && scene->selectedIds().contains("demo.building") &&
+                                              scene->selectedIds().contains("demo.ground");}));
+        CHECK(scene->select("demo.building") && waitFor([&]{return synced() && tree->currentItem()==item;}));
         CHECK(doc->historyBytes()==bytes && doc->isDirty()==dirty);
         item->parent()->setCheckState(0,Qt::Unchecked);
         CHECK(waitFor([&] {

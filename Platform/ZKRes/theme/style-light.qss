@@ -71,3 +71,27 @@ QHeaderView::section {
     border: 1px solid #cfd7e6;
     padding: 3px 6px;
 }
+
+QTreeWidget[zkProjectTree="true"]::item:hover:!selected {
+    background-color: #dcecff;
+}
+
+QTreeWidget[zkProjectTree="true"]::item:selected {
+    background-color: #145fa0;
+    color: #ffffff;
+}
+
+QTreeWidget[zkProjectTree="true"]::item:selected:!active {
+    background-color: #375f88;
+    color: #ffffff;
+}
+
+QTreeWidget[zkProjectTree="true"]::item:selected:!focus {
+    background-color: #375f88;
+    color: #ffffff;
+}
+
+QTreeWidget[zkProjectTree="true"]::item:disabled {
+    background-color: transparent;
+    color: #707985;
+}

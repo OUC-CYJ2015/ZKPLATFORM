@@ -3,6 +3,7 @@
 #include "QualityPolicy_p.h"
 #include "QualityEffects_p.h"
 #include "ViewportRay_p.h"
+#include "RectangleSelection_p.h"
 #include "RenderTrace_p.h"
 
 #include <vsg/all.h>
@@ -181,6 +182,26 @@ QString RenderPipeline::pick(QPointF pos, QSize logical) const
     if (!ready() || !m_batch.root) return {};
     auto ray = viewportRay(*m_camera, pos, logical);
     return ray ? m_batch.pick(*ray) : QString{};
+}
+
+QStringList RenderPipeline::selectionHits(const SceneModel& scene,const SelectionFilter& filter,
+                                          QRectF area,QSize logical,bool crossing,bool point) const
+{
+    if (!ready() || logical.isEmpty()) return {};
+    if (point && filter.objectType.isEmpty() && filter.layers.isEmpty() && filter.types.isEmpty()) {
+        const auto id=pick(area.topLeft(),logical);
+        return id.isEmpty() ? QStringList{} : QStringList{id};
+    }
+    const auto projection=m_camera->projectionMatrix->transform();
+    const auto matrix=projection*m_camera->viewMatrix->transform();
+    auto project=[&](const QVector3D& p) {
+        const auto v=matrix*vsg::dvec4(p.x(),p.y(),p.z(),1.);
+        return ClipVertex{v.x,v.y,v.z,v.w};
+    };
+    auto visible=[this](SceneLayer layer) { return m_layers.visible(layer); };
+    if (!point) return rectangleHits(scene,filter,area,logical,crossing,visible,project);
+    const auto id=filteredHit(scene,filter,area.topLeft(),logical,visible,project,projection(2,2)>0.);
+    return id.isEmpty() ? QStringList{} : QStringList{id};
 }
 
 std::optional<vsg::dvec3> RenderPipeline::surface(QPointF pos,QSize logical) const

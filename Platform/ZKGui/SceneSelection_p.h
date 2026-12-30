@@ -1,11 +1,30 @@
 #pragma once
 #include "Selection_p.h"
 #include <QMouseEvent>
+#include <QCollator>
 #include <QSignalBlocker>
 #include <QTreeWidget>
 
 namespace ZKGuiSelection
 {
+// Sort only object siblings. The persistent ID provides a stable tie break.
+class ObjectItem final : public QTreeWidgetItem
+{
+public:
+    explicit ObjectItem(QTreeWidgetItem* parent) : QTreeWidgetItem(parent) {}
+    bool operator<(const QTreeWidgetItem& other) const override
+    {
+        static const auto collator=[] {
+            QCollator c(QLocale(QLocale::English,QLocale::UnitedStates));
+            c.setNumericMode(true);
+            c.setCaseSensitivity(Qt::CaseInsensitive);
+            return c;
+        }();
+        const int cmp=collator.compare(text(0),other.text(0));
+        return cmp ? cmp<0 : data(0,Qt::UserRole+1).toString()<other.data(0,Qt::UserRole+1).toString();
+    }
+};
+
 // Record the actual press, including synthetic input and modifier changes
 // between press and release. Let Qt retain focus and checkbox handling.
 class TreeInput final : public QObject
@@ -30,6 +49,17 @@ inline void mirror(QTreeWidget& tree, const QHash<QString,QTreeWidgetItem*>& ite
                    const QStringList& ids)
 {
     const QSignalBlocker block(&tree);
+    const auto primary=ids.value(0);
+    const auto previous=tree.property("zkPrimaryId").toString();
+    if (previous!=primary) {
+        if (auto* old=items.value(previous)) old->setData(0,Qt::FontRole,QVariant{});
+        tree.setProperty("zkPrimaryId",primary);
+    }
+    if (auto* current=items.value(primary)) {
+        auto font=tree.font();
+        font.setBold(true);
+        current->setFont(0,font);
+    }
     QItemSelection ranges;
     for (const auto& id : ids) {
         auto* item = items.value(id);

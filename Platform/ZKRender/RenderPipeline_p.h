@@ -15,6 +15,7 @@ namespace ZKRender
 // One camera, scene and on-demand render graph per viewport.
 // The Qt window container owns the native window.
 struct QualityPolicy;
+struct SelectionFilter;
 class RenderPipeline
 {
 public:
@@ -28,6 +29,8 @@ public:
     const SceneLayers& layers() const { return m_layers; }
     bool syncScene(const SceneModel& model);
     QString pick(QPointF pos, QSize logical) const;
+    QStringList selectionHits(const SceneModel& scene,const SelectionFilter& filter,
+                              QRectF area,QSize logical,bool crossing,bool point) const;
     quint64 sceneRevision() const { return m_batch.revision; }
     int rebuiltBlocks() const { return m_batch.rebuilt; }
     void setPool(std::shared_ptr<GeometryPool> pool) { m_batch.pool = std::move(pool); }
