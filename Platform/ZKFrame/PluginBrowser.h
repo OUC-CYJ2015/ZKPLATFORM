@@ -1,5 +1,6 @@
 #pragma once
 #include "FramePlugins.h"
+#include "PluginEvents.h"
 #include <QTimer>
 #include <QScopedValueRollback>
 #include <ZKRibbonBar.h>
@@ -165,6 +166,7 @@ class PluginBrowser final : public QDialog
     PluginListModel model;
     QPushButton* enable = new QPushButton(tr("启用"),this);
     QPushButton* pause = new QPushButton(tr("停用"),this);
+    QComboBox* startup = nullptr;
     QLabel* message = new QLabel(this);
     QMetaObject::Connection sceneConnection;
     QTimer changes;
@@ -200,6 +202,8 @@ class PluginBrowser final : public QDialog
     void filter()
     {
         const auto selected = table->currentIndex().siblingAtColumn(0).data(PluginListModel::Key).toString();
+        startup->setEnabled(false);
+        startup->setCurrentIndex(0);
         enable->setEnabled(false);
         pause->setEnabled(false);
         const auto row = model.display(search->text().trimmed(), state->currentIndex() ? state->currentText() : QString(), selected);
@@ -228,7 +232,21 @@ public:
         tools->addWidget(search,1);
         tools->addWidget(state);
         tools->addWidget(refresh);
+        auto* events = new QPushButton(tr("运行诊断"),this);
+        events->setAutoDefault(false);
+        tools->addWidget(events);
+        connect(events,&QPushButton::clicked,this,[this] {
+            PluginEvents dialog(*this,manager);
+            dialog.exec();
+        });
         layout->addLayout(tools);
+        if (host && !host->startupWarnings().isEmpty()) {
+            auto* warning = new QPlainTextEdit(this);
+            warning->setReadOnly(true);
+            warning->setMaximumHeight(76);
+            warning->setPlainText(host->startupWarnings().join("\n"));
+            layout->addWidget(warning);
+        }
         auto* split = new QSplitter(this);
         table->setModel(&model);
         table->setRootIsDecorated(false);
@@ -249,6 +267,19 @@ public:
         auto* footer = new QHBoxLayout;
         auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close,this);
         footer->addWidget(summary,1);
+        startup = new QComboBox(this);
+        startup->setObjectName("zk.plugin.startup");
+        startup->addItems({tr("跟随清单"),tr("启用"),tr("停用")});
+        startup->setToolTip(tr("仅影响下次普通启动，示范和冒烟模式不读写偏好。"));
+        footer->addWidget(new QLabel(tr("下次启动"),this));
+        footer->addWidget(startup);
+        connect(startup,&QComboBox::activated,this,[this](int index) {
+            const auto id = table->currentIndex().siblingAtColumn(0).data(PluginListModel::Key).toString();
+            const bool ok = host && host->setStartup(id,FramePlugins::Startup(index));
+            if (!ok) updateSnapshot();
+            message->setText(ok ? tr("已保存 %1 的下次启动设置。").arg(id) : tr("启动设置保存失败，请检查配置目录权限。"));
+            message->show();
+        });
         buttons->button(QDialogButtonBox::Close)->setText(tr("关闭"));
         enable->setObjectName("zk.plugin.enable");
         pause->setObjectName("zk.plugin.pause");
@@ -269,6 +300,10 @@ public:
         layout->addLayout(footer);
         connect(buttons,&QDialogButtonBox::rejected,this,&QDialog::reject);
         connect(table->selectionModel(),&QItemSelectionModel::currentChanged,this,[this](const QModelIndex& idx) {
+            const auto id = idx.siblingAtColumn(0).data(PluginListModel::Key).toString();
+            const bool editable = host && host->configurable() && manager.status(id).discovered;
+            startup->setEnabled(editable);
+            startup->setCurrentIndex(editable ? host->startup(id) : FramePlugins::Manifest);
             enable->setEnabled(idx.siblingAtColumn(0).data(PluginListModel::Enable).toBool());
             pause->setEnabled(idx.siblingAtColumn(0).data(PluginListModel::Pause).toBool());
             details->setPlainText(idx.siblingAtColumn(0).data(PluginListModel::Details).toString());

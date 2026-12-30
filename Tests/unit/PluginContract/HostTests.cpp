@@ -1,6 +1,7 @@
 #include "FramePlugins.h"
 #include "PluginBrowser.h"
 #include <QFile>
+#include <QJsonDocument>
 #include <QDir>
 #include "ProjectSceneAdapter_p.h"
 #include <PluginContext.h>
@@ -391,6 +392,19 @@ static int testBrowserScan()
     refresh->click();
     CHECK(list->model()->rowCount() && manager.loadedIds().isEmpty());
     CHECK(browser.findChild<QPlainTextEdit*>()->toPlainText().contains("broken"));
+    ZKHost::PluginEvents events(window,manager);
+    auto* tree = events.findChild<QTreeWidget*>();
+    CHECK(tree && tree->topLevelItemCount() == manager.diagnostics().value("events").toArray().size());
+    events.findChild<QCheckBox*>()->setChecked(true);
+    events.findChild<QLineEdit*>()->setText("BROKEN");
+    CHECK(tree->topLevelItemCount() && events.findChild<QPlainTextEdit*>()->toPlainText().contains("broken"));
+    events.findChild<QLineEdit*>()->setText("no_such_stage");
+    CHECK(!tree->topLevelItemCount());
+    CHECK(!events.saveReport(dir.filePath("report.zkproj")));
+    CHECK(!events.saveReport(dir.filePath("missing/report.json")));
+    QFile report(dir.filePath("report.json"));
+    CHECK(events.saveReport(report.fileName()) && report.open(QIODevice::ReadOnly));
+    CHECK(QJsonDocument::fromJson(report.readAll()).object() == manager.diagnostics());
     CHECK(file.remove() && QDir(dir.path()).rmdir("broken"));
     refresh->click();
     CHECK(!list->model()->rowCount());
@@ -685,5 +699,37 @@ int main(int argc, char** argv)
     if (bar) CHECK(!window->findChild<QAction*>(fit) && bar->categoryPages().size() == 1 &&
                    bar->categoryByName(QStringLiteral("Home")) && window->actions().contains(original));
     CHECK(manager.status(id).resident && manager.status(id).state == PluginState::Unloaded);
+    if (bar) {
+        QTemporaryDir config;
+        CHECK(config.isValid());
+        const auto path = config.filePath("startup.ini");
+        for (int pass = 0; pass < 5; ++pass) {
+            ZKApp::ProjectDocumentService fresh;
+            ZKApp::CommandService service;
+            ZKRender::SceneModel model;
+            QWidget parent;
+            ZKRibbonBar tabs(&parent);
+            ZKHost::FrameRibbon ui(tabs,parent,service);
+            ZKHost::FramePlugins next(QDir::cleanPath(app.arguments().at(2)),fresh,service,model,&ui);
+            CHECK(next.start(pass == 1,path));
+            ZKHost::PluginBrowser control(parent,next.manager,&next);
+            control.findChild<QLineEdit*>()->setText(id);
+            auto* policy = control.findChild<QComboBox*>("zk.plugin.startup");
+            CHECK(policy && policy->isEnabled() == (pass != 1));
+            CHECK((next.manager.status(id).state == PluginState::Active) == (pass == 2));
+            CHECK(!fresh.hasDocument());
+            if (pass == 1) {
+                CHECK(!next.setStartup(id,ZKHost::FramePlugins::Disabled));
+            } else {
+                CHECK(policy->currentIndex() == (pass == 2 ? 1 : pass == 3 ? 2 : 0));
+                const int choice = pass == 0 ? 1 : pass == 2 ? 2 : 0;
+                policy->setCurrentIndex(choice);
+                policy->activated(choice);
+                CHECK(next.startup(id) == choice);
+                CHECK((next.manager.status(id).state == PluginState::Active) == (pass == 2));
+            }
+            CHECK(next.stop());
+        }
+    }
     return 0;
 }

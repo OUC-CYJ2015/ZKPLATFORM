@@ -5,6 +5,7 @@
 #include <PluginContext.h>
 #include <PluginManager.h>
 #include <QDebug>
+#include <QSettings>
 
 namespace ZKHost
 {
@@ -17,6 +18,8 @@ class FramePlugins : private SDK::IPluginScopeHost
     QPointer<ZKApp::DocumentManager> documents;
     QHash<QString,int> activeSchemas;
     bool stopped = false;
+    std::unique_ptr<QSettings> preferences;
+    QStringList startupIssues;
 public:
     PluginHostServices services;
 private:
@@ -47,7 +50,28 @@ public:
         : commandHost(commands, ui), documents(&docs), services(docs, commands, scene), manager(root, QStringLiteral(ZK_HOST_ID), context, commandHost, *this)
     { docs.setActivePluginSchemas(activeSchemas); }
 
-    bool start(bool demo)
+    enum Startup { Manifest, Enabled, Disabled };
+    bool configurable() const { return preferences && !stopped; }
+    QStringList startupWarnings() const { return startupIssues; }
+    Startup startup(const QString& id) const
+    {
+        if (!preferences) return Manifest;
+        const auto value = preferences->value("startup/" + id).toString();
+        if (value == "enabled") return Enabled;
+        if (value == "disabled") return Disabled;
+        return Manifest;
+    }
+    bool setStartup(const QString& id, Startup policy)
+    {
+        if (!configurable() || !manager.status(id).discovered) return false;
+        const auto key = "startup/" + id;
+        if (policy == Manifest) preferences->remove(key);
+        else preferences->setValue(key,policy == Enabled ? QStringLiteral("enabled") : QStringLiteral("disabled"));
+        preferences->sync();
+        return preferences->status() == QSettings::NoError;
+    }
+
+    bool start(bool demo, const QString& settingsFile = {})
     {
         QString error;
         if (!registry.registerService(SDK::Services::log(), 1, 0, &log, &error)
@@ -58,10 +82,29 @@ public:
         const auto catalog = manager.refresh();
         for (const auto& issue : catalog.issues) qWarning() << issue.path << issue.message;
         if (demo) return catalog.byId.contains(sample());
-        for (auto it = catalog.byId.cbegin(); it != catalog.byId.cend(); ++it) {
-            if (it->manifest.autoLoad && !manager.activate(it.key(), &error))
-                qWarning() << it.key() << error;
+        if (!settingsFile.isEmpty()) {
+            preferences = std::make_unique<QSettings>(settingsFile,QSettings::IniFormat);
+            preferences->setFallbacksEnabled(false);
+            preferences->sync();
+            if (preferences->status() != QSettings::NoError) {
+                startupIssues << QObject::tr("启动配置读取失败，请检查 %1").arg(settingsFile);
+                preferences.reset();
+                return true;
+            }
         }
+        for (auto it = catalog.byId.cbegin(); it != catalog.byId.cend(); ++it) {
+            const auto policy = startup(it.key());
+            if (policy == Disabled || (policy == Manifest && !it->manifest.autoLoad)) continue;
+            const auto plan = SDK::PluginDependencyResolver::resolve(catalog,{it.key()});
+            QString blocked;
+            for (const auto& dep : plan.order)
+                if (startup(dep) == Disabled) { blocked = dep; break; }
+            if (!blocked.isEmpty())
+                startupIssues << QObject::tr("%1 未启动，依赖 %2 已设置为停用。").arg(it.key(),blocked);
+            else if (!manager.activate(it.key(), &error))
+                startupIssues << error;
+        }
+        for (const auto& issue : startupIssues) qWarning() << issue;
         return true;
     }
 

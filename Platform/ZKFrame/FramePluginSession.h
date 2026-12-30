@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QSaveFile>
+#include <QStandardPaths>
 
 namespace ZKHost
 {
@@ -172,7 +173,9 @@ public:
         smoke = args.contains(QStringLiteral("--plugin-smoke"));
         emptyDemo = !smoke && args.contains(QStringLiteral("--plugin-empty"));
         const bool demo = smoke || emptyDemo || args.contains(QStringLiteral("--plugin-demo"));
-        const bool ready = runtime.start(demo);
+        const auto config = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+        const bool ready = runtime.start(demo, config.isEmpty() ? QString() :
+            QDir(config).filePath(QStringLiteral("plugin-startup.ini")));
         if (demo) {
             QObject::connect(&poll, &QTimer::timeout, &poll, [this, ready] {
                 if (!ready) return fail(QStringLiteral("Sample plugin unavailable"));
