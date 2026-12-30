@@ -48,6 +48,7 @@ public:
     bool fitSelection();
     bool isOrthographic() const;
     bool setOrthographic(bool enabled);
+    void cancelPendingSelection();
     void beginWindowZoom();
     QJsonObject viewState() const;
     bool restoreView(const QJsonObject& state);

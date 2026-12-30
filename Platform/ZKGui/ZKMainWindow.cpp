@@ -1029,8 +1029,13 @@ void ZKMainWindow::setupConnections()
 		refreshCommandState();
 	});
 
-	connect(m_workspace, &QMdiArea::subWindowActivated, this, [this](QMdiSubWindow*) {
+	connect(m_workspace, &QMdiArea::subWindowActivated, this, [this](QMdiSubWindow* active) {
 		if (m_isShuttingDown) return;
+        for (auto* sub : m_workspace->subWindowList()) {
+            if (sub==active) continue;
+            if (auto* view=qobject_cast<RenderViewWidget*>(sub->widget()))
+                view->cancelPendingSelection();
+        }
 		configureWorkspaceTabBar();
 		refreshCommandState();
 	});
@@ -1631,7 +1636,7 @@ void ZKMainWindow::createViewport(ZKViewportManager::ViewportType type)
 			item->setData(0, Qt::UserRole, info.id);
 			viewportRoot->addChild(item);
 			viewportRoot->setExpanded(true);
-			m_documentTree->setCurrentItem(item);
+			if (renderScene()->selectedIds().isEmpty()) m_documentTree->setCurrentItem(item);
 		}
 	}
 	refreshCommandState();
@@ -1707,7 +1712,7 @@ void ZKMainWindow::highlightActiveViewportInDocumentTree(QMdiSubWindow* subWindo
 	}
 	const auto selected = m_renderViewService->scene()->selectedId();
 	if (auto* item = m_sceneItems.value(selected)) {
-		m_documentTree->setCurrentItem(item);
+		m_documentTree->setCurrentItem(item,0,QItemSelectionModel::NoUpdate);
 		return;
 	}
 	const ZKViewportManager::ViewportInfo info = m_viewportManager.viewportInfo(subWindow);

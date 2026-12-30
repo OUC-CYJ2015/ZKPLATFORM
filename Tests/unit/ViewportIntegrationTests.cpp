@@ -1,5 +1,6 @@
 #include "ZKMainWindow.h"
 #include "ProjectFixture.h"
+#include "SceneModel.h"
 #include "ProjectDocumentService.h"
 #include "RenderViewWidget.h"
 #include "IRenderViewService.h"
@@ -503,6 +504,40 @@ int main(int argc, char** argv)
         CHECK(area->currentSubWindow() == first && tree->currentItem());
         auto* item = tree->currentItem();
         CHECK(item->data(0,Qt::UserRole+1).toString() == "demo.building");
+        auto* scene = frame.renderScene();
+        auto* doc = frame.projectDocumentService()->currentProject();
+        const auto bytes = doc->historyBytes();
+        const bool dirty = doc->isDirty();
+        auto synced = [&] { return a->sceneRevision()==scene->revision() && b->sceneRevision()==scene->revision(); };
+        CHECK(scene->select("demo.tank") && waitFor(synced));
+        sendMouse(input,QEvent::MouseButtonPress,center,Qt::LeftButton,Qt::ShiftModifier);
+        sendMouse(input,QEvent::MouseButtonRelease,center);
+        CHECK(waitFor([&]{return synced() && tree->selectedItems().size()==2 && table->rowCount()>7 &&
+            table->item(7,1) && table->item(7,1)->text()=="2";}));
+        CHECK(scene->selectedIds()==QStringList({"demo.tank","demo.building"}));
+        const auto multi=scene->revision();
+        sendMouse(input,QEvent::MouseButtonPress,center);
+        QKeyEvent escape(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+        QCoreApplication::sendEvent(input,&escape);
+        sendMouse(input,QEvent::MouseButtonRelease,center);
+        CHECK(scene->revision()==multi);
+        sendMouse(input,QEvent::MouseButtonPress,center);
+        area->setActiveSubWindow(second);
+        sendMouse(input,QEvent::MouseButtonRelease,center);
+        CHECK(scene->revision()==multi && tree->selectedItems().size()==2);
+        area->setActiveSubWindow(first);
+        sendMouse(input,QEvent::MouseButtonPress,center);
+        CHECK(scene->select("demo.tank") && waitFor(synced));
+        sendMouse(input,QEvent::MouseButtonRelease,center);
+        CHECK(scene->selectedId()=="demo.tank");
+        CHECK(scene->setSelection({"demo.tank","demo.building"}) && waitFor(synced));
+        sendMouse(input,QEvent::MouseButtonPress,center,Qt::LeftButton,Qt::ControlModifier);
+        sendMouse(input,QEvent::MouseButtonRelease,center);
+        CHECK(scene->selectedIds()==QStringList{"demo.tank"} && waitFor(synced));
+        sendMouse(input,QEvent::MouseButtonPress,center);
+        sendMouse(input,QEvent::MouseButtonRelease,center);
+        CHECK(waitFor([&]{return synced() && tree->currentItem()==item && tree->selectedItems().size()==1;}));
+        CHECK(doc->historyBytes()==bytes && doc->isDirty()==dirty);
         item->parent()->setCheckState(0,Qt::Unchecked);
         CHECK(waitFor([&] {
             return table->rowCount() == 3 && a->objectAt(center) == "demo.ground" &&

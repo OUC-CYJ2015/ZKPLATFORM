@@ -1,4 +1,5 @@
 add_subdirectory(unit)
+add_subdirectory(selection)
 
 option(ZK_BUILD_RENDER_PROBES "Build isolated F01-03-03 window diagnostics" OFF)
 if(ZK_BUILD_RENDER_PROBES)

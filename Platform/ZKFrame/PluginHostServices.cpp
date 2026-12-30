@@ -1,3 +1,4 @@
+#include "Selection_p.h"
 #include "PluginHostServices.h"
 #include <QThread>
 #include <QScopedValueRollback>
@@ -170,18 +171,13 @@ QStringList PluginHostServices::selectedIds() const noexcept
 bool PluginHostServices::select(const QStringList& ids, SDK::SelectionMode mode) noexcept
 {
     if (!local() || !m_scene) return false;
-    auto next = m_scene->selectedIds();
+    using ZKRender::SelectionOp;
     switch (mode) {
-    case SDK::SelectionMode::Replace: next = ids; break;
-    case SDK::SelectionMode::Add: next.append(ids); break;
-    case SDK::SelectionMode::Remove: {
-        const QSet<QString> removed(ids.cbegin(), ids.cend());
-        next.removeIf([&](const QString& id) { return removed.contains(id); });
-        break;
-    }
+    case SDK::SelectionMode::Replace: return ZKRender::applySelection(*m_scene,ids,SelectionOp::Replace);
+    case SDK::SelectionMode::Add: return ZKRender::applySelection(*m_scene,ids,SelectionOp::Add);
+    case SDK::SelectionMode::Remove: return ZKRender::applySelection(*m_scene,ids,SelectionOp::Remove);
     default: return false;
     }
-    return m_scene->setSelection(next);
 }
 bool PluginHostServices::clear() noexcept { return select({}, SDK::SelectionMode::Replace); }
 

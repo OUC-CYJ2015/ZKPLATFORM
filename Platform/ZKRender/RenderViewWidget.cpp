@@ -9,6 +9,7 @@
 #include <QDebug>
 #include <QElapsedTimer>
 #include "ViewHistory_p.h"
+#include "Selection_p.h"
 #include <QEvent>
 #include <QApplication>
 #include <QMouseEvent>
@@ -145,6 +146,9 @@ struct RenderViewWidget::Impl
     QPointF lastMouse;
     bool customDrag=false,orbiting=false;
     bool clicking = false;
+    Qt::KeyboardModifiers pressModifiers{};
+    quint64 pressRevision = 0;
+    QJsonObject pressCamera;
     bool framing=false, drawing=false;
     QPointer<ZoomOutline> outline;
     QCursor previousCursor;
@@ -256,6 +260,7 @@ RenderViewWidget::~RenderViewWidget()
 
 void RenderViewWidget::bindScene(ZKRender::SceneModel* scene)
 {
+    cancelPendingSelection();
     m_impl->scene = scene;
     m_impl->input->installEventFilter(this);
     auto schedule = [this] {
@@ -340,8 +345,11 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
         m_impl->cube->cancel();
     const bool synced=sceneRevision()==m_impl->scene->revision();
     const QSize logical=m_impl->input->size();
+    if (event->type()==QEvent::Resize || event->type()==QEvent::Wheel ||
+        event->type()==QEvent::Leave)
+        m_impl->clicking=false;
     if (event->type()==QEvent::Hide || event->type()==QEvent::WindowDeactivate ||
-        event->type()==QEvent::UngrabMouse) {
+        event->type()==QEvent::FocusOut || event->type()==QEvent::UngrabMouse) {
         m_impl->customDrag=false;
         m_impl->clicking=false;
     }
@@ -364,6 +372,11 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
     if (event->type()==QEvent::KeyPress || event->type()==QEvent::KeyRelease ||
         event->type()==QEvent::ShortcutOverride) {
         auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key()==Qt::Key_Escape && m_impl->clicking) {
+            if (event->type()==QEvent::KeyPress) m_impl->clicking=false;
+            key->accept();
+            return true;
+        }
         if (key->key()==Qt::Key_Escape && m_impl->framing) {
             if (event->type()==QEvent::KeyPress) m_impl->cancelFrame();
             key->accept();
@@ -411,7 +424,12 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
     if (m_impl->customDrag || (press && gesture!=MouseGesture::Native)) {
         if (press) {
             if (mouse->button()!=Qt::LeftButton) m_impl->input->requestActivate();
-            m_impl->clicking=!m_impl->customDrag && gesture==MouseGesture::Select;
+            m_impl->clicking=!m_impl->customDrag && gesture==MouseGesture::Select && synced && isReady();
+            if (m_impl->clicking) {
+                m_impl->pressModifiers=mouse->modifiers();
+                m_impl->pressRevision=sceneRevision();
+                m_impl->pressCamera=viewState();
+            }
             m_impl->customDrag=true;
             m_impl->press=m_impl->lastMouse=pos;
             if (gesture==MouseGesture::Orbit)
@@ -427,9 +445,13 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
                 m_impl->pipeline.dragView(pos-m_impl->lastMouse,logical.height(),gesture==MouseGesture::Orbit);
             m_impl->lastMouse=pos;
         } else if (event->type()==QEvent::MouseButtonRelease) {
-            if (m_impl->clicking && mouse->button()==Qt::LeftButton && synced)
-                m_impl->scene->select(objectAt(pos));
+            const bool select=m_impl->clicking && mouse->button()==Qt::LeftButton && synced &&
+                m_impl->pressRevision==sceneRevision() && isReady() &&
+                pos.x()>=0 && pos.y()>=0 && pos.x()<logical.width() && pos.y()<logical.height() &&
+                (pos-m_impl->press).manhattanLength()<QApplication::startDragDistance() &&
+                m_impl->pressCamera==viewState();
             m_impl->clicking=false;
+            if (select) ZKRender::selectHit(*m_impl->scene,objectAt(pos),m_impl->pressModifiers);
             m_impl->customDrag=mouse->buttons()!=Qt::NoButton;
             m_impl->lastMouse=pos;
         }
@@ -496,6 +518,7 @@ bool RenderViewWidget::setLayerVisible(ZKRender::SceneLayer layer, bool visible)
     if (QThread::currentThread() != thread() || !isReady()) return false;
     const bool old = isLayerVisible(layer);
     if (!m_impl->pipeline.setVisible(layer, visible)) return false;
+    if (old != visible) m_impl->clicking=false;
     if (old != visible && layer >= ZKRender::SceneLayer::Terrain &&
         m_impl->scene && !m_impl->scene->objects().isEmpty() &&
         !m_impl->pipeline.syncScene(*m_impl->scene)) {
@@ -554,6 +577,13 @@ void RenderViewWidget::setMouseNavigation(int style,bool reverse,double sensitiv
     m_impl->orbitSelection=style==3;
     m_impl->wheelScale=(reverse ? -1. : 1.)*qBound(.25,sensitivity,3.);
     m_impl->customDrag=m_impl->clicking=false;
+}
+
+void RenderViewWidget::cancelPendingSelection()
+{
+    if (QThread::currentThread()!=thread()) return;
+    if (m_impl->clicking) m_impl->customDrag=false;
+    m_impl->clicking=false;
 }
 
 void RenderViewWidget::beginWindowZoom()

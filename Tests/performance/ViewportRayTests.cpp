@@ -1,4 +1,5 @@
 #include "BenchmarkScene.h"
+#include "../selection/SelectionFixture.h"
 #include "SceneBatch_p.h"
 #include "ViewportRay_p.h"
 #include "CameraController_p.h"
@@ -17,6 +18,23 @@ static auto home(int width, int height)
 
 int main()
 {
+    // Fixed orthographic scene, checked independently of the CPU rectangle oracle.
+    for (bool indexed : {false,true}) {
+        SceneModel fixture;
+        CHECK(fixture.insertBatch(SelectionFixture::objects()));
+        SceneLayers layers;
+        ChunkScene scene;
+        scene.bvh=indexed;
+        CHECK(scene.sync(fixture,layers));
+        auto pick=[&](double x,double y) {
+            auto line=vsg::LineSegmentIntersector::create(vsg::dvec3(x,600-y,0),vsg::dvec3(x,600-y,-100));
+            return scene.pick(*line);
+        };
+        CHECK(pick(230,120)=="E" && pick(130,150)=="A" && pick(210,120)=="B");
+        CHECK(pick(310,110)=="C" && pick(130,180)=="D" && pick(700,500).isEmpty());
+        CHECK(layers.setVisible(SceneLayer::Buildings,false) && scene.sync(fixture,layers));
+        CHECK(pick(230,120)=="B");
+    }
     const QSize size(360,260);
     const QPointF center(180,130);
     const auto camera = home(630,455);

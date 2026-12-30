@@ -1,4 +1,5 @@
 #include "ZKMainWindow.h"
+#include "SceneSelection_p.h"
 #include "ProjectSceneAdapter_p.h"
 #include "ProjectDocumentService.h"
 #include <QAction>
@@ -101,12 +102,7 @@ void ZKMainWindow::setupScenePanel()
             if (!m_isShuttingDown) syncScenePanel();
         });
     });
-    auto choose = [model](QTreeWidgetItem* item, int) {
-        const auto id = item->data(0, ObjectRole).toString();
-        if (!id.isEmpty()) model->select(id);
-    };
-    connect(m_documentTree, &QTreeWidget::itemClicked, this, choose);
-    connect(m_documentTree, &QTreeWidget::itemActivated, this, choose);
+    ZKGuiSelection::bind(m_documentTree,model,m_sceneItems,ObjectRole);
     connect(m_documentTree, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int) {
         auto* doc = m_projectDocuments->currentProject();
         if (!doc) return;
@@ -198,10 +194,11 @@ void ZKMainWindow::syncScenePanel()
     m_dirtyItems.clear();
     auto* selected = m_sceneItems.value(model->selectedId());
     for (auto* layer : layers) if (!layer->childCount()) delete layer;
+    ZKGuiSelection::mirror(*m_documentTree,m_sceneItems,model->selectedIds());
     if (selected) {
         group->setExpanded(true);
         selected->parent()->setExpanded(true);
-        m_documentTree->setCurrentItem(selected);
+        m_documentTree->scrollToItem(selected);
     } else if (auto* sub = currentViewport()) highlightActiveViewportInDocumentTree(sub);
     showSceneProperties();
 }
@@ -219,10 +216,11 @@ void ZKMainWindow::showSceneProperties()
         m_documentPropertyTable->setItem(n, 0, new QTableWidgetItem(key));
         m_documentPropertyTable->setItem(n, 1, new QTableWidgetItem(value));
     };
-    row(tr("对象名称"), it->name);
+    row(model->selectedIds().size()>1 ? tr("主选对象") : tr("对象名称"), it->name);
     row(tr("对象ID"), it->id);
     row(tr("图层"), layerName(it->layer));
     row(tr("定义点数"), QString::number(it->vertices.size()));
+    row(tr("已选数量"), QString::number(model->selectedIds().size()));
     for (auto a = it->attributes.cbegin(); a != it->attributes.cend(); ++a)
         row(a.key(), a->toString());
 }
