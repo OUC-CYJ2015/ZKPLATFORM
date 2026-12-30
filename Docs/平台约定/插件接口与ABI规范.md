@@ -120,3 +120,5 @@ state、restart、code 分别按 PluginState、RestartAction、PluginError 的�
 服务 ID、版本匹配、借用期限及日志接口见[插件上下文与服务访问规范](插件上下文与服务访问规范.md)。
 
 工程级数据访问采用独立的 IPluginDataService/1.0 接口。原有 IZKPluginContext 与 IProjectService 虚表保持不变。服务须从传入插件的上下文获取，详见[专业插件工程数据管理规范](专业插件工程数据管理规范.md)。平台内部 ProjectScene 和 ProjectEdit 布局已变更，须完整重编依赖它们的模块。
+
+专业数据版本能力通过 IPluginDataSchema/1.0 独立提供，不更改 IPluginDataService/1.0 的虚表。迁移器仅在同步调用期间借用，宿主不得保留其指针。版本声明与只读边界见[专业插件工程数据管理规范](专业插件工程数据管理规范.md)。

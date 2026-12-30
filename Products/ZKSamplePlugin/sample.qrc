@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/com.zkun.sample">
+        <file>upgrade.svg</file>
         <file>fit.svg</file>
         <file>create.svg</file>
         <file>remove.svg</file>

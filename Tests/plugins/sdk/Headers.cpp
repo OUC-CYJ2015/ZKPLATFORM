@@ -16,3 +16,4 @@
 #include <IPluginCommands.h>
 #include <IPluginRibbon.h>
 #include <IPluginDataService.h>
+#include <IPluginDataSchema.h>

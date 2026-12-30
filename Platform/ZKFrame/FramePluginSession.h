@@ -99,7 +99,7 @@ class FramePluginSession
             auto remaining = host.objectIds();
             for (const auto& ref : refs)
                 if (!remaining.removeOne(ref.toString())) return fail(QStringLiteral("Unknown or duplicate array reference"));
-            if (arraySnapshot.value("schemaVersion") != 1 || data.value("rows") != 10 ||
+            if (arraySnapshot.value("schemaVersion") != 2 || data.value("lengthUnit") != "m" || data.value("rows") != 10 ||
                 data.value("columns") != 10 || !remaining.isEmpty())
                 return fail(QStringLiteral("Missing array parameters"));
             if (window.commandService()->isEnabled(create) ||
@@ -188,6 +188,8 @@ public:
         bool removed = true;
         for (const auto& id : executed)
             removed = removed && !window.findChild<QAction*>(id) && !runtime.services.isRegistered(id);
+        const auto upgrade = runtime.sample() + QStringLiteral(".upgrade_array");
+        removed = removed && !window.findChild<QAction*>(upgrade) && !runtime.services.isRegistered(upgrade);
         const bool ok = passed && clean && removed && executed.size() == 7 && runtime.manager.loadedIds().isEmpty() &&
                         !window.findChild<QAction*>(runtime.sample() + QStringLiteral(".fit_selection")) &&
                         !runtime.services.isRegistered(runtime.sample() + QStringLiteral(".fit_selection")) &&

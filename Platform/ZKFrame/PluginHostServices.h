@@ -1,6 +1,6 @@
 #pragma once
 #include <ICommandService.h>
-#include <IPluginDataService.h>
+#include <IPluginDataSchema.h>
 #include <IRenderService.h>
 #include <ISelectionService.h>
 #include <ServiceRegistry.h>
@@ -63,6 +63,7 @@ public:
 
 private:
     friend class PluginDataScope;
+    bool transforming = false;
     bool submit(const QString& handle, const QVector<SDK::ObjectEdit>& edits, QString* error,
                 const QString& owner, const QJsonObject& entry) noexcept;
     bool local() const noexcept;
@@ -77,18 +78,23 @@ private:
     std::function<bool(ZKRender::SceneLayer, bool)> m_layer;
 };
 
-class PluginDataScope final : public QObject, public SDK::IZKPluginContext, public SDK::IPluginDataService
+class PluginDataScope final : public QObject, public SDK::IZKPluginContext, public SDK::IPluginDataService, public SDK::IPluginDataSchema
 {
     Q_OBJECT
-    Q_INTERFACES(ZKPluginRuntime::IPluginDataService)
+    Q_INTERFACES(ZKPluginRuntime::IPluginDataService ZKPluginRuntime::IPluginDataSchema)
     const QString id;
     SDK::IZKPluginContext& common;
     PluginHostServices& host;
-    bool active = false;
+    SDK::PluginDataDescriptor schema;
+    bool active = false, sealed = false, migrating = false;
 public:
     PluginDataScope(const QString& owner, SDK::IZKPluginContext& parentContext, PluginHostServices& services)
         : id(owner), common(parentContext), host(services) {}
-    void setActive(bool value) { active = value; }
+    void setActive(bool value) { active = value; sealed = true; }
+    bool declareSchema(SDK::PluginDataDescriptor descriptor, QString* error) noexcept override;
+    SDK::PluginDataStatus status(const QString& document) const noexcept override;
+    bool migrate(const QString& document, const SDK::PluginDataSnapshot& expected,
+                 const SDK::IPluginDataMigrator& migrator, QString* error) noexcept override;
     QString owner() const noexcept override { return id; }
     QObject* service(const QString& name, int major, int minor) const noexcept override;
     bool read(const QString& document, SDK::PluginDataSnapshot& out, QString* error) const noexcept override;

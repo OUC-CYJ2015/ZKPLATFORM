@@ -107,6 +107,90 @@ struct View : QObject
     }
 };
 
+struct MigrationProbe final : IPluginDataMigrator
+{
+    int failure = 0;
+    bool upgradeOne(int version, QJsonObject& data, QString* error) const override
+    {
+        data.insert(QString::number(version), true);
+        if (version == 2 && failure == 1) {
+            *error = "invalid legacy field";
+            return false;
+        }
+        if (version == 2 && failure == 2) throw 42;
+        if (version == 2 && failure == 3) data.insert("value", qInf());
+        return true;
+    }
+};
+
+static int testMigration()
+{
+    QTemporaryDir temp;
+    CHECK(temp.isValid());
+    ZKApp::ProjectDocumentService docs;
+    ZKApp::CommandService commands;
+    ZKRender::SceneModel scene;
+    ZKHost::PluginHostServices host(docs, commands, scene);
+    ServiceRegistry registry;
+    PluginContext root(registry);
+    ZKHost::PluginDataScope scope("com.demo.migration", root, host);
+    auto* schema = pluginDataSchema(scope);
+    QString error;
+    CHECK(schema && !pluginDataSchema(root));
+    CHECK(!schema->declareSchema({2,3}, &error));
+    CHECK(schema->declareSchema({3,1}, &error) && !schema->declareSchema({4,1}, &error));
+    auto* doc = docs.newProject();
+    const auto handle = doc->id();
+    using Status = PluginDataStatus;
+    CHECK(schema->status(handle) == Status::Unavailable);
+    scope.setActive(true);
+    CHECK(schema->status(handle) == Status::Absent);
+    const auto owner = scope.owner();
+    ZKApp::ProjectEdit seed;
+    seed.setPluginData(owner, {{"schemaVersion",1},{"data",QJsonObject{{"custom",7}}},{"extra",42}});
+    CHECK(doc->commit(seed, &error));
+    const auto path = temp.filePath("legacy.zkproj");
+    CHECK(docs.saveProjectAs(path, ZKApp::ProjectFormat::IndexedV2, &error));
+    const auto before = doc->scene().pluginData;
+    const auto bytes = doc->historyBytes();
+    PluginDataSnapshot source;
+    CHECK(scope.read(handle, source, &error) && schema->status(handle) == Status::UpgradeRequired);
+    MigrationProbe probe;
+    CHECK(!scope.commit(handle, source, {}, {}, &error));
+    CHECK(!schema->migrate(handle, {}, probe, &error));
+    for (int failure : {1,2,3}) {
+        probe.failure = failure;
+        CHECK(!schema->migrate(handle, source, probe, &error));
+        CHECK(error.contains(owner) && error.contains("step 2"));
+        CHECK(!doc->isDirty() && doc->historyBytes() == bytes && doc->scene().pluginData == before);
+    }
+    probe.failure = 0;
+    CHECK(schema->migrate(handle, source, probe, &error) && doc->isDirty());
+    CHECK(schema->status(handle) == Status::Current);
+    const auto updated = doc->scene().pluginData;
+    const auto entry = updated.value(owner).toObject();
+    CHECK(entry.value("extra") == 42 && entry.value("data").toObject().size() == 3);
+    CHECK(!schema->migrate(handle, source, probe, &error));
+    CHECK(doc->undo() && !doc->isDirty() && doc->scene().pluginData == before);
+    CHECK(doc->redo() && doc->scene().pluginData == updated);
+    CHECK(docs.saveProject(path, &error) && docs.openProject(path, &error));
+    CHECK(docs.currentProject()->scene().pluginData == updated);
+    CHECK(schema->status(handle) == Status::Unavailable);
+    ZKHost::PluginDataScope old(owner, root, host);
+    old.setActive(true);
+    const auto reopened = host.documentId();
+    CHECK(old.status(reopened) == Status::Future && old.read(reopened, source, &error));
+    CHECK(!old.commit(reopened, source, source, {}, &error));
+    CHECK(!old.commit(reopened, source, {}, {}, &error));
+    CHECK(!old.migrate(reopened, source, probe, &error));
+    CHECK(!docs.currentProject()->isDirty() && docs.currentProject()->scene().pluginData == updated);
+    ZKHost::PluginDataScope recent(owner, root, host);
+    CHECK(recent.declareSchema({5,4}, &error));
+    recent.setActive(true);
+    CHECK(recent.status(reopened) == Status::TooOld && !recent.migrate(reopened, source, probe, &error));
+    return 0;
+}
+
 static int testPluginData()
 {
     QTemporaryDir temp;
@@ -128,6 +212,7 @@ static int testPluginData()
     PluginDataSnapshot out;
     const PluginDataSnapshot first{1, {{"capacity", 12}}}, other{3, {{"name", "other"}}};
     CHECK(!alpha->read(handle, out, &error));
+    CHECK(pluginDataSchema(b)->declareSchema({3, 1}, &error));
     a.setActive(true);
     b.setActive(true);
     CHECK(alpha->read(handle, out, &error) && !out.schemaVersion);
@@ -185,6 +270,7 @@ int main(int argc, char** argv)
     auto& app = *application;
     CHECK(testCommands() == 0);
     CHECK(testPluginData() == 0);
+    CHECK(testMigration() == 0);
     ZKApp::ProjectDocumentService docs;
     ZKApp::CommandService commands;
     ZKRender::SceneModel scene;
@@ -312,7 +398,7 @@ int main(int argc, char** argv)
     CHECK(run(create) && !commands.isEnabled(create) && !run(create));
     const auto envelope = demo->scene().pluginData.value(id).toObject();
     const auto params = envelope.value("data").toObject();
-    CHECK(envelope.value("schemaVersion") == 1 && params.value("arrayId") == "demo-array-001");
+    CHECK(envelope.value("schemaVersion") == 2 && params.value("lengthUnit") == "m" && params.value("arrayId") == "demo-array-001");
     CHECK(params.value("rows") == 10 && params.value("columns") == 10);
     CHECK(params.value("objectIds").toArray().size() == 100);
     CHECK(run(selectAll) && run(fit));
@@ -323,7 +409,7 @@ int main(int argc, char** argv)
         auto* action = window->findChild<QAction*>(fit);
         CHECK(action && action->isEnabled() && !action->icon().isNull());
         CHECK(original->shortcut() == shortcut && action->shortcut().isEmpty());
-        CHECK(bar->categoryPages().size() == 2 && bar->categoryPages().last()->panelCount() == 3 && window->actions().size() == 8);
+        CHECK(bar->categoryPages().size() == 2 && bar->categoryPages().last()->panelCount() == 3 && window->actions().size() == 9);
         QToolButton* button = nullptr;
         for (auto* candidate : bar->findChildren<QToolButton*>())
             if (candidate->defaultAction() == action) button = candidate;
@@ -357,17 +443,33 @@ int main(int argc, char** argv)
     CHECK(runtime.services.commit(demo->id(), {{Action::Add, a}}, &error));
     QTemporaryDir temp;
     const auto path = temp.filePath(QStringLiteral("demo.zkproj"));
+    const auto upgrade = id + ".upgrade_array";
+    CHECK(!commands.isEnabled(upgrade));
+    auto legacy = params;
+    legacy.remove("lengthUnit");
+    ZKApp::ProjectEdit historical;
+    historical.setPluginData(id, {{"schemaVersion",1},{"data",legacy}});
+    CHECK(demo->commit(historical, &error));
     CHECK(temp.isValid() && docs.saveProjectAs(path, ZKApp::ProjectFormat::JsonV1, &error));
     CHECK(manager.pause(id) && docs.closeCurrentProject());
     scene.clear();
     CHECK(docs.openProject(path, &error));
     demo = docs.currentProject();
-    CHECK(demo->scene().pluginData.value(id) == envelope);
+    CHECK(!demo->isDirty() && demo->scene().pluginData.value(id).toObject().value("schemaVersion") == 1);
     CHECK(ProjectSceneAdapter::present(demo->scene(), scene));
     QObject::connect(demo, &ZKApp::ZKDocument::sceneChanged, &scene, [&] {
         ProjectSceneAdapter::present(demo->scene(), scene, &demo->lastChange());
     });
     CHECK(manager.activate(id) && !commands.isEnabled(create) && run(selectAll));
+    CHECK(commands.isEnabled(upgrade) && !commands.isEnabled(remove) && !demo->isDirty());
+    CHECK(run(upgrade) && demo->isDirty() && demo->scene().pluginData.value(id) == envelope);
+    CHECK(!commands.isEnabled(upgrade) && commands.isEnabled(remove));
+    CHECK(demo->undo() && commands.isEnabled(upgrade) && !demo->isDirty());
+    CHECK(demo->redo() && demo->scene().pluginData.value(id) == envelope);
+    ZKApp::ProjectEdit future;
+    future.setPluginData(id, {{"schemaVersion",99},{"data",params}});
+    CHECK(demo->commit(future, &error) && !commands.isEnabled(remove) && !commands.isEnabled(upgrade));
+    CHECK(!run(remove) && run(selectAll) && demo->undo());
     CHECK(runtime.services.object("sample-pv-23", copy) && copy.attributes.value("schemaVersion") == 1);
     CHECK(copy.attributes.value("pluginId") == "com.zkun.sample" && copy.attributes.value("arrayId") == "demo-array-001");
     CHECK(run(remove) && runtime.services.objectIds() == QStringList{a.id});

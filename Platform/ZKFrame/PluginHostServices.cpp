@@ -1,5 +1,7 @@
 #include "PluginHostServices.h"
 #include <QThread>
+#include <QScopedValueRollback>
+#include <QDebug>
 
 namespace ZKHost
 {
@@ -108,6 +110,7 @@ bool PluginHostServices::submit(const QString& handle, const QVector<SDK::Object
     };
     auto* doc = document();
     if (!doc || doc->id() != handle) return reject(QStringLiteral("No matching document"));
+    if (transforming) return reject(QStringLiteral("Migration in progress"));
     if (edits.isEmpty() && owner.isEmpty()) return reject(QStringLiteral("Empty edit"));
     ZKApp::ProjectEdit batch;
     for (const auto& edit : edits) {
@@ -134,12 +137,12 @@ bool PluginHostServices::canRedo() const noexcept { return document() && documen
 bool PluginHostServices::undo(const QString& handle) noexcept
 {
     auto* doc = document();
-    return doc && handle == doc->id() && doc->undo();
+    return doc && !transforming && handle == doc->id() && doc->undo();
 }
 bool PluginHostServices::redo(const QString& handle) noexcept
 {
     auto* doc = document();
-    return doc && handle == doc->id() && doc->redo();
+    return doc && !transforming && handle == doc->id() && doc->redo();
 }
 
 bool PluginHostServices::isRegistered(const QString& id) const noexcept
@@ -148,7 +151,7 @@ bool PluginHostServices::isRegistered(const QString& id) const noexcept
 }
 bool PluginHostServices::execute(const QString& id, QString* error) noexcept
 {
-    if (!local() || !m_commands) {
+    if (!local() || transforming || !m_commands) {
         if (error) *error = QStringLiteral("Command service unavailable");
         return false;
     }
@@ -209,7 +212,7 @@ bool PluginHostServices::setLayerVisible(SDK::Layer layer, bool visible) noexcep
 QObject* PluginDataScope::service(const QString& name, int major, int minor) const noexcept
 {
     if (!host.local()) return nullptr;
-    if (name == SDK::Services::pluginData())
+    if (name == SDK::Services::pluginData() || name == SDK::Services::pluginDataSchema())
         return major == 1 && minor == 0 ? const_cast<PluginDataScope*>(this) : nullptr;
     return common.service(name, major, minor);
 }
@@ -239,8 +242,13 @@ bool PluginDataScope::commit(const QString& document, const SDK::PluginDataSnaps
         if (error) *error = QStringLiteral("Stale plugin data");
         return false;
     }
-    if (next.schemaVersion < 0 || (!next.schemaVersion && !next.data.isEmpty()) ||
-        (current.schemaVersion && next.schemaVersion && current.schemaVersion != next.schemaVersion)) {
+    if (migrating || (current.schemaVersion && current.schemaVersion != schema.current) ||
+        (next.schemaVersion && next.schemaVersion != schema.current)) {
+        if (error) *error = QStringLiteral("Read-only plugin data: %1, stored %2, supported %3")
+            .arg(id).arg(current.schemaVersion).arg(schema.current);
+        return false;
+    }
+    if (!next.schemaVersion && !next.data.isEmpty()) {
         if (error) *error = QStringLiteral("Invalid or incompatible plugin schema");
         return false;
     }
@@ -251,5 +259,72 @@ bool PluginDataScope::commit(const QString& document, const SDK::PluginDataSnaps
         entry.insert("data", next.data);
     }
     return host.submit(document, edits, error, id, entry);
+}
+
+bool PluginDataScope::declareSchema(SDK::PluginDataDescriptor descriptor, QString* error) noexcept
+{
+    if (error) error->clear();
+    if (!host.local() || sealed || descriptor.oldest < 1 || descriptor.current < descriptor.oldest) {
+        if (error) *error = QStringLiteral("Invalid or sealed plugin schema: ") + id;
+        return false;
+    }
+    schema = descriptor;
+    sealed = true;
+    return true;
+}
+
+SDK::PluginDataStatus PluginDataScope::status(const QString& document) const noexcept
+{
+    using State = SDK::PluginDataStatus;
+    SDK::PluginDataSnapshot snapshot;
+    if (!read(document, snapshot, nullptr)) return State::Unavailable;
+    if (!snapshot.schemaVersion) return State::Absent;
+    if (snapshot.schemaVersion > schema.current) return State::Future;
+    if (snapshot.schemaVersion < schema.oldest) return State::TooOld;
+    return snapshot.schemaVersion == schema.current ? State::Current : State::UpgradeRequired;
+}
+
+bool PluginDataScope::migrate(const QString& document, const SDK::PluginDataSnapshot& expected,
+                              const SDK::IPluginDataMigrator& migrator, QString* error) noexcept
+{
+    if (error) error->clear();
+    SDK::PluginDataSnapshot source;
+    if (!read(document, source, error)) return false;
+    int step = source.schemaVersion;
+    const auto fail = [&](const QString& reason) {
+        const auto message = QStringLiteral("%1: migration %2 -> %3, step %4: %5")
+            .arg(id).arg(source.schemaVersion).arg(schema.current).arg(step).arg(reason);
+        if (error) *error = message;
+        qWarning().noquote() << message;
+        return false;
+    };
+    if (migrating || host.transforming || status(document) != SDK::PluginDataStatus::UpgradeRequired)
+        return fail(QStringLiteral("Migration not permitted"));
+    if (source.schemaVersion != expected.schemaVersion || source.data != expected.data)
+        return fail(QStringLiteral("Stale snapshot"));
+    QScopedValueRollback<bool> guard(migrating, true);
+    const auto original = host.document()->scene().pluginData.value(id).toObject();
+    auto entry = original;
+    auto data = source.data;
+    for (; step < schema.current; ++step) {
+        QString reason;
+        try {
+            QScopedValueRollback<bool> block(host.transforming, true);
+            if (!migrator.upgradeOne(step, data, &reason))
+                return fail(reason.isEmpty() ? QStringLiteral("Step rejected") : reason);
+        } catch (...) {
+            return fail(QStringLiteral("Step threw an exception"));
+        }
+        entry.insert("schemaVersion", step + 1);
+        entry.insert("data", data);
+        if (!ZKApp::ProjectScene::validPluginData({{id, entry}}))
+            return fail(QStringLiteral("Invalid step output"));
+    }
+    auto* doc = host.document();
+    if (!active || !doc || doc->id() != document || doc->scene().pluginData.value(id) != original)
+        return fail(QStringLiteral("Document or partition changed"));
+    QString reason;
+    if (!host.submit(document, {}, &reason, id, entry)) return fail(reason);
+    return true;
 }
 }

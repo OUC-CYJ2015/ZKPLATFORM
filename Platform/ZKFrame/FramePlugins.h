@@ -22,7 +22,8 @@ private:
     SDK::IZKPluginContext& contextFor(const QString& id) override
     {
         auto& scope = scopes[id];
-        if (!scope) scope = std::make_shared<PluginDataScope>(id, context, services);
+        // A retry after a rejected initialization needs a fresh schema declaration.
+        scope = std::make_shared<PluginDataScope>(id, context, services);
         return *scope;
     }
     void setActive(const QString& id, bool active) override { scopes.value(id)->setActive(active); }

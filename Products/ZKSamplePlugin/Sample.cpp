@@ -1,6 +1,6 @@
 #include <QSet>
 #include <QJsonArray>
-#include <IPluginDataService.h>
+#include <IPluginDataSchema.h>
 #include <ICommandService.h>
 #include <IPluginCommands.h>
 #include <IPluginRibbon.h>
@@ -9,7 +9,7 @@
 
 using namespace ZKPluginRuntime;
 
-class Sample final : public QObject, public IZKPlugin, public IPluginCommands, public IPluginRibbon
+class Sample final : public QObject, public IZKPlugin, public IPluginCommands, public IPluginRibbon, private IPluginDataMigrator
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID ZK_PLUGIN_IID FILE "sample.json")
@@ -44,6 +44,35 @@ class Sample final : public QObject, public IZKPlugin, public IPluginCommands, p
         return ids;
     }
 
+    static constexpr int currentSchema = 2;
+
+    bool upgradeOne(int from, QJsonObject& data, QString* error) const override
+    {
+        const auto positive = [](const QJsonArray& values, int count) {
+            if (values.size() != count) return false;
+            for (const auto& value : values) if (value.toDouble() <= 0) return false;
+            return true;
+        };
+        const auto refs = data.value("objectIds").toArray();
+        if (from != 1 || data.value("arrayId") != ownership().value("arrayId") ||
+            data.value("rows") != 10 || data.value("columns") != 10 ||
+            !positive(data.value("moduleSize").toArray(), 3) || !positive(data.value("pitch").toArray(), 2) ||
+            refs.isEmpty() || refs.size() > 100 || (data.contains("lengthUnit") && data.value("lengthUnit") != "m")) {
+            if (error) *error = tr("旧版阵列参数不完整或单位冲突");
+            return false;
+        }
+        QSet<QString> valid;
+        for (int i = 0; i < 100; ++i) valid.insert(panelId(i));
+        for (const auto& ref : refs) {
+            if (!valid.remove(ref.toString())) {
+                if (error) *error = tr("组件引用格式无效或重复");
+                return false;
+            }
+        }
+        data.insert("lengthUnit", "m");
+        return true;
+    }
+
     bool create(IProjectService& project, QString* error)
     {
         const auto document = project.documentId();
@@ -64,8 +93,8 @@ class Sample final : public QObject, public IZKPlugin, public IPluginCommands, p
         }
         const QJsonObject data{{"arrayId", ownership().value("arrayId")}, {"rows", rows}, {"columns", columns},
             {"moduleSize", QJsonArray{width, height, depth}}, {"pitch", QJsonArray{pitchX, pitchY}},
-            {"objectIds", ids}};
-        return pluginDataService(*context)->commit(document, {}, {1, data}, batch, error);
+            {"objectIds", ids}, {"lengthUnit", "m"}};
+        return pluginDataService(*context)->commit(document, {}, {currentSchema, data}, batch, error);
     }
 
     bool removeArray(IProjectService& project, QString* error)
@@ -93,7 +122,7 @@ class Sample final : public QObject, public IZKPlugin, public IPluginCommands, p
         if (batch.isEmpty() || !service->read(document, current, error)) return false;
         PluginDataSnapshot next;
         if (current.schemaVersion) {
-            if (current.schemaVersion != 1 || current.data.value("arrayId") != ownership().value("arrayId") ||
+            if (current.schemaVersion != currentSchema || current.data.value("arrayId") != ownership().value("arrayId") ||
                 !current.data.value("objectIds").isArray()) return false;
             QJsonArray remaining;
             for (const auto& ref : current.data.value("objectIds").toArray())
@@ -112,7 +141,8 @@ public:
         const auto button = [](const QString& key, const QString& icon, const QString& shortcut = {}) {
             return RibbonButton{key, QStringLiteral(":/com.zkun.sample/") + icon + QStringLiteral(".svg"), shortcut};
         };
-        RibbonPanel model{tr("阵列建模"), {button("create_array", "create"), button("clear_array", "remove")}};
+        RibbonPanel model{tr("阵列建模"), {button("create_array", "create"), button("clear_array", "remove"),
+            button("upgrade_array", "upgrade")}};
         RibbonPanel selection{tr("选择与定位"), {button("select_all", "select"), button("clear_selection", "clear"),
             button("fit_selection", "fit", "Ctrl+Alt+F")}};
         RibbonPanel display{tr("显示控制"), {button("show_layer", "show"), button("hide_layer", "hide")}};
@@ -122,7 +152,7 @@ public:
     QVector<CommandDescriptor> commands() const override
     {
         return {{"create_array", tr("创建光伏阵列")}, {"clear_array", tr("清除示范阵列")},
-                {"select_all", tr("选择全部组件")}, {"clear_selection", tr("清除选择")},
+                {"upgrade_array", tr("升级阵列数据")}, {"select_all", tr("选择全部组件")}, {"clear_selection", tr("清除选择")},
                 {"fit_selection", tr("定位选中对象")}, {"show_layer", tr("显示设备层")},
                 {"hide_layer", tr("隐藏设备层")}};
     }
@@ -132,10 +162,12 @@ public:
         if (!context) return false;
         auto& project = *projectService(*context);
         if (project.documentId().isEmpty() || renderService(*context)->activeViewId().isEmpty()) return false;
+        if (key == "upgrade_array")
+            return pluginDataSchema(*context)->status(project.documentId()) == PluginDataStatus::UpgradeRequired;
         if (key == "create_array" || key == "clear_array") {
             PluginDataSnapshot current;
             if (!pluginDataService(*context)->read(project.documentId(), current, nullptr)) return false;
-            if (current.schemaVersion && (key == "create_array" || current.schemaVersion != 1 ||
+            if (current.schemaVersion && (key == "create_array" || current.schemaVersion != currentSchema ||
                 current.data.value("arrayId") != ownership().value("arrayId"))) return false;
         }
         if (key == "create_array") {
@@ -156,6 +188,19 @@ public:
         auto& project = *projectService(*context);
         auto* selection = selectionService(*context);
         auto* render = renderService(*context);
+        if (key == "upgrade_array") {
+            const auto handle = project.documentId();
+            PluginDataSnapshot source;
+            if (!pluginDataService(*context)->read(handle, source, error)) return false;
+            for (const auto& ref : source.data.value("objectIds").toArray()) {
+                ObjectData item;
+                if (!project.object(ref.toString(), item) || !owned(item)) {
+                    if (error) *error = tr("组件缺失或归属不符，未升级阵列");
+                    return false;
+                }
+            }
+            return pluginDataSchema(*context)->migrate(handle, source, *this, error);
+        }
         if (key == "create_array") return create(project, error);
         if (key == "clear_array") return removeArray(project, error);
         if (key == "select_all") return selection->select(components(project), SelectionMode::Replace);
@@ -166,10 +211,11 @@ public:
 
     bool initialize(IZKPluginContext& host, QString* error) noexcept override
     {
-        if (!pluginDataService(host) || !projectService(host) || !commandService(host) || !selectionService(host) || !renderService(host)) {
+        if (!pluginDataSchema(host) || !pluginDataService(host) || !projectService(host) || !commandService(host) || !selectionService(host) || !renderService(host)) {
             if (error) *error = QStringLiteral("Missing host services");
             return false;
         }
+        if (!pluginDataSchema(host)->declareSchema({currentSchema, 1}, error)) return false;
         context = &host;
         return true;
     }
