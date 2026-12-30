@@ -1,5 +1,6 @@
 #pragma once
 #include "FramePlugins.h"
+#include "PluginBrowser.h"
 #include <ProjectDocumentService.h>
 #include <RenderViewWidget.h>
 #include <ZKMainWindow.h>
@@ -19,6 +20,7 @@ class FramePluginSession
     ZKMainWindow& window;
     FrameRibbon ribbon;
     FramePlugins runtime;
+    PluginBrowserEntry browserEntry;
     QPointer<RenderViewWidget> view, originalView;
     QStringList executed;
     QJsonObject arraySnapshot;
@@ -155,7 +157,7 @@ public:
     explicit FramePluginSession(ZKMainWindow& w)
         : window(w), ribbon(*w.ribbonBar(), w, *w.commandService()),
           runtime(QCoreApplication::applicationDirPath() + QStringLiteral("/Plugins"),
-            *w.projectDocumentService(), *w.commandService(), *w.renderScene(), &ribbon)
+            *w.projectDocumentService(), *w.commandService(), *w.renderScene(), &ribbon), browserEntry(*w.ribbonBar(), w, runtime.manager)
     {
         window.setHostHooks([this](const QString& id, RenderViewWidget* current) {
             view = current;

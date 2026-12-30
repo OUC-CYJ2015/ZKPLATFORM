@@ -258,6 +258,8 @@ QJsonObject PluginManager::diagnostics() const
             {QStringLiteral("discovered"), info.discovered},
             {QStringLiteral("resident"), info.resident},
             {QStringLiteral("residentVersion"), info.residentVersion},
+            {QStringLiteral("displayName"), source.manifest.descriptor.displayName},
+            {QStringLiteral("provider"), source.manifest.descriptor.provider},
             {QStringLiteral("sourcePath"), source.filePath},
             {QStringLiteral("restart"), int(info.restart)},
             {QStringLiteral("reason"), d->reasons.value(it.key())}};

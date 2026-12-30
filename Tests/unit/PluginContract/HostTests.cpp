@@ -1,4 +1,6 @@
 #include "FramePlugins.h"
+#include "PluginBrowser.h"
+#include <QFile>
 #include <QDir>
 #include "ProjectSceneAdapter_p.h"
 #include <PluginContext.h>
@@ -325,6 +327,69 @@ static int testMissingOwner()
     return 0;
 }
 
+static int testBrowser(PluginManager& manager, const QString& id)
+{
+    QWidget window;
+    ZKRibbonBar bar(&window);
+    bar.addCategoryPage("File")->setObjectName("zk.ribbon.file");
+    ZKHost::PluginBrowserEntry entry(bar,window,manager);
+    auto* action = bar.findChild<QAction*>("zk.action.plugin_manager");
+    CHECK(action);
+    const auto before = manager.diagnostics();
+    action->trigger();
+    auto* browser = window.findChild<QDialog*>("zk.plugin.browser");
+    CHECK(browser && browser->isVisible());
+    auto* list = browser->findChild<QTreeView*>();
+    auto* search = browser->findChild<QLineEdit*>();
+    auto* state = browser->findChild<QComboBox*>();
+    auto* details = browser->findChild<QPlainTextEdit*>();
+    auto* refresh = browser->findChild<QPushButton*>("zk.plugin.refresh");
+    CHECK(list && search && state && details && details->isReadOnly() && refresh);
+    search->setText(id.toUpper());
+    CHECK(list->model()->rowCount() == 1 && details->toPlainText().contains(id));
+    state->setCurrentIndex(1);
+    CHECK(!list->model()->rowCount());
+    state->setCurrentIndex(3);
+    CHECK(list->model()->rowCount() == 1 && manager.diagnostics() == before);
+    refresh->click();
+    CHECK(manager.status(id).state == PluginState::Active && list->model()->rowCount() == 1);
+    CHECK(details->toPlainText().contains(id));
+    browser->close();
+    action->trigger();
+    CHECK(browser->isVisible() && window.findChildren<QDialog*>("zk.plugin.browser").size() == 1);
+    return 0;
+}
+
+static int testBrowserScan()
+{
+    QTemporaryDir dir;
+    CHECK(dir.isValid());
+    ServiceRegistry registry;
+    PluginContext context(registry);
+    PluginManager manager(dir.path(),QStringLiteral(ZK_HOST_ID),context);
+    manager.refresh();
+    QWidget window;
+    ZKHost::PluginBrowser browser(window,manager);
+    auto* list = browser.findChild<QTreeView*>();
+    auto* refresh = browser.findChild<QPushButton*>("zk.plugin.refresh");
+    CHECK(list && refresh && !list->model()->rowCount());
+    CHECK(QDir(dir.path()).mkdir("broken"));
+#ifdef Q_OS_WIN
+    QFile file(dir.filePath("broken/bad.dll"));
+#else
+    QFile file(dir.filePath("broken/libbad.so"));
+#endif
+    CHECK(file.open(QIODevice::WriteOnly) && file.write("invalid") == 7);
+    file.close();
+    refresh->click();
+    CHECK(list->model()->rowCount() && manager.loadedIds().isEmpty());
+    CHECK(browser.findChild<QPlainTextEdit*>()->toPlainText().contains("broken"));
+    CHECK(file.remove() && QDir(dir.path()).rmdir("broken"));
+    refresh->click();
+    CHECK(!list->model()->rowCount());
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     const bool graphical = argc == 4 && QByteArray(argv[3]) == "--ribbon";
@@ -337,6 +402,7 @@ int main(int argc, char** argv)
         application.reset(new QApplication(argc, argv));
     } else application.reset(new QCoreApplication(argc, argv));
     auto& app = *application;
+    if (graphical) CHECK(testBrowserScan() == 0);
     CHECK(testCommands() == 0);
     CHECK(testPluginData() == 0);
     CHECK(testMigration() == 0);
@@ -464,6 +530,7 @@ int main(int argc, char** argv)
     if (bar) CHECK(bar->categoryPages().size() == 1 && !window->findChild<QAction*>(fit));
     first.ready = true;
     CHECK(manager.activate(id, &error));
+    if (graphical) CHECK(testBrowser(manager,id) == 0);
     CHECK(runtime.services.objectIds().isEmpty() && commands.isEnabled(create));
     CHECK(run(create) && !commands.isEnabled(create) && !run(create));
     const auto envelope = demo->scene().pluginData.value(id).toObject();
