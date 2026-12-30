@@ -37,6 +37,8 @@ private:
         if (documents) documents->setActivePluginSchemas(activeSchemas);
     }
 public:
+    ZKApp::DocumentManager* documentManager() const { return documents.data(); }
+    int activeSchema(const QString& id) const { return activeSchemas.value(id); }
     SDK::PluginManager manager;
     static QString sample() { return QStringLiteral("com.zkun.sample"); }
 

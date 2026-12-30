@@ -93,11 +93,19 @@ int main(int argc, char** argv)
         return manager.diagnostics().value(QStringLiteral("events")).toArray().last()
             .toObject().value(QStringLiteral("code")).toInt(-1);
     };
+    auto summary = [&](const QString& id) {
+        const auto items = manager.diagnostics().value("plugins").toArray();
+        for (const auto& item : items)
+            if (item.toObject().value("pluginId").toString() == id) return item.toObject();
+        return QJsonObject{};
+    };
     CHECK(!manager.load(QStringLiteral("unknown"), &error));
     CHECK(lastCode() == int(PluginError::DependencyFailed));
     CHECK(QFile::remove(paths[c]));
     CHECK(!manager.load(a, &error) && !error.isEmpty() && manager.loadedIds().isEmpty());
     CHECK(lastCode() == int(PluginError::LoadFailed));
+    manager.refresh();
+    CHECK(!summary(a).value("canActivate").toBool() && summary(a).value("dependencyError").toString().contains(c));
     CHECK(QFile::copy(app.arguments().at(3), paths[c]));
     manager.refresh();
     CHECK(!manager.load(other, &error) && error.contains(other));
@@ -112,6 +120,8 @@ int main(int argc, char** argv)
     CHECK(manager.load(a) && context.events.size() == 3);
     CHECK(manager.activate(a) && manager.activate(a));
     CHECK(context.events.size() == 6 && manager.status(c).state == PluginState::Active);
+    CHECK(!summary(c).value("canPause").toBool() && summary(c).value("requiredBy").toArray().contains(b));
+    CHECK(summary(a).value("canPause").toBool());
     CHECK(!manager.pause(c, &error) && error.contains(b));
     CHECK(manager.pause(a) && manager.status(a).state == PluginState::Paused);
     CHECK(manager.activate(a) && context.events.count(QStringLiteral("init.a")) == 1);
@@ -159,6 +169,7 @@ int main(int argc, char** argv)
     CHECK(QFile::remove(paths[b]));
     manager.refresh();
     CHECK(manager.status(b).restart == RestartAction::Remove && !manager.status(b).discovered);
+    CHECK(!summary(b).value("canActivate").toBool() && summary(b).value("restart").toInt() == int(RestartAction::Remove));
     CHECK(manager.status(b).resident && manager.load(a));
 #endif
     context.events.clear();

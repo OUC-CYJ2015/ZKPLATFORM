@@ -222,8 +222,9 @@ public:
 
     bool activate(QString* error) noexcept override
     {
-        if (context && !projectService(*context)->documentId().isEmpty() &&
-            !renderService(*context)->activeViewId().isEmpty()) return true;
+        // An empty session can install the UI. Command predicates still require a ready view.
+        if (context && (projectService(*context)->documentId().isEmpty() ||
+            !renderService(*context)->activeViewId().isEmpty())) return true;
         if (error) *error = tr("请先打开工程和三维视口。");
         return false;
     }

@@ -288,6 +288,12 @@ static int testMissingOwner()
     ZKRender::SceneModel scene;
     ZKHost::FramePlugins empty(dir.filePath("absent"),docs,commands,scene);
     CHECK(empty.start(false) && empty.manager.loadedIds().isEmpty());
+    ZKHost::PluginListModel missing;
+    missing.snapshot(empty.manager.diagnostics(),&empty);
+    missing.display(owner,{},{});
+    CHECK(missing.rowCount() == 1 && !missing.item(0)->data(ZKHost::PluginListModel::Enable).toBool());
+    const auto info = missing.item(0)->data(ZKHost::PluginListModel::Details).toString();
+    CHECK(info.contains("关联对象  2") && info.contains("缺失引用  1") && info.contains("受保护"));
     CHECK(!docs.currentProject()->undo());
     CHECK(docs.openProject(source,&error));
     auto* doc = docs.currentProject();
@@ -327,12 +333,13 @@ static int testMissingOwner()
     return 0;
 }
 
-static int testBrowser(PluginManager& manager, const QString& id)
+static int testBrowser(ZKHost::FramePlugins& runtime, const QString& id)
 {
+    auto& manager = runtime.manager;
     QWidget window;
     ZKRibbonBar bar(&window);
     bar.addCategoryPage("File")->setObjectName("zk.ribbon.file");
-    ZKHost::PluginBrowserEntry entry(bar,window,manager);
+    ZKHost::PluginBrowserEntry entry(bar,window,runtime);
     auto* action = bar.findChild<QAction*>("zk.action.plugin_manager");
     CHECK(action);
     const auto before = manager.diagnostics();
@@ -513,6 +520,17 @@ int main(int argc, char** argv)
     auto& manager = runtime.manager;
     const auto id = runtime.sample();
     CHECK(manager.loadedIds().isEmpty());
+    if (bar) {
+        CHECK(docs.closeCurrentProject());
+        ZKHost::PluginBrowser browser(*window,manager,&runtime);
+        browser.findChild<QLineEdit*>()->setText(id);
+        browser.findChild<QPushButton*>("zk.plugin.enable")->click();
+        CHECK(!docs.currentDocument() && manager.status(id).state == PluginState::Active);
+        CHECK(!commands.isEnabled(id + ".create_array") && bar->categoryPages().size() == 2);
+        browser.findChild<QPushButton*>("zk.plugin.pause")->click();
+        CHECK(manager.status(id).state == PluginState::Paused);
+        docs.newDocument();
+    }
     auto* demo = docs.currentDocument();
     QObject::connect(demo, &ZKApp::ZKDocument::sceneChanged, &scene, [&] {
         ProjectSceneAdapter::present(demo->scene(), scene, &demo->lastChange());
@@ -530,7 +548,7 @@ int main(int argc, char** argv)
     if (bar) CHECK(bar->categoryPages().size() == 1 && !window->findChild<QAction*>(fit));
     first.ready = true;
     CHECK(manager.activate(id, &error));
-    if (graphical) CHECK(testBrowser(manager,id) == 0);
+    if (graphical) CHECK(testBrowser(runtime,id) == 0);
     CHECK(runtime.services.objectIds().isEmpty() && commands.isEnabled(create));
     CHECK(run(create) && !commands.isEnabled(create) && !run(create));
     const auto envelope = demo->scene().pluginData.value(id).toObject();
@@ -624,6 +642,11 @@ int main(int argc, char** argv)
     CHECK(runtime.services.object(copy.id, copy) && copy.attributes.value("schemaVersion") == 2);
     CHECK(runtime.services.undo(demo->id()) && runtime.services.undo(demo->id()) && run(selectAll));
     CHECK(runtime.services.selectedIds().size() == 100);
+    std::unique_ptr<ZKHost::PluginBrowser> browser;
+    if (bar) {
+        browser = std::make_unique<ZKHost::PluginBrowser>(*window,manager,&runtime);
+        browser->findChild<QLineEdit*>()->setText(id);
+    }
     for (int i = 0; i < 100; ++i) {
         if (bar) QCoreApplication::processEvents();
         QPointer<QAction> action;
@@ -634,12 +657,25 @@ int main(int argc, char** argv)
             page = bar->categoryPages().last();
             CHECK(action->shortcut() == shortcut && action->isEnabled());
         }
-        CHECK(manager.pause(id) && !commands.isRegistered(fit));
+        if (browser) {
+            browser->findChild<QPushButton*>("zk.plugin.pause")->click();
+            const auto detail = browser->findChild<QPlainTextEdit*>()->toPlainText();
+            CHECK(detail.contains("100") && detail.contains("受保护"));
+            CHECK(manager.status(id).state == PluginState::Paused && manager.status(id).resident);
+            CHECK(!demo->undo() && demo->scene().pluginData.value(id) == envelope);
+        } else CHECK(manager.pause(id));
+        CHECK(!commands.isRegistered(fit));
         if (bar) CHECK(!page && !action && bar->categoryPages().size() == 1 && window->actions().size() == 1);
-        CHECK(manager.activate(id) && commands.isEnabled(fit) && runtime.services.objectIds().size() == 101);
+        if (browser) browser->findChild<QPushButton*>("zk.plugin.enable")->click();
+        else CHECK(manager.activate(id));
+        CHECK(manager.status(id).state == PluginState::Active && commands.isEnabled(fit) && runtime.services.objectIds().size() == 101);
     }
     CHECK(docs.openProject(highPath, &error));
     demo = docs.currentProject();
+    if (browser) {
+        browser->updateSnapshot();
+        CHECK(browser->findChild<QPlainTextEdit*>()->toPlainText().contains("升级插件"));
+    }
     CHECK(!commands.isEnabled(remove) && !commands.isEnabled(upgrade) && !run(remove) && run(selectAll));
     ZKApp::ProjectEdit downgrade;
     downgrade.setPluginData(id, envelope);

@@ -53,6 +53,14 @@ struct PluginManager::Impl
         return false;
     }
 
+    PluginCatalog effectiveCatalog() const
+    {
+        auto result = disk;
+        for (const auto& key : order)
+            result.byId.insert(key, loaders.value(key)->source());
+        return result;
+    }
+
     bool ensure(const QString& id, bool activate, QString* error)
     {
         if (error)
@@ -60,10 +68,7 @@ struct PluginManager::Impl
         if (busy || closing)
             return fail(id, QStringLiteral("request"), PluginError::Busy, error, QStringLiteral("Manager busy or closing"));
         QScopedValueRollback<bool> guard(busy, true);
-        auto effective = disk;
-        for (const auto& key : order)
-            effective.byId.insert(key, loaders.value(key)->source());
-        const auto plan = PluginDependencyResolver::resolve(effective, {id});
+        const auto plan = PluginDependencyResolver::resolve(effectiveCatalog(), {id});
         if (plan.errors.contains(id))
             return fail(id, QStringLiteral("resolve"), PluginError::DependencyFailed, error, plan.errors.value(id));
 
@@ -248,11 +253,33 @@ bool PluginManager::shutdown(QString* error)
 QJsonObject PluginManager::diagnostics() const
 {
     QJsonArray plugins, issues;
+    auto available = d->effectiveCatalog();
+    QMap<QString,QStringList> requiredBy;
+    for (const auto& key : d->order) {
+        if (d->registry.pluginState(key) != PluginState::Active) continue;
+        for (const auto& dep : d->loaders.value(key)->source().manifest.dependencies)
+            requiredBy[dep.pluginId].append(key);
+    }
+    for (auto it = d->pending.cbegin(); it != d->pending.cend(); ++it)
+        if (!d->entries.contains(it.key()) || (it.value() == RestartAction::Remove &&
+            d->registry.pluginState(it.key()) != PluginState::Active))
+            available.byId.remove(it.key());
+    const auto plan = PluginDependencyResolver::resolve(available);
     for (auto it = d->loaders.cbegin(); it != d->loaders.cend(); ++it) {
         const auto info = status(it.key());
         const auto& source = it.value()->source();
         const auto disk = d->disk.byId.constFind(it.key());
+        QJsonArray dependencies;
+        for (const auto& dep : source.manifest.dependencies)
+            dependencies.append(dep.pluginId + QStringLiteral(" >= ") + dep.minVersion);
         QJsonObject item{
+            {QStringLiteral("dependencies"), dependencies},
+            {QStringLiteral("dependencyError"), plan.errors.value(it.key())},
+            {QStringLiteral("requiredBy"), QJsonArray::fromStringList(requiredBy.value(it.key()))},
+            {QStringLiteral("canActivate"), !d->closing && info.state != PluginState::Active &&
+                available.byId.contains(it.key()) && !plan.errors.contains(it.key())},
+            {QStringLiteral("canPause"), !d->closing && info.state == PluginState::Active &&
+                !requiredBy.contains(it.key())},
             {QStringLiteral("pluginId"), it.key()},
             {QStringLiteral("state"), int(info.state)},
             {QStringLiteral("discovered"), info.discovered},

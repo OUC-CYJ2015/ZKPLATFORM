@@ -157,7 +157,8 @@ public:
     explicit FramePluginSession(ZKMainWindow& w)
         : window(w), ribbon(*w.ribbonBar(), w, *w.commandService()),
           runtime(QCoreApplication::applicationDirPath() + QStringLiteral("/Plugins"),
-            *w.projectDocumentService(), *w.commandService(), *w.renderScene(), &ribbon), browserEntry(*w.ribbonBar(), w, runtime.manager)
+            *w.projectDocumentService(), *w.commandService(), *w.renderScene(), &ribbon),
+          browserEntry(*w.ribbonBar(), w, runtime)
     {
         window.setHostHooks([this](const QString& id, RenderViewWidget* current) {
             view = current;
