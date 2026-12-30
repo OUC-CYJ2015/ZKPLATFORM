@@ -62,6 +62,7 @@ add_custom_target(
         -I "${PROJECT_SOURCE_DIR}/SDK/Include"
         "${CMAKE_SOURCE_DIR}/Platform/ZKGui"
         "${CMAKE_SOURCE_DIR}/Platform/ZKRender/RenderViewWidget.cpp"
+        "${CMAKE_SOURCE_DIR}/Platform/ZKRender/DragOutline_p.h"
         "${CMAKE_SOURCE_DIR}/Platform/ZKFrame"
         "${CMAKE_SOURCE_DIR}/Public/ZKRibbon"
         -ts ${ZK_I18N_TS_FILES}

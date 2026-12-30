@@ -1,3 +1,4 @@
+#include "DragOutline_p.h"
 #include "SelectionFixture.h"
 #include "RectangleSelection_p.h"
 #include "SceneSelection_p.h"
@@ -9,6 +10,29 @@ using namespace ZKRender;
 int main(int argc,char** argv)
 {
     QApplication app(argc,argv);
+    {
+        QWindow host;
+        host.resize(800,600);
+        DragOutline outline(&host);
+        const QRect box(90,90,220,80);
+        for (bool crossing:{false,true}) {
+            outline.display(box,crossing,100);
+            const auto pixels=outline.mask().translated(outline.position());
+            CHECK(outline.requestedFormat().alphaBufferSize()==0);
+            CHECK(outline.flags().testFlag(Qt::WindowTransparentForInput));
+            CHECK(pixels.contains(box.topLeft()));
+            CHECK(pixels.contains(box.topLeft()+QPoint(9,0))!=crossing);
+            CHECK(!pixels.intersects(box.adjusted(2,2,-2,-2)));
+            CHECK(pixels.contains(box.topLeft()-QPoint(0,4)));
+            outline.hide();
+            CHECK(!outline.isVisible());
+        }
+        outline.display(QRect(780,0,20,80),false,99999);
+        CHECK(QRect(QPoint(),host.size()).contains(outline.geometry()));
+        outline.display(QRect(0,0,2,2),false,0);
+        CHECK(!outline.isVisible());
+        std::puts("opaque outline, clear interior, dashed gaps, label bounds and cleanup passed");
+    }
     SceneModel scene;
     CHECK(scene.insertBatch(SelectionFixture::objects()));
     const auto project=[](const QVector3D& p) {

@@ -1,3 +1,4 @@
+#include "DragOutline_p.h"
 #include "RenderViewWidget.h"
 #include "ViewCubeWindow_p.h"
 #include "RenderPipeline_p.h"
@@ -54,52 +55,6 @@ private:
     {
         QPainter painter(this);
         painter.fillRect(QRect(QPoint(),size()),QColor("#38bcff"));
-    }
-};
-
-class SelectionOutline final : public QRasterWindow
-{
-    QRectF box;
-    bool crossing=false;
-    QString label;
-public:
-    explicit SelectionOutline(QWindow* parent) : QRasterWindow(parent)
-    {
-        setFlags(Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus | Qt::FramelessWindowHint);
-        auto f=format();
-        f.setAlphaBufferSize(8);
-        setFormat(f);
-        setObjectName("zk.selection.outline");
-    }
-    void display(QRectF area,bool reverse,qsizetype hits)
-    {
-        crossing=reverse;
-        label=(reverse ? QObject::tr("交叉选择 %1") : QObject::tr("窗口选择 %1")).arg(hits);
-        const auto bounds=area.toAlignedRect().adjusted(-2,-26,2,26)
-            .united(QRect(area.topLeft().toPoint(),QSize(150,26)))
-            .intersected(QRect(QPoint(),parent()->size()));
-        setGeometry(bounds);
-        box=area.translated(-bounds.topLeft());
-        show();
-        update();
-    }
-    void paintEvent(QPaintEvent*) override
-    {
-        QPainter p(this);
-        p.setCompositionMode(QPainter::CompositionMode_Source);
-        p.fillRect(QRect(QPoint(),size()),Qt::transparent);
-        QColor color(crossing ? "#16b66b" : "#278bfa");
-        p.setPen(QPen(color,2,crossing ? Qt::DashLine : Qt::SolidLine));
-        color.setAlpha(52);
-        p.setBrush(color);
-        p.drawRect(box);
-        const auto w=p.fontMetrics().horizontalAdvance(label)+14;
-        QRect tag(0,box.top()>=24 ? 0 : int(box.bottom())+2,w,24);
-        tag.moveLeft(qMax(0,qMin(int(box.left()),width()-w)));
-        if (tag.bottom()>=height()) tag.moveTop(0);
-        p.fillRect(tag,QColor(crossing ? "#075c3d" : "#124b88"));
-        p.setPen(Qt::white);
-        p.drawText(tag,Qt::AlignCenter,label);
     }
 };
 
@@ -201,8 +156,9 @@ struct RenderViewWidget::Impl
     bool clicking = false;
     bool selecting = false;
     ZKRender::SelectionFilter filter;
-    QPointer<SelectionOutline> selectionOutline;
-    QTimer preview;
+    QPointer<ZKRender::DragOutline> selectionOutline;
+    QTimer preview, focusLoss;
+    QElapsedTimer pressAge;
     Qt::KeyboardModifiers pressModifiers{};
     quint64 pressRevision = 0;
     QJsonObject pressCamera;
@@ -231,7 +187,14 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
     , m_renderMode(QStringLiteral("text"))
 {
     setMinimumSize(320, 240);
-    setStyleSheet(QStringLiteral("background-color:#1a1a1a;"));
+    setStyleSheet(QStringLiteral("RenderViewWidget { background-color:#1a1a1a; }"));
+    // MDI activation can briefly hand native focus back to the frame on Windows.
+    // Keep the original press only if focus returns before release.
+    m_impl->focusLoss.setSingleShot(true);
+    connect(&m_impl->focusLoss,&QTimer::timeout,this,[this] { cancelPendingSelection(); });
+    connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state) {
+        if (state!=Qt::ApplicationActive) cancelPendingSelection();
+    });
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -334,8 +297,11 @@ void RenderViewWidget::bindScene(ZKRender::SceneModel* scene)
         }
         const bool reverse=d.lastMouse.x()<d.press.x();
         const auto hits=d.pipeline.selectionHits(*d.scene,d.filter,area,size,reverse,false);
-        if (!d.selectionOutline) d.selectionOutline=new SelectionOutline(d.input);
-        d.selectionOutline->display(area,reverse,hits.size());
+        if (!d.selectionOutline) {
+            d.selectionOutline=new ZKRender::DragOutline(d.input);
+            d.selectionOutline->setObjectName("zk.selection.outline");
+        }
+        d.selectionOutline->display(area.toAlignedRect(),reverse,hits.size());
     });
     m_impl->input->installEventFilter(this);
     auto schedule = [this] {
@@ -419,6 +385,13 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
     if (m_impl->cube && (event->type()==QEvent::MouseButtonPress ||
         event->type()==QEvent::Wheel || event->type()==QEvent::KeyPress))
         m_impl->cube->cancel();
+    if (event->type()==QEvent::FocusIn) m_impl->focusLoss.stop();
+    const bool lostFocus=event->type()==QEvent::FocusOut || event->type()==QEvent::WindowDeactivate;
+    if (lostFocus && m_impl->clicking && m_impl->pressAge.elapsed()<60 &&
+        QGuiApplication::applicationState()==Qt::ApplicationActive) {
+        if (!m_impl->focusLoss.isActive()) m_impl->focusLoss.start(60);
+        return false;
+    }
     const bool synced=sceneRevision()==m_impl->scene->revision();
     const QSize logical=m_impl->input->size();
     if (event->type()==QEvent::Resize || event->type()==QEvent::Wheel ||
@@ -508,6 +481,7 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
             if (mouse->button()!=Qt::LeftButton) m_impl->input->requestActivate();
             m_impl->clicking=!m_impl->customDrag && gesture==MouseGesture::Select && synced && isReady();
             if (m_impl->clicking) {
+                m_impl->pressAge.start();
                 m_impl->pressModifiers=mouse->modifiers();
                 m_impl->pressRevision=sceneRevision();
                 m_impl->pressCamera=viewState();
@@ -528,7 +502,7 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
                 m_impl->pipeline.dragView(pos-m_impl->lastMouse,logical.height(),gesture==MouseGesture::Orbit);
             m_impl->lastMouse=pos;
         } else if (event->type()==QEvent::MouseButtonRelease) {
-            const bool valid=m_impl->clicking && mouse->button()==Qt::LeftButton && synced &&
+            const bool valid=m_impl->clicking && !m_impl->focusLoss.isActive() && mouse->button()==Qt::LeftButton && synced &&
                 m_impl->pressRevision==sceneRevision() && isReady() && m_impl->pressCamera==viewState();
             const bool drag=m_impl->selecting ||
                 (pos-m_impl->press).manhattanLength()>=QApplication::startDragDistance();
@@ -672,7 +646,8 @@ void RenderViewWidget::configureSelectionFilter()
 {
     using namespace ZKRender;
     cancelPendingSelection();
-    QDialog dialog(this);
+    QDialog dialog(window());
+    dialog.setObjectName("zk.selection.filter");
     dialog.setWindowTitle(tr("选择过滤"));
     QFormLayout form(&dialog);
     QComboBox types,layers;
@@ -725,6 +700,7 @@ void RenderViewWidget::cancelPendingSelection()
 {
     if (QThread::currentThread()!=thread()) return;
     if (m_impl->clicking) m_impl->customDrag=false;
+    m_impl->focusLoss.stop();
     m_impl->preview.stop();
     if (m_impl->selectionOutline) m_impl->selectionOutline->hide();
     m_impl->clicking=m_impl->selecting=false;
@@ -736,7 +712,10 @@ void RenderViewWidget::beginWindowZoom()
     if (m_impl->cube) m_impl->cube->cancel();
     if (m_impl->framing) { m_impl->cancelFrame(); return; }
     cancelPendingSelection();
-    if (!m_impl->outline) m_impl->outline=new ZoomOutline(m_impl->input);
+    if (!m_impl->outline) {
+        m_impl->outline=new ZoomOutline(m_impl->input);
+        m_impl->outline->setObjectName("zk.zoom.outline");
+    }
     m_impl->previousCursor=m_impl->input->cursor();
     m_impl->clicking=false;
     m_impl->checkpoint();

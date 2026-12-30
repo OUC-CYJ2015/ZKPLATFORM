@@ -233,10 +233,13 @@ int main(int argc, char** argv)
         windowZoom->trigger();
         sendMouse(input,QEvent::MouseButtonPress,p);
         sendMouse(input,QEvent::MouseMove,p*3);
+        auto* zoomOutline=input->findChild<QWindow*>("zk.zoom.outline");
+        CHECK(zoomOutline && zoomOutline->isVisible() && !zoomOutline->mask().contains(
+            QRect(QPoint(),zoomOutline->size()).center()));
         QKeyEvent cancel(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
         QCoreApplication::sendEvent(input,&cancel);
         sendMouse(input,QEvent::MouseButtonRelease,p*3);
-        CHECK(a->cameraDiagnostics()==before);
+        CHECK(a->cameraDiagnostics()==before && !zoomOutline->isVisible());
         windowZoom->trigger();
         sendMouse(input,QEvent::MouseButtonPress,p);
         sendMouse(input,QEvent::MouseMove,p+QPointF(3,20));
@@ -509,6 +512,49 @@ int main(int argc, char** argv)
         const auto bytes = doc->historyBytes();
         const bool dirty = doc->isDirty();
         auto synced = [&] { return a->sceneRevision()==scene->revision() && b->sceneRevision()==scene->revision(); };
+        QPointer<QWindow> other;
+        for (auto* w:app.allWindows())
+            if (w!=input && w->objectName()=="zk.render.input") other=w;
+        CHECK(other);
+        // Alternate targets without activating the destination before the press.
+        for (int round=0;round<20;++round) {
+            for (bool toFirst:{false,true}) {
+                auto* dest=toFirst ? first.data() : second;
+                QWindow* target=toFirst ? input.data() : other.data();
+                CHECK(target && area->activeSubWindow()!=dest);
+                CHECK(scene->select("demo.tank") && waitFor(synced));
+                const QPoint mid=QRect(QPoint(),target->size()).center();
+                const bool drag=round<15;
+                const QPoint delta=drag ? QPoint(20,20) : QPoint();
+                sendMouse(target,QEvent::MouseButtonPress,mid+delta);
+                CHECK(area->activeSubWindow()==dest);
+                if (round==0 || round==15) {
+                    QFocusEvent out(QEvent::FocusOut), back(QEvent::FocusIn);
+                    QCoreApplication::sendEvent(target,&out);
+                    QCoreApplication::sendEvent(target,&back);
+                }
+                QPointer<QWindow> overlay;
+                if (drag) {
+                    sendMouse(target,QEvent::MouseMove,mid-delta);
+                    CHECK(waitFor([&] {
+                        overlay=target->findChild<QWindow*>("zk.selection.outline");
+                        return overlay && overlay->isVisible();
+                    }));
+                    CHECK(!overlay->mask().contains(mid-overlay->position()));
+                }
+                sendMouse(target,QEvent::MouseButtonRelease,mid-delta);
+                CHECK(!overlay || !overlay->isVisible());
+                CHECK(waitFor(synced) && scene->selectedIds().contains("demo.building"));
+                CHECK(scene->selectedIds().contains("demo.ground")==drag);
+            }
+        }
+        const auto beforeLoss=scene->revision();
+        sendMouse(input,QEvent::MouseButtonPress,center);
+        QFocusEvent loss(QEvent::FocusOut);
+        QCoreApplication::sendEvent(input,&loss);
+        pump();
+        sendMouse(input,QEvent::MouseButtonRelease,center+QPoint(60,60));
+        CHECK(scene->revision()==beforeLoss);
         CHECK(scene->select("demo.tank") && waitFor(synced));
         sendMouse(input,QEvent::MouseButtonPress,center,Qt::LeftButton,Qt::ShiftModifier);
         sendMouse(input,QEvent::MouseButtonRelease,center);
