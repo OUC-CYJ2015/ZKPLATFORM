@@ -90,6 +90,7 @@ class PluginDataScope final : public QObject, public SDK::IZKPluginContext, publ
 public:
     PluginDataScope(const QString& owner, SDK::IZKPluginContext& parentContext, PluginHostServices& services)
         : id(owner), common(parentContext), host(services) {}
+    int currentSchema() const { return schema.current; }
     void setActive(bool value) { active = value; sealed = true; }
     bool declareSchema(SDK::PluginDataDescriptor descriptor, QString* error) noexcept override;
     SDK::PluginDataStatus status(const QString& document) const noexcept override;

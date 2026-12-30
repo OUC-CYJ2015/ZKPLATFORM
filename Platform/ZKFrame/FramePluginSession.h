@@ -113,8 +113,7 @@ class FramePluginSession
             if (active != firstView) return fail(QStringLiteral("Unexpected viewport change"));
             if (view->completedFrames() <= frame) return;
             if (!manager.pause(sample, &error) || host.isRegistered(fit) || window.findChild<QAction*>(fit) || host.objectIds().size() != 100 ||
-                sampleData() != arraySnapshot || !host.undo(document) || !host.objectIds().isEmpty() ||
-                !sampleData().isEmpty() || !host.redo(document) || host.objectIds().size() != 100 ||
+                sampleData() != arraySnapshot || host.undo(document) || host.objectIds().size() != 100 ||
                 sampleData() != arraySnapshot)
                 return fail(QStringLiteral("Pause or history: ") + error);
             auto* action = window.findChild<QAction*>(QStringLiteral("zk.action.new_3d_viewport"));

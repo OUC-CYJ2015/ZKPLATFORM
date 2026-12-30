@@ -1,5 +1,6 @@
 #include "ZKDocument.h"
 #include <QJsonDocument>
+#include <QJsonArray>
 
 namespace ZKApp
 {
@@ -73,6 +74,38 @@ void ZKDocument::replay(const ProjectScene& from, const ProjectScene& to)
     m_change = describe(from,to);
 }
 
+// Both sides are checked so removing an ownership tag or replaying history
+// in reverse cannot bypass protection. Metadata is complete even for deltas.
+bool ZKDocument::permits(const Delta& delta, QString* error) const
+{
+    if (!m_activeSchemas) return true;
+    auto deny = [&](const QString& owner) {
+        if (error) *error = tr("插件未激活或数据版本过高，分区和关联对象只读 %1").arg(owner);
+        return false;
+    };
+    const auto check = [&](const ProjectScene& side, const ProjectScene& other) {
+        for (auto it = side.pluginData.begin(); it != side.pluginData.end(); ++it) {
+            const auto entry = it.value().toObject();
+            if (m_activeSchemas->value(it.key()) >= entry.value("schemaVersion").toInt()) continue;
+            if (it.value() != other.pluginData.value(it.key())) return deny(it.key());
+            if (side.objects.isEmpty() && other.objects.isEmpty()) continue;
+            const auto refs = entry.value("data").toObject().value("objectIds").toArray();
+            for (const auto& ref : refs) {
+                const auto id = ref.toString();
+                if (side.objects.contains(id) || other.objects.contains(id)) return deny(it.key());
+            }
+        }
+        for (const auto& object : side.objects) {
+            const auto owner = object.attributes.value("pluginId").toString();
+            if (!owner.isEmpty() && (!m_activeSchemas->contains(owner) ||
+                m_activeSchemas->value(owner) < side.pluginData.value(owner).toObject().value("schemaVersion").toInt()))
+                return deny(owner);
+        }
+        return true;
+    };
+    return check(delta.before,delta.after) && check(delta.after,delta.before);
+}
+
 bool ZKDocument::applyScene(const ProjectScene& next, QString* error)
 {
     if (!next.valid(error)) return false;
@@ -89,6 +122,7 @@ bool ZKDocument::applyScene(const ProjectScene& next, QString* error)
     if (delta.before.objects.isEmpty() && delta.after.objects.isEmpty() &&
         next.origin==m_scene.origin && next.crs==m_scene.crs && next.hidden==m_scene.hidden &&
         next.pluginData==m_scene.pluginData) return true;
+    if (!permits(delta,error)) return false;
     replay(delta.before,delta.after);
     record(std::move(delta));
     return true;
@@ -173,15 +207,19 @@ bool ZKDocument::commit(const ProjectEdit& edit, QString* error)
         }
         checked.unite(path);
     }
+    QSet<QString> unchanged;
     for (const auto& id : std::as_const(touched)) {
         auto it = m_scene.objects.constFind(id);
         if (it==m_scene.objects.cend()) continue;
         auto old = delta.before.objects.constFind(id);
-        if (old!=delta.before.objects.cend() && *old==*it) delta.before.objects.remove(id);
+        if (old!=delta.before.objects.cend() && *old==*it) { delta.before.objects.remove(id); unchanged.insert(id); }
         else delta.after.objects.insert(id,*it);
     }
     if (delta.before.objects.isEmpty() && delta.after.objects.isEmpty() &&
         delta.after.hidden==m_scene.hidden && delta.after.pluginData==m_scene.pluginData) return true;
+    touched.subtract(unchanged);
+    QString denial;
+    if (!permits(delta,&denial)) return rollback(denial);
     m_scene.pluginData = delta.after.pluginData;
     m_scene.hidden = delta.after.hidden;
     m_change = describe(delta.before,delta.after);
@@ -192,7 +230,7 @@ bool ZKDocument::commit(const ProjectEdit& edit, QString* error)
 void ZKDocument::record(Delta delta)
 {
     if (m_saved>m_cursor) m_saved = -1;
-    while (canRedo()) m_bytes -= m_history.takeLast().bytes;
+    while (m_cursor < m_history.size()) m_bytes -= m_history.takeLast().bytes;
     delta.bytes = weight(delta.before)+weight(delta.after)+sizeof(qint64);
     m_bytes += delta.bytes;
     m_history.append(std::move(delta));
@@ -204,7 +242,7 @@ void ZKDocument::record(Delta delta)
 void ZKDocument::trimHistory()
 {
     while (m_history.size()>100 || m_bytes>m_budget) {
-        if (canUndo()) {
+        if (m_cursor > 0) {
             m_bytes -= m_history.takeFirst().bytes;
             --m_cursor;
             if (m_saved>=0) --m_saved;

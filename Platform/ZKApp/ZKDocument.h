@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include <QObject>
+#include <optional>
 #include "ProjectEdit.h"
 #include <QString>
 #include <zkapp_global.h>
@@ -30,8 +31,8 @@ namespace ZKApp
 		void clearHistory();
 		bool updateObject(const ProjectObject& object);
 		const SceneChange& lastChange() const { return m_change; }
-		bool canUndo() const { return m_cursor > 0; }
-		bool canRedo() const { return m_cursor < m_history.size(); }
+		bool canUndo() const { return m_cursor > 0 && permits(m_history.at(m_cursor-1)); }
+		bool canRedo() const { return m_cursor < m_history.size() && permits(m_history.at(m_cursor)); }
 		bool undo();
 		bool redo();
 
@@ -49,6 +50,8 @@ namespace ZKApp
 		};
 		void writeObject(const QString& id, const ProjectObject* value);
 		void replay(const ProjectScene& from, const ProjectScene& to);
+		bool permits(const Delta& delta, QString* error = nullptr) const;
+		std::optional<QHash<QString,int>> m_activeSchemas;
 		void record(Delta delta);
 		void trimHistory();
 		ProjectScene m_scene;
@@ -84,6 +87,8 @@ namespace ZKApp
 		bool closeCurrentDocument();
 		ZKDocument* currentDocument() const;
 		bool hasDocument() const;
+		// An empty map protects every owner. Offline document tools may omit a runtime.
+		void setActivePluginSchemas(const QHash<QString,int>& schemas);
 
 	signals:
 		void documentCreated(ZKApp::ZKDocument* doc);
@@ -95,6 +100,7 @@ namespace ZKApp
 		ZKDocument* replaceDocument(const QString& name, const QString& projectId,
 		                           const QString& path, const ProjectScene& scene, const QString& revision = {});
 	private:
+		std::optional<QHash<QString,int>> m_activeSchemas;
 		ZKDocument* m_document;
 		int m_nextId;
 	};

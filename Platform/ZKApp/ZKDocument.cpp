@@ -78,6 +78,12 @@ namespace ZKApp
 		return replaceDocument(name, {}, {}, {});
 	}
 
+	void DocumentManager::setActivePluginSchemas(const QHash<QString,int>& schemas)
+	{
+		m_activeSchemas = schemas;
+		if (m_document) m_document->m_activeSchemas = schemas;
+	}
+
 	ZKDocument* DocumentManager::replaceDocument(const QString& name, const QString& projectId,
 	                                             const QString& path, const ProjectScene& scene, const QString& revision)
 	{
@@ -95,6 +101,7 @@ namespace ZKApp
 		m_document->m_filePath = path;
 		m_document->m_storageRevision = revision;
 		m_document->m_scene = scene;
+		m_document->m_activeSchemas = m_activeSchemas;
 		for (const auto& o : scene.objects)
 			if (!o.parentId.isEmpty()) m_document->m_children[o.parentId].insert(o.id);
 		emit documentCreated(m_document);

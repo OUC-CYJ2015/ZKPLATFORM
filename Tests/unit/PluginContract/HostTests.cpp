@@ -256,6 +256,75 @@ static int testPluginData()
     return 0;
 }
 
+static int testMissingOwner()
+{
+    using namespace ZKApp;
+    QTemporaryDir dir;
+    const auto source = dir.filePath("source.zkproj");
+    const auto index = dir.filePath("index.zkproj");
+    const auto copy = dir.filePath("copy.zkproj");
+    const QString owner = "com.test.missing";
+    QString error;
+    ProjectDocumentService docs;
+    ProjectScene original;
+    for (QString id : QStringList{"parent","tagged","linked","free"}) {
+        ProjectObject obj;
+        obj.name = obj.id = id;
+        obj.vertices = {{1,2,3}};
+        if (id == "tagged") {
+            obj.parentId = "parent";
+            obj.attributes.insert("pluginId",owner);
+        }
+        original.objects.insert(id,obj);
+    }
+    original.pluginData.insert(owner,QJsonObject{{"schemaVersion",3},{"extension","keep"},
+        {"data",QJsonObject{{"objectIds",QJsonArray{"linked","reserved"}},
+                           {"resources",QJsonArray{QJsonObject{{"uri","local/a"}}}}}}});
+    CHECK(docs.newProject()->applyScene(original,&error));
+    CHECK(docs.saveProjectAs(source,ProjectFormat::JsonV1,&error));
+    CommandService commands;
+    ZKRender::SceneModel scene;
+    ZKHost::FramePlugins empty(dir.filePath("absent"),docs,commands,scene);
+    CHECK(empty.start(false) && empty.manager.loadedIds().isEmpty());
+    CHECK(!docs.currentProject()->undo());
+    CHECK(docs.openProject(source,&error));
+    auto* doc = docs.currentProject();
+    auto ordinary = original.objects.value("free");
+    ordinary.name = "changed";
+    ProjectEdit mixed;
+    mixed.update(ordinary);
+    mixed.update(original.objects.value("linked"));
+    mixed.removeSubtree("parent");
+    CHECK(!doc->commit(mixed,&error) && error.contains(owner));
+    CHECK(doc->scene().objects == original.objects && !doc->isDirty() && !doc->historyBytes());
+    auto stripped = original.objects.value("tagged");
+    stripped.attributes = {};
+    CHECK(!doc->updateObject(stripped));
+    auto linked = original.objects.value("linked");
+    linked.name = "forbidden";
+    CHECK(!doc->updateObject(linked));
+    linked.id = "reserved";
+    ProjectEdit insert;
+    insert.add(linked);
+    CHECK(!doc->commit(insert,&error));
+    ProjectEdit drop;
+    drop.setPluginData(owner,{});
+    CHECK(!doc->commit(drop,&error) && !doc->applyScene(ProjectScene{},&error));
+    CHECK(doc->updateObject(ordinary) && doc->undo() && doc->redo());
+    CHECK(docs.saveProjectAs(index,ProjectFormat::IndexedV2,&error));
+    ProjectPage page;
+    CHECK(docs.readProjectPage(index,page,1,&error) && page.more && page.scene.pluginData == original.pluginData);
+    CHECK(docs.openProject(index,&error));
+    ordinary.name = "incremental";
+    CHECK(docs.currentProject()->updateObject(ordinary) && docs.saveProject(index,&error));
+    CHECK(docs.lastStoredObjects() == 1 && docs.openProject(index,&error));
+    CHECK(docs.saveProjectAs(copy,ProjectFormat::JsonV1,&error) && docs.openProject(copy,&error));
+    original.objects.insert(ordinary.id,ordinary);
+    CHECK(docs.currentProject()->scene().objects == original.objects);
+    CHECK(docs.currentProject()->scene().pluginData == original.pluginData && empty.stop());
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     const bool graphical = argc == 4 && QByteArray(argv[3]) == "--ribbon";
@@ -271,6 +340,7 @@ int main(int argc, char** argv)
     CHECK(testCommands() == 0);
     CHECK(testPluginData() == 0);
     CHECK(testMigration() == 0);
+    CHECK(testMissingOwner() == 0);
     ZKApp::ProjectDocumentService docs;
     ZKApp::CommandService commands;
     ZKRender::SceneModel scene;
@@ -425,10 +495,13 @@ int main(int argc, char** argv)
     }
     CHECK(manager.pause(id) && !commands.isRegistered(fit) && runtime.services.objectIds().size() == 100);
     CHECK(demo->scene().pluginData.value(id) == envelope);
-    CHECK(runtime.services.undo(demo->id()) && scene.objects().isEmpty() && demo->scene().pluginData.isEmpty());
+    CHECK(!demo->canUndo() && !runtime.services.undo(demo->id()) && scene.objects().size() == 100);
+    CHECK(manager.activate(id) && runtime.services.undo(demo->id()) && scene.objects().isEmpty());
+    CHECK(manager.pause(id) && !demo->canRedo() && !demo->redo());
+    CHECK(manager.activate(id));
     CHECK(runtime.services.redo(demo->id()) && demo->scene().pluginData.value(id) == envelope);
     runtime.services.bindView(QStringLiteral("second"), &second);
-    CHECK(manager.activate(id) && run(selectAll) && run(fit) && second.updates && first.updates == 2);
+    CHECK(run(selectAll) && run(fit) && second.updates && first.updates == 2);
     CHECK(run(id + ".hide_layer") && !second.equipment && first.equipment);
     CHECK(run(id + ".show_layer") && second.equipment);
     CHECK(run(remove) && scene.objects().isEmpty() && demo->scene().pluginData.isEmpty());
@@ -466,10 +539,13 @@ int main(int argc, char** argv)
     CHECK(!commands.isEnabled(upgrade) && commands.isEnabled(remove));
     CHECK(demo->undo() && commands.isEnabled(upgrade) && !demo->isDirty());
     CHECK(demo->redo() && demo->scene().pluginData.value(id) == envelope);
-    ZKApp::ProjectEdit future;
-    future.setPluginData(id, {{"schemaVersion",99},{"data",params}});
-    CHECK(demo->commit(future, &error) && !commands.isEnabled(remove) && !commands.isEnabled(upgrade));
-    CHECK(!run(remove) && run(selectAll) && demo->undo());
+    const auto highPath = temp.filePath("future.zkproj");
+    ZKApp::ProjectDocumentService writer;
+    auto high = demo->scene();
+    high.pluginData.insert(id, QJsonObject{{"schemaVersion",99},{"data",params}});
+    CHECK(!demo->applyScene(high, &error));
+    CHECK(writer.newProject()->applyScene(high, &error));
+    CHECK(writer.saveProjectAs(highPath, ZKApp::ProjectFormat::JsonV1, &error));
     CHECK(runtime.services.object("sample-pv-23", copy) && copy.attributes.value("schemaVersion") == 1);
     CHECK(copy.attributes.value("pluginId") == "com.zkun.sample" && copy.attributes.value("arrayId") == "demo-array-001");
     CHECK(run(remove) && runtime.services.objectIds() == QStringList{a.id});
@@ -495,6 +571,12 @@ int main(int argc, char** argv)
         if (bar) CHECK(!page && !action && bar->categoryPages().size() == 1 && window->actions().size() == 1);
         CHECK(manager.activate(id) && commands.isEnabled(fit) && runtime.services.objectIds().size() == 101);
     }
+    CHECK(docs.openProject(highPath, &error));
+    demo = docs.currentProject();
+    CHECK(!commands.isEnabled(remove) && !commands.isEnabled(upgrade) && !run(remove) && run(selectAll));
+    ZKApp::ProjectEdit downgrade;
+    downgrade.setPluginData(id, envelope);
+    CHECK(!demo->commit(downgrade, &error) && !demo->isDirty());
     CHECK(runtime.stop() && runtime.stop() && manager.loadedIds().isEmpty());
     CHECK(!commands.isRegistered(fit) && commands.isRegistered(QStringLiteral("host.test")));
     if (bar) CHECK(!window->findChild<QAction*>(fit) && bar->categoryPages().size() == 1 &&
