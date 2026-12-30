@@ -5,6 +5,7 @@ namespace ZKPluginRuntime::Services
 {
 // Logical IDs are independent of Qt interface IIDs. Reserved IDs do not imply availability.
 inline QString log()       { return QStringLiteral("com.zkun.platform.log"); }
+inline QString pluginData() { return QStringLiteral("com.zkun.platform.pluginData"); }
 inline QString project()   { return QStringLiteral("com.zkun.platform.project"); }
 inline QString command()   { return QStringLiteral("com.zkun.platform.command"); }
 inline QString selection() { return QStringLiteral("com.zkun.platform.selection"); }

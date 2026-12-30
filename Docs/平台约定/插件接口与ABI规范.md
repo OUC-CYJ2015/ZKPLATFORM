@@ -118,3 +118,5 @@ state、restart、code 分别按 PluginState、RestartAction、PluginError 的�
 首次调用 shutdown() 即进入终止阶段，即使某次回调拒绝关闭也不会恢复服务。解除占用后再次调用 shutdown()，已关闭项不会重复执行。终止阶段的 refresh() 只返回上一次的磁盘快照，不重新扫描或清空驻留记录。
 
 服务 ID、版本匹配、借用期限及日志接口见[插件上下文与服务访问规范](插件上下文与服务访问规范.md)。
+
+工程级数据访问采用独立的 IPluginDataService/1.0 接口。原有 IZKPluginContext 与 IProjectService 虚表保持不变。服务须从传入插件的上下文获取，详见[专业插件工程数据管理规范](专业插件工程数据管理规范.md)。平台内部 ProjectScene 和 ProjectEdit 布局已变更，须完整重编依赖它们的模块。

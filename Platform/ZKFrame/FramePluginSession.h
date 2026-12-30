@@ -21,6 +21,7 @@ class FramePluginSession
     FramePlugins runtime;
     QPointer<RenderViewWidget> view, originalView;
     QStringList executed;
+    QJsonObject arraySnapshot;
     QTimer poll;
     QString document, firstView, secondView, failure;
     enum class Stage { Create, Activate, FirstFrame, Switch, SecondFrame };
@@ -50,6 +51,12 @@ class FramePluginSession
         QObject::disconnect(watch);
         if (ok && !executed.contains(id)) executed.append(id);
         return ok;
+    }
+
+    QJsonObject sampleData() const
+    {
+        const auto* doc = window.projectDocumentService()->currentProject();
+        return doc ? doc->scene().pluginData.value(runtime.sample()).toObject() : QJsonObject{};
     }
 
     void step()
@@ -86,6 +93,15 @@ class FramePluginSession
                 poll.stop();
                 return;
             }
+            arraySnapshot = sampleData();
+            auto data = arraySnapshot.value("data").toObject();
+            const auto refs = data.value("objectIds").toArray();
+            auto remaining = host.objectIds();
+            for (const auto& ref : refs)
+                if (!remaining.removeOne(ref.toString())) return fail(QStringLiteral("Unknown or duplicate array reference"));
+            if (arraySnapshot.value("schemaVersion") != 1 || data.value("rows") != 10 ||
+                data.value("columns") != 10 || !remaining.isEmpty())
+                return fail(QStringLiteral("Missing array parameters"));
             if (window.commandService()->isEnabled(create) ||
                 !trigger(sample + QStringLiteral(".clear_selection")) || !host.selectedIds().isEmpty() ||
                 window.commandService()->isEnabled(fit) || !trigger(selectAll) || !trigger(fit))
@@ -97,8 +113,9 @@ class FramePluginSession
             if (active != firstView) return fail(QStringLiteral("Unexpected viewport change"));
             if (view->completedFrames() <= frame) return;
             if (!manager.pause(sample, &error) || host.isRegistered(fit) || window.findChild<QAction*>(fit) || host.objectIds().size() != 100 ||
-                !host.undo(document) || !host.objectIds().isEmpty() ||
-                !host.redo(document) || host.objectIds().size() != 100)
+                sampleData() != arraySnapshot || !host.undo(document) || !host.objectIds().isEmpty() ||
+                !sampleData().isEmpty() || !host.redo(document) || host.objectIds().size() != 100 ||
+                sampleData() != arraySnapshot)
                 return fail(QStringLiteral("Pause or history: ") + error);
             auto* action = window.findChild<QAction*>(QStringLiteral("zk.action.new_3d_viewport"));
             if (!action || !action->isEnabled()) return fail(QStringLiteral("No viewport action"));
@@ -123,8 +140,10 @@ class FramePluginSession
         if (active != secondView || view->completedFrames() <= frame) return;
         poll.stop();
         if (!trigger(sample + QStringLiteral(".clear_array")) || !host.objectIds().isEmpty() ||
-            !host.undo(document) || host.objectIds().size() != 100 || !host.redo(document) ||
-            !host.objectIds().isEmpty() || !host.undo(document) || host.objectIds().size() != 100)
+            !sampleData().isEmpty() || !host.undo(document) || host.objectIds().size() != 100 ||
+            sampleData() != arraySnapshot || !host.redo(document) || !host.objectIds().isEmpty() ||
+            !sampleData().isEmpty() || !host.undo(document) || host.objectIds().size() != 100 ||
+            sampleData() != arraySnapshot)
             return fail(QStringLiteral("Clear or restore failed"));
         if (!host.execute(QStringLiteral("close_project"), &error) ||
             !host.documentId().isEmpty() || !host.activeViewId().isEmpty() ||
@@ -177,6 +196,8 @@ public:
         report.insert(QStringLiteral("smokePassed"), ok);
         report.insert(QStringLiteral("executedCommands"), QJsonArray::fromStringList(executed));
         report.insert(QStringLiteral("commandsRemoved"), removed);
+        report.insert(QStringLiteral("arraySchemaVersion"), arraySnapshot.value("schemaVersion"));
+        report.insert(QStringLiteral("arrayReferences"), arraySnapshot.value("data").toObject().value("objectIds").toArray().size());
         report.insert(QStringLiteral("failure"), failure);
         report.insert(QStringLiteral("firstView"), firstView);
         report.insert(QStringLiteral("secondView"), secondView);

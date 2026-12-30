@@ -15,3 +15,4 @@
 #include <IRenderService.h>
 #include <IPluginCommands.h>
 #include <IPluginRibbon.h>
+#include <IPluginDataService.h>

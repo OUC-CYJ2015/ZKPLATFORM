@@ -95,6 +95,12 @@ bool PluginHostServices::object(const QString& id, SDK::ObjectData& out) const n
 bool PluginHostServices::commit(const QString& handle, const QVector<SDK::ObjectEdit>& edits,
                                 QString* error) noexcept
 {
+    return submit(handle, edits, error, {}, {});
+}
+
+bool PluginHostServices::submit(const QString& handle, const QVector<SDK::ObjectEdit>& edits,
+                               QString* error, const QString& owner, const QJsonObject& entry) noexcept
+{
     if (error) error->clear();
     const auto reject = [error](const QString& reason) {
         if (error) *error = reason;
@@ -102,7 +108,7 @@ bool PluginHostServices::commit(const QString& handle, const QVector<SDK::Object
     };
     auto* doc = document();
     if (!doc || doc->id() != handle) return reject(QStringLiteral("No matching document"));
-    if (edits.isEmpty()) return reject(QStringLiteral("Empty edit"));
+    if (edits.isEmpty() && owner.isEmpty()) return reject(QStringLiteral("Empty edit"));
     ZKApp::ProjectEdit batch;
     for (const auto& edit : edits) {
         const auto& o = edit.object;
@@ -119,6 +125,7 @@ bool PluginHostServices::commit(const QString& handle, const QVector<SDK::Object
         else if (edit.action == Action::Update) batch.update(value);
         else return reject(QStringLiteral("Unsupported edit"));
     }
+    if (!owner.isEmpty()) batch.setPluginData(owner, entry);
     return doc->commit(batch, error);
 }
 
@@ -197,5 +204,52 @@ bool PluginHostServices::setLayerVisible(SDK::Layer layer, bool visible) noexcep
     case SDK::Layer::Helpers: return m_layer(L::Helpers, visible);
     }
     return false;
+}
+
+QObject* PluginDataScope::service(const QString& name, int major, int minor) const noexcept
+{
+    if (!host.local()) return nullptr;
+    if (name == SDK::Services::pluginData())
+        return major == 1 && minor == 0 ? const_cast<PluginDataScope*>(this) : nullptr;
+    return common.service(name, major, minor);
+}
+
+bool PluginDataScope::read(const QString& document, SDK::PluginDataSnapshot& out, QString* error) const noexcept
+{
+    out = {};
+    if (error) error->clear();
+    auto* doc = host.document();
+    if (!doc || doc->id() != document || !active) {
+        if (error) *error = QStringLiteral("Inactive plugin or stale document");
+        return false;
+    }
+    const auto entry = doc->scene().pluginData.value(id).toObject();
+    out.schemaVersion = entry.value("schemaVersion").toInt();
+    out.data = entry.value("data").toObject();
+    return true;
+}
+
+bool PluginDataScope::commit(const QString& document, const SDK::PluginDataSnapshot& expected,
+                             const SDK::PluginDataSnapshot& next, const QVector<SDK::ObjectEdit>& edits,
+                             QString* error) noexcept
+{
+    SDK::PluginDataSnapshot current;
+    if (!read(document, current, error)) return false;
+    if (current.schemaVersion != expected.schemaVersion || current.data != expected.data) {
+        if (error) *error = QStringLiteral("Stale plugin data");
+        return false;
+    }
+    if (next.schemaVersion < 0 || (!next.schemaVersion && !next.data.isEmpty()) ||
+        (current.schemaVersion && next.schemaVersion && current.schemaVersion != next.schemaVersion)) {
+        if (error) *error = QStringLiteral("Invalid or incompatible plugin schema");
+        return false;
+    }
+    QJsonObject entry;
+    if (next.schemaVersion) {
+        entry = host.document()->scene().pluginData.value(id).toObject();
+        entry.insert("schemaVersion", next.schemaVersion);
+        entry.insert("data", next.data);
+    }
+    return host.submit(document, edits, error, id, entry);
 }
 }

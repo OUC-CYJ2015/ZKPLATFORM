@@ -3,6 +3,7 @@
 #include "ProjectSceneAdapter_p.h"
 #include <PluginContext.h>
 #include <QApplication>
+#include <QJsonArray>
 #include <ProjectDocumentService.h>
 #include <QTemporaryDir>
 #include <QToolButton>
@@ -106,6 +107,70 @@ struct View : QObject
     }
 };
 
+static int testPluginData()
+{
+    QTemporaryDir temp;
+    CHECK(temp.isValid());
+    ZKApp::ProjectDocumentService docs;
+    ZKApp::CommandService commands;
+    ZKRender::SceneModel scene;
+    ZKHost::PluginHostServices host(docs, commands, scene);
+    ServiceRegistry registry;
+    PluginContext root(registry);
+    ZKHost::PluginDataScope a("com.demo.alpha", root, host), b("com.demo.beta", root, host);
+    auto* alpha = pluginDataService(a);
+    auto* beta = pluginDataService(b);
+    CHECK(alpha && beta && alpha != beta && !pluginDataService(root));
+    CHECK(!a.service(Services::pluginData(), 1, 1) && !a.service(Services::pluginData(), 2, 0));
+    auto* doc = docs.newProject();
+    const auto handle = doc->id();
+    QString error;
+    PluginDataSnapshot out;
+    const PluginDataSnapshot first{1, {{"capacity", 12}}}, other{3, {{"name", "other"}}};
+    CHECK(!alpha->read(handle, out, &error));
+    a.setActive(true);
+    b.setActive(true);
+    CHECK(alpha->read(handle, out, &error) && !out.schemaVersion);
+    CHECK(alpha->commit(handle, {}, first, {}, &error) && doc->isDirty());
+    CHECK(beta->read(handle, out, &error) && !out.schemaVersion);
+    CHECK(beta->commit(handle, {}, other, {}, &error));
+    CHECK(!alpha->commit(handle, {}, other, {}, &error));
+    CHECK(!alpha->commit(handle, first, other, {}, &error));
+    CHECK(!alpha->commit(handle, first, {0, first.data}, {}, &error));
+    CHECK(alpha->read(handle, out, &error) && out.data == first.data);
+    CHECK(host.undo(handle) && beta->read(handle, out, &error) && !out.schemaVersion);
+    CHECK(host.redo(handle) && beta->read(handle, out, &error) && out.data == other.data);
+    ObjectData obj;
+    obj.id = "probe";
+    obj.vertices.append(Point3{1,2,3});
+    const ObjectEdit add{ObjectEdit::Action::Add, obj};
+    CHECK(!alpha->commit(handle, first, {}, {add,add}, &error));
+    CHECK(host.objectIds().isEmpty() && alpha->read(handle, out, &error) && out.data == first.data);
+    ZKApp::ProjectEdit invalid;
+    invalid.setPluginData("bad id", {{"schemaVersion",1},{"data",first.data}});
+    CHECK(!doc->commit(invalid, &error));
+    const auto path = temp.filePath("indexed.zkproj");
+    CHECK(docs.saveProjectAs(path, ZKApp::ProjectFormat::IndexedV2, &error));
+    const PluginDataSnapshot changed{1, {{"capacity", 20}}};
+    CHECK(alpha->commit(handle, first, changed, {}, &error));
+    CHECK(docs.saveProject(path, &error) && docs.lastStoredObjects() == 0);
+    ZKApp::ProjectPage page;
+    CHECK(docs.readProjectPage(path, page, 10, &error) && page.scene.pluginData == doc->scene().pluginData);
+    a.setActive(false);
+    CHECK(!alpha->commit(handle, changed, {}, {}, &error));
+    CHECK(docs.openProject(path, &error));
+    a.setActive(true);
+    CHECK(!alpha->read(handle, out, &error));
+    CHECK(alpha->read(host.documentId(), out, &error) && out.data == changed.data);
+    CHECK(beta->read(host.documentId(), out, &error) && out.data == other.data);
+    const auto json = temp.filePath("copy.zkproj");
+    CHECK(docs.saveProjectAs(json, ZKApp::ProjectFormat::JsonV1, &error));
+    CHECK(docs.openProject(json, &error));
+    CHECK(alpha->read(host.documentId(), out, &error) && out.data == changed.data);
+    CHECK(beta->read(host.documentId(), out, &error) && out.schemaVersion == 3 && out.data == other.data);
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     const bool graphical = argc == 4 && QByteArray(argv[3]) == "--ribbon";
@@ -119,6 +184,7 @@ int main(int argc, char** argv)
     } else application.reset(new QCoreApplication(argc, argv));
     auto& app = *application;
     CHECK(testCommands() == 0);
+    CHECK(testPluginData() == 0);
     ZKApp::ProjectDocumentService docs;
     ZKApp::CommandService commands;
     ZKRender::SceneModel scene;
@@ -244,6 +310,11 @@ int main(int argc, char** argv)
     CHECK(manager.activate(id, &error));
     CHECK(runtime.services.objectIds().isEmpty() && commands.isEnabled(create));
     CHECK(run(create) && !commands.isEnabled(create) && !run(create));
+    const auto envelope = demo->scene().pluginData.value(id).toObject();
+    const auto params = envelope.value("data").toObject();
+    CHECK(envelope.value("schemaVersion") == 1 && params.value("arrayId") == "demo-array-001");
+    CHECK(params.value("rows") == 10 && params.value("columns") == 10);
+    CHECK(params.value("objectIds").toArray().size() == 100);
     CHECK(run(selectAll) && run(fit));
     CHECK(scene.objects().size() == 100 && runtime.services.selectedIds().size() == 100);
     CHECK(commands.ownerOf(fit) == id && commands.isEnabled(fit));
@@ -267,13 +338,14 @@ int main(int argc, char** argv)
         CHECK(!window->findChild<QAction*>(fit)->isEnabled());
     }
     CHECK(manager.pause(id) && !commands.isRegistered(fit) && runtime.services.objectIds().size() == 100);
-    CHECK(runtime.services.undo(demo->id()) && scene.objects().isEmpty());
-    CHECK(runtime.services.redo(demo->id()));
+    CHECK(demo->scene().pluginData.value(id) == envelope);
+    CHECK(runtime.services.undo(demo->id()) && scene.objects().isEmpty() && demo->scene().pluginData.isEmpty());
+    CHECK(runtime.services.redo(demo->id()) && demo->scene().pluginData.value(id) == envelope);
     runtime.services.bindView(QStringLiteral("second"), &second);
     CHECK(manager.activate(id) && run(selectAll) && run(fit) && second.updates && first.updates == 2);
     CHECK(run(id + ".hide_layer") && !second.equipment && first.equipment);
     CHECK(run(id + ".show_layer") && second.equipment);
-    CHECK(run(remove) && scene.objects().isEmpty());
+    CHECK(run(remove) && scene.objects().isEmpty() && demo->scene().pluginData.isEmpty());
     CHECK(runtime.services.undo(demo->id()) && scene.objects().size() == 100);
     CHECK(runtime.services.redo(demo->id()) && scene.objects().isEmpty());
     CHECK(runtime.services.undo(demo->id()));
@@ -290,6 +362,7 @@ int main(int argc, char** argv)
     scene.clear();
     CHECK(docs.openProject(path, &error));
     demo = docs.currentProject();
+    CHECK(demo->scene().pluginData.value(id) == envelope);
     CHECK(ProjectSceneAdapter::present(demo->scene(), scene));
     QObject::connect(demo, &ZKApp::ZKDocument::sceneChanged, &scene, [&] {
         ProjectSceneAdapter::present(demo->scene(), scene, &demo->lastChange());
@@ -302,6 +375,7 @@ int main(int argc, char** argv)
     copy.attributes["schemaVersion"] = 2;
     CHECK(runtime.services.commit(demo->id(), {{Action::Update, copy}}, &error));
     CHECK(run(remove) && runtime.services.objectIds().size() == 2 && !commands.isEnabled(create));
+    CHECK(demo->scene().pluginData.value(id).toObject()["data"].toObject()["objectIds"].toArray().size() == 1);
     CHECK(runtime.services.object(copy.id, copy) && copy.attributes.value("schemaVersion") == 2);
     CHECK(runtime.services.undo(demo->id()) && runtime.services.undo(demo->id()) && run(selectAll));
     CHECK(runtime.services.selectedIds().size() == 100);

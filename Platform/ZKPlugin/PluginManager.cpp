@@ -15,6 +15,7 @@ struct PluginManager::Impl
     QString root, build;
     IZKPluginContext& context;
     ICommandHost* commands = nullptr;
+    IPluginScopeHost* scopes = nullptr;
     ZKPluginRegistry registry;
     PluginCatalog disk;
     QMap<QString, std::shared_ptr<PluginLoader>> loaders;
@@ -75,7 +76,7 @@ struct PluginManager::Impl
                 auto* entry = loader->load(build, &reason);
                 if (!entry)
                     return fail(key, QStringLiteral("load"), PluginError::LoadFailed, error, key + QStringLiteral(": ") + reason);
-                if (!entry->initialize(context, &reason))
+                if (!entry->initialize(scopes ? scopes->contextFor(key) : context, &reason))
                     return fail(key, QStringLiteral("initialize"), PluginError::CallbackRejected, error, key + QStringLiteral(": initialize failed: ") + reason);
                 if (!registry.registerPlugin(loader->source().manifest.descriptor)) {
                     entry->shutdown();
@@ -96,6 +97,7 @@ struct PluginManager::Impl
                     return fail(key, QStringLiteral("activate"), PluginError::CallbackRejected, error, key + QStringLiteral(": activate failed: ") + reason);
                 }
                 registry.setPluginState(key, PluginState::Active);
+                if (scopes) scopes->setActive(key, true);
                 if (provider) commands->enable(key);
                 record(key, QStringLiteral("activate"));
             }
@@ -117,7 +119,9 @@ struct PluginManager::Impl
         QString reason;
         if (commands && !commands->suspend(id))
             return fail(id, QStringLiteral("pause"), PluginError::InUse, error, id + QStringLiteral(": command busy"));
+        if (scopes) scopes->setActive(id, false);
         if (!entries.value(id)->deactivate(&reason)) {
+            if (scopes) scopes->setActive(id, true);
             if (commands) commands->enable(id);
             return fail(id, QStringLiteral("pause"), PluginError::CallbackRejected, error, id + QStringLiteral(": deactivate failed: ") + reason);
         }
@@ -134,6 +138,10 @@ PluginManager::PluginManager(const QString& root, const QString& buildId, IZKPlu
 PluginManager::PluginManager(const QString& root, const QString& buildId, IZKPluginContext& context,
                              ICommandHost& commands)
     : PluginManager(root, buildId, context) { d->commands = &commands; }
+
+PluginManager::PluginManager(const QString& root, const QString& buildId, IZKPluginContext& context,
+                             ICommandHost& commands, IPluginScopeHost& scopes)
+    : PluginManager(root, buildId, context, commands) { d->scopes = &scopes; }
 
 PluginManager::~PluginManager()
 {

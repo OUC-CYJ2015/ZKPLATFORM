@@ -11,6 +11,7 @@ ProjectScene metadata(const ProjectScene& scene)
     result.origin = scene.origin;
     result.crs = scene.crs;
     result.hidden = scene.hidden;
+    result.pluginData = scene.pluginData;
     return result;
 }
 
@@ -18,6 +19,8 @@ ProjectScene metadata(const ProjectScene& scene)
 qint64 weight(const ProjectScene& part)
 {
     qint64 bytes = sizeof(ProjectScene) + 2*part.crs.size() + 64*part.hidden.size();
+    if (!part.pluginData.isEmpty())
+        bytes += 2*QJsonDocument(part.pluginData).toJson(QJsonDocument::Compact).size();
     for (const auto& o : part.objects) {
         bytes += sizeof(ProjectObject) + sizeof(QString) + 128;
         bytes += 2*(2*o.id.size()+o.name.size()+o.parentId.size()+o.type.size()+o.color.size());
@@ -66,6 +69,7 @@ void ZKDocument::replay(const ProjectScene& from, const ProjectScene& to)
     m_scene.origin = to.origin;
     m_scene.crs = to.crs;
     m_scene.hidden = to.hidden;
+    m_scene.pluginData = to.pluginData;
     m_change = describe(from,to);
 }
 
@@ -83,7 +87,8 @@ bool ZKDocument::applyScene(const ProjectScene& next, QString* error)
             delta.after.objects.insert(o.id,o);
     }
     if (delta.before.objects.isEmpty() && delta.after.objects.isEmpty() &&
-        next.origin==m_scene.origin && next.crs==m_scene.crs && next.hidden==m_scene.hidden) return true;
+        next.origin==m_scene.origin && next.crs==m_scene.crs && next.hidden==m_scene.hidden &&
+        next.pluginData==m_scene.pluginData) return true;
     replay(delta.before,delta.after);
     record(std::move(delta));
     return true;
@@ -135,6 +140,13 @@ bool ZKDocument::commit(const ProjectEdit& edit, QString* error)
                 pending.append(m_children.value(id).values());
                 writeObject(id,nullptr);
             }
+        } else if (auto data = std::get_if<ProjectEdit::PluginData>(&op)) {
+            if (data->entry.isEmpty()) delta.after.pluginData.remove(data->owner);
+            else {
+                if (!ProjectScene::validPluginData({{data->owner, data->entry}}))
+                    return rollback(tr("无效插件数据 %1").arg(data->owner));
+                delta.after.pluginData.insert(data->owner, data->entry);
+            }
         } else {
             const auto& l = std::get<ProjectEdit::Layer>(op);
             if (l.layer<ProjectLayer::Terrain || l.layer>ProjectLayer::Helpers)
@@ -169,7 +181,8 @@ bool ZKDocument::commit(const ProjectEdit& edit, QString* error)
         else delta.after.objects.insert(id,*it);
     }
     if (delta.before.objects.isEmpty() && delta.after.objects.isEmpty() &&
-        delta.after.hidden==m_scene.hidden) return true;
+        delta.after.hidden==m_scene.hidden && delta.after.pluginData==m_scene.pluginData) return true;
+    m_scene.pluginData = delta.after.pluginData;
     m_scene.hidden = delta.after.hidden;
     m_change = describe(delta.before,delta.after);
     record(std::move(delta));

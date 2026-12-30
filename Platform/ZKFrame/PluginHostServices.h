@@ -1,5 +1,6 @@
 #pragma once
 #include <ICommandService.h>
+#include <IPluginDataService.h>
 #include <IRenderService.h>
 #include <ISelectionService.h>
 #include <ServiceRegistry.h>
@@ -61,6 +62,9 @@ public:
     }
 
 private:
+    friend class PluginDataScope;
+    bool submit(const QString& handle, const QVector<SDK::ObjectEdit>& edits, QString* error,
+                const QString& owner, const QJsonObject& entry) noexcept;
     bool local() const noexcept;
     ZKApp::ZKDocument* document() const noexcept;
     QPointer<ZKApp::DocumentManager> m_documents;
@@ -71,5 +75,25 @@ private:
     std::function<bool()> m_ready, m_refresh;
     std::function<bool(bool)> m_fit;
     std::function<bool(ZKRender::SceneLayer, bool)> m_layer;
+};
+
+class PluginDataScope final : public QObject, public SDK::IZKPluginContext, public SDK::IPluginDataService
+{
+    Q_OBJECT
+    Q_INTERFACES(ZKPluginRuntime::IPluginDataService)
+    const QString id;
+    SDK::IZKPluginContext& common;
+    PluginHostServices& host;
+    bool active = false;
+public:
+    PluginDataScope(const QString& owner, SDK::IZKPluginContext& parentContext, PluginHostServices& services)
+        : id(owner), common(parentContext), host(services) {}
+    void setActive(bool value) { active = value; }
+    QString owner() const noexcept override { return id; }
+    QObject* service(const QString& name, int major, int minor) const noexcept override;
+    bool read(const QString& document, SDK::PluginDataSnapshot& out, QString* error) const noexcept override;
+    bool commit(const QString& document, const SDK::PluginDataSnapshot& expected,
+                const SDK::PluginDataSnapshot& next, const QVector<SDK::ObjectEdit>& edits,
+                QString* error) noexcept override;
 };
 }

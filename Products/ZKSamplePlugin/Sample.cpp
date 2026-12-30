@@ -1,4 +1,6 @@
 #include <QSet>
+#include <QJsonArray>
+#include <IPluginDataService.h>
 #include <ICommandService.h>
 #include <IPluginCommands.h>
 #include <IPluginRibbon.h>
@@ -42,24 +44,31 @@ class Sample final : public QObject, public IZKPlugin, public IPluginCommands, p
         return ids;
     }
 
-    static bool create(IProjectService& project, QString* error)
+    bool create(IProjectService& project, QString* error)
     {
         const auto document = project.documentId();
+        constexpr int rows = 10, columns = 10;
+        constexpr double width = 2, height = 1, depth = 0.12, pitchX = 2.4, pitchY = 1.5;
+        QJsonArray ids;
         QVector<ObjectEdit> batch;
-        for (int i = 0; i < 100; ++i) {
+        for (int i = 0; i < rows * columns; ++i) {
             ObjectData panel;
             panel.id = panelId(i);
+            ids.append(panel.id);
             panel.name = QStringLiteral("PV %1").arg(i + 1);
             panel.attributes = ownership();
             panel.geometry = Geometry::Box;
-            panel.vertices = {{2.4 * (i % 10), 1.5 * (i / 10), 0.5}};
-            panel.size = {2, 1, 0.12};
+            panel.vertices = {{pitchX * (i % columns), pitchY * (i / columns), 0.5}};
+            panel.size = {width, height, depth};
             batch.append({ObjectEdit::Action::Add, panel});
         }
-        return project.commit(document, batch, error);
+        const QJsonObject data{{"arrayId", ownership().value("arrayId")}, {"rows", rows}, {"columns", columns},
+            {"moduleSize", QJsonArray{width, height, depth}}, {"pitch", QJsonArray{pitchX, pitchY}},
+            {"objectIds", ids}};
+        return pluginDataService(*context)->commit(document, {}, {1, data}, batch, error);
     }
 
-    static bool removeArray(IProjectService& project, QString* error)
+    bool removeArray(IProjectService& project, QString* error)
     {
         const auto document = project.documentId();
         const auto ids = components(project);
@@ -79,7 +88,22 @@ class Sample final : public QObject, public IZKPlugin, public IPluginCommands, p
                 batch.append({ObjectEdit::Action::RemoveSubtree, item});
             }
         }
-        return !batch.isEmpty() && project.commit(document, batch, error);
+        auto* service = pluginDataService(*context);
+        PluginDataSnapshot current;
+        if (batch.isEmpty() || !service->read(document, current, error)) return false;
+        PluginDataSnapshot next;
+        if (current.schemaVersion) {
+            if (current.schemaVersion != 1 || current.data.value("arrayId") != ownership().value("arrayId") ||
+                !current.data.value("objectIds").isArray()) return false;
+            QJsonArray remaining;
+            for (const auto& ref : current.data.value("objectIds").toArray())
+                if (!targets.contains(ref.toString())) remaining.append(ref);
+            if (!remaining.isEmpty()) {
+                next = current;
+                next.data.insert("objectIds", remaining);
+            }
+        }
+        return service->commit(document, current, next, batch, error);
     }
 
 public:
@@ -108,6 +132,12 @@ public:
         if (!context) return false;
         auto& project = *projectService(*context);
         if (project.documentId().isEmpty() || renderService(*context)->activeViewId().isEmpty()) return false;
+        if (key == "create_array" || key == "clear_array") {
+            PluginDataSnapshot current;
+            if (!pluginDataService(*context)->read(project.documentId(), current, nullptr)) return false;
+            if (current.schemaVersion && (key == "create_array" || current.schemaVersion != 1 ||
+                current.data.value("arrayId") != ownership().value("arrayId"))) return false;
+        }
         if (key == "create_array") {
             ObjectData existing;
             for (int i = 0; i < 100; ++i)
@@ -136,7 +166,7 @@ public:
 
     bool initialize(IZKPluginContext& host, QString* error) noexcept override
     {
-        if (!projectService(host) || !commandService(host) || !selectionService(host) || !renderService(host)) {
+        if (!pluginDataService(host) || !projectService(host) || !commandService(host) || !selectionService(host) || !renderService(host)) {
             if (error) *error = QStringLiteral("Missing host services");
             return false;
         }

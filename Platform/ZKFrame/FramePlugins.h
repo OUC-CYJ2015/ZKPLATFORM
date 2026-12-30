@@ -8,7 +8,7 @@
 
 namespace ZKHost
 {
-class FramePlugins
+class FramePlugins : private SDK::IPluginScopeHost
 {
     SDK::ServiceRegistry registry;
     SDK::LogService log;
@@ -17,12 +17,22 @@ class FramePlugins
     bool stopped = false;
 public:
     PluginHostServices services;
+private:
+    QMap<QString, std::shared_ptr<PluginDataScope>> scopes;
+    SDK::IZKPluginContext& contextFor(const QString& id) override
+    {
+        auto& scope = scopes[id];
+        if (!scope) scope = std::make_shared<PluginDataScope>(id, context, services);
+        return *scope;
+    }
+    void setActive(const QString& id, bool active) override { scopes.value(id)->setActive(active); }
+public:
     SDK::PluginManager manager;
     static QString sample() { return QStringLiteral("com.zkun.sample"); }
 
     FramePlugins(const QString& root, ZKApp::DocumentManager& docs,
                  ZKApp::CommandService& commands, ZKRender::SceneModel& scene, FrameRibbon* ui = nullptr)
-        : commandHost(commands, ui), services(docs, commands, scene), manager(root, QStringLiteral(ZK_HOST_ID), context, commandHost) {}
+        : commandHost(commands, ui), services(docs, commands, scene), manager(root, QStringLiteral(ZK_HOST_ID), context, commandHost, *this) {}
 
     bool start(bool demo)
     {

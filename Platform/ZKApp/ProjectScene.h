@@ -55,6 +55,8 @@ struct ZKAPP_EXPORT ProjectScene
     ProjectPoint origin;
     QMap<QString,ProjectObject> objects;
     QSet<ProjectLayer> hidden;
+    QJsonObject pluginData;
+    static bool validPluginData(const QJsonObject& namespaces);
     ProjectPoint local(ProjectPoint world) const { return world - origin; }
     ProjectPoint world(ProjectPoint localPoint) const { return localPoint + origin; }
     bool canUpdate(const ProjectObject& object) const;

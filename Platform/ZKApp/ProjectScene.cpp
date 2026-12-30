@@ -71,9 +71,21 @@ bool ProjectScene::canUpdate(const ProjectObject& object) const
     return current!=objects.cend() && current->parentId==object.parentId && validGeometry(*this,object);
 }
 
+bool ProjectScene::validPluginData(const QJsonObject& namespaces)
+{
+    static const QRegularExpression id(QStringLiteral(R"(\A[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+\z)"));
+    for (auto it = namespaces.begin(); it != namespaces.end(); ++it) {
+        const auto entry = it.value().toObject();
+        if (!id.match(it.key()).hasMatch() || entry.value("schemaVersion").toInt() <= 0 ||
+            !entry.value("data").isObject() || !validJson(entry)) return false;
+    }
+    return true;
+}
+
 bool ProjectScene::valid(QString* error) const
 {
     auto fail = [error](QString msg) { if (error) *error = msg; return false; };
+    if (!validPluginData(pluginData)) return fail(QStringLiteral("插件工程数据无效"));
     if (!finitePoint(origin) || crs.trimmed().isEmpty()) return fail(QStringLiteral("工程坐标系或原点无效"));
     for (auto l : hidden) if (!validLayer(l)) return fail(QStringLiteral("未知图层"));
     QSet<QString> checked;

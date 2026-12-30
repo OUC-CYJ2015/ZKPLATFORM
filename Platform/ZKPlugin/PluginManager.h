@@ -6,6 +6,16 @@
 namespace ZKPluginRuntime
 {
 class ICommandHost;
+
+// Host-owned scopes outlive the manager. Never publish the factory as a service.
+class IPluginScopeHost
+{
+public:
+    virtual IZKPluginContext& contextFor(const QString& manifestId) = 0;
+    virtual void setActive(const QString& manifestId, bool active) = 0;
+protected:
+    virtual ~IPluginScopeHost() = default;
+};
 enum class RestartAction { None, Update, Remove };
 
 struct PluginStatus
@@ -23,6 +33,8 @@ class ZKPLUGIN_EXPORT PluginManager
 public:
     PluginManager(const QString& trustedRoot, const QString& buildId, IZKPluginContext& context);
     PluginManager(const QString& trustedRoot, const QString& buildId, IZKPluginContext& context, ICommandHost& commands);
+    PluginManager(const QString& trustedRoot, const QString& buildId, IZKPluginContext& context,
+                  ICommandHost& commands, IPluginScopeHost& scopes);
     ~PluginManager();
     PluginCatalog refresh();
     QJsonObject diagnostics() const;

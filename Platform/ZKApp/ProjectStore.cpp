@@ -148,7 +148,7 @@ QByteArray header(const ZKDocument& doc, const QString& revision)
     for (auto layer : scene.hidden) hidden.append(int(layer));
     return QJsonDocument(QJsonObject{{"schema","zkplatform.project"},{"version",2},{"unit","m"},
         {"id",doc.projectId()},{"name",doc.name()},{"revision",revision},{"count",qint64(scene.objects.size())},
-        {"crs",scene.crs},{"origin",QJsonArray{p.x,p.y,p.z}},{"hidden",hidden}}).toJson(QJsonDocument::Compact);
+        {"crs",scene.crs},{"origin",QJsonArray{p.x,p.y,p.z}},{"hidden",hidden},{"pluginData",scene.pluginData}}).toJson(QJsonDocument::Compact);
 }
 
 bool readHeader(const QSqlDatabase& db, ProjectPage& page)
@@ -166,6 +166,9 @@ bool readHeader(const QSqlDatabase& db, ProjectPage& page)
     page.revision = j["revision"].toString();
     page.name = j["name"].toString();
     page.total = j["count"].toInteger(-1);
+    if (j.contains("pluginData") && !j["pluginData"].isObject()) return false;
+    page.scene.pluginData = j["pluginData"].toObject();
+    if (!ProjectScene::validPluginData(page.scene.pluginData)) return false;
     page.scene.crs = j["crs"].toString();
     page.scene.origin = {origin.at(0).toDouble(),origin.at(1).toDouble(),origin.at(2).toDouble()};
     for (const auto& v : j["hidden"].toArray()) {

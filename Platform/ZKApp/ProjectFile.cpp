@@ -43,7 +43,7 @@ QJsonObject encode(const ZKDocument& doc)
     }
     return {{"schema",schema},{"version",1},{"id",doc.projectId()},{"name",doc.name()},
             {"crs",scene.crs},{"unit","m"},{"origin",xyz(scene.origin)},
-            {"hiddenLayers",hidden},{"objects",objects}};
+            {"hiddenLayers",hidden},{"objects",objects},{"pluginData",scene.pluginData}};
 }
 
 bool decode(const QJsonObject& root, ProjectScene& scene)
@@ -51,6 +51,8 @@ bool decode(const QJsonObject& root, ProjectScene& scene)
     if (QUuid(root["id"].toString()).isNull() || !root["name"].isString() ||
         root["unit"].toString()!="m" || !point(root["origin"],scene.origin) ||
         !root["objects"].isArray() || !root["hiddenLayers"].isArray()) return false;
+    if (root.contains("pluginData") && !root["pluginData"].isObject()) return false;
+    scene.pluginData = root["pluginData"].toObject();
     scene.crs = root["crs"].toString();
     for (const auto& v : root["hiddenLayers"].toArray()) {
         const auto layer = layers.indexOf(v.toString());
