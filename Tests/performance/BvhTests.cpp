@@ -1,3 +1,4 @@
+#include "Selection_p.h"
 #include "RectangleSelection_p.h"
 #include "SceneBatch_p.h"
 #include "BenchmarkScene.h"
@@ -69,7 +70,7 @@ static int volumeScale(int count)
     const double selectionMs=timer.elapsed();
     timer.start();
     CHECK(scene.sync(model,layers) && scene.highlight && !scene.rebuilt &&
-          scene.selectedIds.size()==count && scene.selectedBounds.valid());
+          scene.highlightCount==count && scene.selectedBounds.valid());
     const auto highlightMs=timer.elapsed();
     CHECK(scene.selectionResolveMs>=0 && scene.tintBuildMs>=0 && scene.tintBoundsMs>=0);
     std::printf("profile count=%d resolveMs=%.3f tintBuildMs=%.3f tintBoundsMs=%.3f\n",
@@ -78,6 +79,26 @@ static int volumeScale(int count)
     std::printf("volume count=%d samples=100 previewP95=%.4f releaseP95=%.4f fullPreviewMs=%.3f fullQueryMs=%.3f hits=%lld\n",
         count,timer.data["previewMs"].toObject()["p95"].toDouble(),
         timer.data["releaseMs"].toObject()["p95"].toDouble(),fullPreview,fullMs,static_cast<long long>(full.size()));
+    std::printf("blocks mode=%d full=%lld cached=%lld rebuilt=%lld newBytes=%llu\n",
+                int(scene.blockTint),static_cast<long long>(scene.fullTintBlocks),
+                static_cast<long long>(scene.cachedTintBlocks),static_cast<long long>(scene.rebuiltTintBlocks),
+                static_cast<unsigned long long>(scene.tintBytes));
+    if (scene.blockTint) CHECK(scene.fullTintBlocks>0 && !scene.rebuiltTintBlocks && !scene.tintBytes);
+    const auto bounds=scene.selectedBounds;
+    CHECK(bounds.valid());
+    for (int i=0;i<2;++i) {
+        timer.start();
+        CHECK(selectHit(model,"0",Qt::ControlModifier) && scene.sync(model,layers));
+        const auto elapsed=timer.elapsed();
+        CHECK(scene.highlightCount==count-1+i && scene.rebuilt==0);
+        if (scene.blockTint) CHECK(scene.rebuiltTintBlocks<=1 && scene.cachedTintBlocks>0);
+        CHECK(bounds.min==scene.selectedBounds.min && bounds.max==scene.selectedBounds.max);
+        std::printf("toggle count=%d add=%d ms=%.3f cached=%lld rebuilt=%lld bytes=%llu\n",count,i,elapsed,
+                    static_cast<long long>(scene.cachedTintBlocks),static_cast<long long>(scene.rebuiltTintBlocks),
+                    static_cast<unsigned long long>(scene.tintBytes));
+    }
+    CHECK(model.select("0") && scene.sync(model,layers) && scene.highlightCount==1);
+    CHECK(model.select({}) && scene.sync(model,layers) && !scene.highlight);
     std::fflush(stdout);
     return 0;
 }
@@ -127,9 +148,26 @@ static int changes(bool instancing)
     CHECK(model.setSelection({"mesh","a","z"}) && scene.sync(model,layers));
     CHECK(scene.highlight==tint && scene.selected=="mesh");
     CHECK(layers.setVisible(SceneLayer::Terrain,false) && scene.sync(model,layers));
-    CHECK(scene.selectedIds.size()==2 && scene.selected=="a" && scene.highlight!=tint);
+    CHECK(scene.highlightCount==2 && scene.selected=="a" && scene.highlight!=tint);
     CHECK(layers.setVisible(SceneLayer::Terrain,true) && scene.sync(model,layers));
-    CHECK(scene.selectedIds.size()==3 && scene.selected=="mesh");
+    CHECK(scene.highlightCount==3 && scene.selected=="mesh");
+    // The same selection must frame the same geometry on both paths.
+    ChunkScene reference;
+    reference.blockTint=false;
+    reference.instancing=instancing;
+    CHECK(reference.sync(model,layers));
+    CHECK(reference.selectedBounds.min==scene.selectedBounds.min &&
+          reference.selectedBounds.max==scene.selectedBounds.max);
+    CHECK(model.setSelection(model.objects().keys()));
+    for (int i=0;i<20;++i) {
+        const QString id=i%4==0 || i%4==2 ? "a" : "mesh";
+        CHECK(selectHit(model,id,Qt::ControlModifier));
+        CHECK(scene.sync(model,layers) && reference.sync(model,layers));
+        CHECK(scene.highlightCount==reference.highlightCount && scene.selected==reference.selected);
+        CHECK(scene.selectedBounds.min==reference.selectedBounds.min &&
+              scene.selectedBounds.max==reference.selectedBounds.max);
+        if (i%4==3) CHECK(model.selectedIds().last()=="mesh" && scene.highlightCount==5);
+    }
     auto previous = scene.index;
     CHECK(model.select("a") && scene.sync(model,layers) && scene.index==previous);
     twin.vertices[0].setX(12);

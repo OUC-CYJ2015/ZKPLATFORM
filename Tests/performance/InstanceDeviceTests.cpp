@@ -81,9 +81,15 @@ int main(int argc, char** argv) try
     producer.instancing = true;
     producer.pool = chunks.pool = makeGeometryPool(device);
     auto prepare = [&](vsg::ref_ptr<vsg::Group> uploads) { compiler->compile(uploads); return true; };
-    for (int step=0;step<3;++step) {
+    for (int step=0;step<(visibility ? 6 : 3);++step) {
         if (step==1) { a.color=Qt::blue; a.rotation=QQuaternion::fromAxisAndAngle(0,0,1,90); CHECK(model.update(a)); }
         if (step==2) CHECK(model.select(b.id));
+        if (step==3) CHECK(model.setSelection(model.objects().keys()));
+        if (step==4) {
+            chunks.pool.reset();
+            chunks.instancing=false;
+        }
+        if (step==5) CHECK(model.select({}));
         if (step==0) CHECK(producer.sync(model,layers,prepare));
         CHECK(chunks.sync(model,layers,prepare));
         if (step==0) {
@@ -92,18 +98,24 @@ int main(int argc, char** argv) try
         }
         const auto gpuStats = chunks.bufferStats(id);
         CHECK(gpuStats.missing==0);
-        CHECK(gpuStats.ranges==chunks.stats().payload()+(step==2 ? 56 : 0));
+        if (step<=2) CHECK(gpuStats.ranges==chunks.stats().payload()+(step==2 ? 56 : 0));
+        if ((step==3 || step==4) && chunks.blockTint) {
+            CHECK(chunks.fullTintBlocks==2 && !chunks.tintBytes && !chunks.rebuiltTintBlocks);
+            CHECK(gpuStats.ranges==chunks.stats().payload());
+        }
         CHECK(gpuStats.reserved>=gpuStats.ranges && gpuStats.buffers>=gpuStats.reserved);
         CHECK(gpuStats.allocations>=gpuStats.buffers);
         std::printf("ranges=%llu reserved=%llu buffers=%llu pools=%llu\n",gpuStats.ranges,gpuStats.reserved,gpuStats.buffers,gpuStats.allocations);
         const auto block = chunks.blocks.value(model.grid().locations.value(a.id)).presentation;
         CHECK(block);
-        auto* state = block->children.front()->cast<vsg::StateGroup>();
-        CHECK(state);
-        auto* commands = state->children.front()->cast<vsg::Commands>();
-        CHECK(commands && commands->children.size()==2);
-        auto* draw = commands->children.back()->cast<vsg::VertexDraw>();
-        CHECK(draw && draw->instanceCount==2);
+        if (chunks.instancing) {
+            auto* state = block->children.front()->cast<vsg::StateGroup>();
+            CHECK(state);
+            auto* commands = state->children.front()->cast<vsg::Commands>();
+            CHECK(commands && commands->children.size()==2);
+            auto* draw = commands->children.back()->cast<vsg::VertexDraw>();
+            CHECK(draw && draw->instanceCount==2);
+        }
         auto camera = vsg::Camera::create(vsg::Perspective::create(36.86989765,1.,.1,200.),
             vsg::LookAt::create(vsg::dvec3(1.,0.,3.5),vsg::dvec3(1.,0.,.5),vsg::dvec3(0.,1.,0.)),
             vsg::ViewportState::create(VkExtent2D{side,side}));
@@ -134,7 +146,10 @@ int main(int argc, char** argv) try
                 if (quality && step!=1) sky->accept(*traversal);
                 display->accept(*traversal);
             } else {
-                if (chunks.highlight) render(*chunks.highlight);
+                if (chunks.highlight) {
+                    if (chunks.blockTint) render(*chunks.tints.cbegin()->graph);
+                    else render(*chunks.highlight);
+                }
                 render(*block);
             }
             vkCmdEndRenderPass(cb);
@@ -180,6 +195,12 @@ int main(int argc, char** argv) try
         memory->unmap();
         std::printf("step=%d left=%s right=%s gap=%s\n",step,qPrintable(left.name()),qPrintable(right.name()),qPrintable(gap.name()));
         if (visibility) {
+            if (step==3 || step==4) {
+                CHECK(display->stats.blocks==1 && display->stats.culled==0);
+                CHECK(left.red()>150 && left.green()>120 && left.blue()<20);
+                CHECK(right.red()>150 && right.green()>120 && right.blue()<20);
+                continue;
+            }
             CHECK(display->stats.blocks==2 && display->stats.culled==1);
             CHECK(display->stats.reduced==uint64_t(step==0));
             CHECK(display->stats.vertices==uint64_t(step==0 ? 192 : 576));
@@ -188,7 +209,7 @@ int main(int argc, char** argv) try
         if (quality && step!=1) CHECK(gap.blue()>gap.red() && gap.red()>0);
         else CHECK(gap==QColor(Qt::black));
         CHECK(step==0 ? (left.red()>150 && !left.blue()) : (left.blue()>150 && !left.red()));
-        CHECK(step<2 ? (right.green()>150 && !right.red()) : (right.red()>150 && right.green()>120 && right.blue()<20));
+        CHECK(step!=2 ? (right.green()>150 && !right.red()) : (right.red()>150 && right.green()>120 && right.blue()<20));
     }
     if (argc==2 && QByteArray(argv[1])=="--sharing") {
         for (bool mixed : {false,true}) {

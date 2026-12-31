@@ -1,3 +1,4 @@
+#include "Selection_p.h"
 #include "BenchmarkScene.h"
 #include "IRenderViewService.h"
 #include "RenderViewWidget.h"
@@ -368,6 +369,22 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
         require(info.value("highlightReady").toBool() && info.value("builtBlocks").toInt(-1)==0 &&
                 info.value("highlightCount").toInt()==selection.size(),"incomplete highlight or base rebuild");
         const int highlighted=sample("yellowAll",[&](int n){return n>before;});
+        if (info.value("blockTint").toBool()) {
+            require(info.value("fullTintBlocks").toInt()>0 &&
+                    info.value("rebuiltTintBlocks").toInt(-1)==0 &&
+                    info.value("tintBytes").toDouble(-1)==0,"full tint copied geometry");
+        }
+        for (int i=0;i<2;++i) {
+            m.start();
+            require(selectHit(*model,"0",Qt::ControlModifier),"toggle center");
+            refresh(0);
+            m.finish(i ? "addOne" : "removeOne");
+            const auto change=views.first()->sceneDiagnostics();
+            m.data[i ? "addOneView" : "removeOneView"]=change;
+            require(change.value("highlightCount").toInt()==selection.size()-1+i,"toggle count");
+            if (change.value("blockTint").toBool())
+                require(change.value("rebuiltTintBlocks").toInt(2)<=1,"unrelated block rebuilt");
+        }
         m.start();
         require(model->select("0"),"restore single selection");
         refresh(0);

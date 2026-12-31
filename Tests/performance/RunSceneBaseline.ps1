@@ -132,6 +132,11 @@ foreach ($n in $Counts) {
         gridBuildMs=$result.gridBuildMs; incrementalEditMs=$result.incrementalEditMs
         rebuiltBlocks=$result.rebuiltBlocks; reusedBlocks=$result.reusedBlocks
         selectionMs=$result.selectionMs; hideMs=$result.hideMs; chunkHitP95=$result.chunkHitMs.p95
+        blockTint=$result.highlightView.blockTint; fullTintBlocks=$result.highlightView.fullTintBlocks
+        cachedTintBlocks=$result.highlightView.cachedTintBlocks; rebuiltTintBlocks=$result.highlightView.rebuiltTintBlocks
+        tintBytes=$result.highlightView.tintBytes; removeOneMs=$result.removeOneMs; addOneMs=$result.addOneMs
+        removeCached=$result.removeOneView.cachedTintBlocks; removeRebuilt=$result.removeOneView.rebuiltTintBlocks
+        removeTintBytes=$result.removeOneView.tintBytes; addRebuilt=$result.addOneView.rebuiltTintBlocks
         sampleSource=$result.sampleSource; selectionListMs=$result.selectionListMs
         selectionCommitMs=$result.selectionCommitMs; revisionWaitMs=$result.revisionWaitMs
         confirmFrameAfterSelectionMs=$result.confirmHighlightFrameMs
