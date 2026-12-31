@@ -102,7 +102,8 @@ foreach ($n in $Counts) {
     if ($StartupPair -and $result.warm.perView) { $warm = $result.warm.perView[0] }
     if ($StartupPair -and $status -eq 'pass' -and (!$warm -or $result.warm.centerId -cne '0')) { $status='missing-warm' }
     if ($HighlightAll -and $status -eq 'pass' -and
-        (!$result.highlightView.highlightReady -or $result.highlightView.highlightCount -ne $n -or
+        (!$result.yellowAllConfirmed -or !$result.yellowRestoredConfirmed -or
+         !$result.highlightView.highlightReady -or $result.highlightView.highlightCount -ne $n -or
          $result.yellowAll -le $result.yellowBefore -or $result.yellowAll -le $result.yellowRestored)) {
         $status='invalid-highlight'
     }
@@ -131,6 +132,12 @@ foreach ($n in $Counts) {
         gridBuildMs=$result.gridBuildMs; incrementalEditMs=$result.incrementalEditMs
         rebuiltBlocks=$result.rebuiltBlocks; reusedBlocks=$result.reusedBlocks
         selectionMs=$result.selectionMs; hideMs=$result.hideMs; chunkHitP95=$result.chunkHitMs.p95
+        sampleSource=$result.sampleSource; selectionListMs=$result.selectionListMs
+        selectionCommitMs=$result.selectionCommitMs; revisionWaitMs=$result.revisionWaitMs
+        confirmFrameAfterSelectionMs=$result.confirmHighlightFrameMs
+        selectionResolveMs=$result.highlightView.selectionResolveMs; tintBuildMs=$result.highlightView.tintBuildMs
+        tintBoundsMs=$result.highlightView.tintBoundsMs; fenceWaitMs=$result.highlightView.fenceWaitMs
+        submitMs=$result.highlightView.submitMs; presentMs=$result.highlightView.presentMs
         highlightAllMs=$result.highlightAllAndRedrawMs; restoreSingleMs=$result.restoreSingleAndRedrawMs
         highlightCount=$result.highlightView.highlightCount; highlightCpuMs=$result.highlightView.sceneCpuMs
         highlightTransferMs=$result.highlightView.compileTransferMs

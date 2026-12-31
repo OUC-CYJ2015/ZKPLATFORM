@@ -17,6 +17,8 @@
 #include <cstdio>
 #include <stdexcept>
 #include "Metrics.h"
+#include "HighlightProbe.h"
+#include <QPointer>
 
 using namespace ZKRender;
 using namespace Benchmark;
@@ -306,38 +308,74 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
     refresh(0);
     m.finish("selectAndRedraw");
     if (highlightAll) {
-        auto yellowPixels=[&] {
-            const auto image=host.screen()->grabWindow(host.winId()).toImage();
-            require(!image.isNull(),"cannot capture benchmark window");
-            int yellow=0;
-            for (int y=0;y<image.height();++y)
-                for (int x=0;x<image.width();++x) {
-                    const auto c=image.pixelColor(x,y);
-                    if (c.red()>90 && c.green()>65 && c.red()>c.green() && c.green()>2*c.blue()) ++yellow;
-                }
-            return yellow;
+        QPointer<QWindow> input;
+        for (auto* window:QApplication::allWindows()) {
+            if (window->objectName()!="zk.render.input" || !window->isExposed()) continue;
+            require(!input,"ambiguous viewport");
+            input=window;
+        }
+        require(input,"missing exposed viewport");
+        host.raise();
+        host.activateWindow();
+        waitUntil([]{return QGuiApplication::applicationState()==Qt::ApplicationActive;});
+#ifdef Q_OS_WIN
+        m.data["sampleSource"]="desktop-bitblt";
+#else
+        m.data["sampleSource"]="desktop-qt";
+#endif
+        QRect bounds;
+        auto sample=[&](const QString& phase,auto acceptable) {
+            QElapsedTimer elapsed;
+            elapsed.start();
+            QJsonArray history;
+            SampleWindow recent;
+            do {
+                QCoreApplication::processEvents(QEventLoop::AllEvents,5);
+                QThread::msleep(32);
+                require(input,"viewport destroyed");
+                const auto image=desktopSample(*input,bounds);
+                const int pixels=yellowPixels(image);
+                m.data["sampleRect"]=QJsonArray{bounds.x(),bounds.y(),bounds.width(),bounds.height()};
+                m.data["sampleSize"]=QJsonArray{image.width(),image.height()};
+                history.append(pixels);
+                m.data[phase+"Samples"]=history;
+                recent.append(pixels);
+                if (recent.accepts(acceptable)) break;
+            } while (elapsed.elapsed()<2000 || recent.count<3);
+            const int median=recent.median();
+            m.data[phase+"Confirmed"]=recent.accepts(acceptable);
+            m.data[phase+"SampleMs"]=elapsed.nsecsElapsed()/1.e6;
+            m.data[phase]=median;
+            return median;
         };
-        const int before=yellowPixels();
+        const int before=sample("yellowBefore",[](int){return true;});
+        m.start();
         const auto selection=model->objects().keys();
+        m.finish("selectionList");
         m.start();
         require(model->setSelection(selection),"select all");
-        refresh(0);
-        m.finish("highlightAllAndRedraw");
+        const double selectionMs=m.elapsed();
+        waitUntil([&]{return views.front()->sceneRevision()==model->revision();});
+        const double syncedMs=m.elapsed();
+        cycle();
+        const double total=m.elapsed();
+        m.data["highlightAllAndRedrawMs"]=total;
+        m.data["selectionCommitMs"]=selectionMs;
+        m.data["revisionWaitMs"]=syncedMs-selectionMs;
+        m.data["confirmHighlightFrameMs"]=total-syncedMs;
         const auto info=views.first()->sceneDiagnostics();
         m.data["highlightView"]=info;
-        require(info.value("highlightReady").toBool() &&
-                info.value("highlightCount").toInt()==selection.size(),"incomplete highlight");
-        const int highlighted=yellowPixels();
-        m.data["yellowBefore"]=before;
-        m.data["yellowAll"]=highlighted;
-        require(highlighted>before,"no visible highlight increase");
+        require(info.value("highlightReady").toBool() && info.value("builtBlocks").toInt(-1)==0 &&
+                info.value("highlightCount").toInt()==selection.size(),"incomplete highlight or base rebuild");
+        const int highlighted=sample("yellowAll",[&](int n){return n>before;});
         m.start();
         require(model->select("0"),"restore single selection");
         refresh(0);
         m.finish("restoreSingleAndRedraw");
-        const int restored=yellowPixels();
-        m.data["yellowRestored"]=restored;
-        require(restored<highlighted,"highlight remained after restore");
+        m.data["restoreView"]=views.front()->sceneDiagnostics();
+        const int restored=sample("yellowRestored",[&](int n){return n<highlighted || highlighted<=before;});
+        require(highlighted>before && m.data["yellowAllConfirmed"].toBool(),"no stable visible highlight increase");
+        require(restored<highlighted && m.data["yellowRestoredConfirmed"].toBool(),"highlight remained after restore");
     }
     edit.visible=false;
     m.start();

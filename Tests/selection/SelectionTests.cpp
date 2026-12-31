@@ -1,4 +1,5 @@
 #include "DragOutline_p.h"
+#include "../performance/HighlightProbe.h"
 #include "SelectionFixture.h"
 #include "RectangleSelection_p.h"
 #include "SceneSelection_p.h"
@@ -10,6 +11,25 @@ using namespace ZKRender;
 int main(int argc,char** argv)
 {
     QApplication app(argc,argv);
+    {
+        QImage pixels(100,100,QImage::Format_RGB32);
+        pixels.fill(QColor(113,195,221));
+        CHECK(Benchmark::yellowPixels(pixels)==0);
+        for (int i=0;i<3493;++i) pixels.setPixelColor(i%100,i/100,QColor(255,191,12));
+        CHECK(Benchmark::yellowPixels(pixels)==3493);
+        Benchmark::SampleWindow samples;
+        auto positive=[](int n){ return n>0; };
+        for (int i=0;i<97;++i) samples.append(0);
+        CHECK(!samples.accepts(positive));
+        samples.append(3493);
+        samples.append(3494);
+        CHECK(!samples.accepts(positive));
+        samples.append(3492);
+        CHECK(samples.accepts(positive) && samples.median()==3493);
+        for (int i=0;i<3;++i) samples.append(0);
+        CHECK(samples.accepts([](int n){return n<3493;}) && samples.median()==0);
+        std::puts("desktop sample classifier: 97 zeros rejected, 0 -> 3493 -> 0 passed");
+    }
     {
         QWindow host;
         host.resize(800,600);

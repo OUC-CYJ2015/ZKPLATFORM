@@ -68,6 +68,7 @@ struct ChunkScene
     vsg::ref_ptr<vsg::Group> highlight;
     quint64 highlightDraws=0, highlightVertices=0;
     bool allHighlighted=false;
+    double selectionResolveMs=0, tintBuildMs=0, tintBoundsMs=0;
     std::shared_ptr<InstanceLibrary> library;
     std::shared_ptr<const BlockIndex> index;
     bool bvh = qgetenv("ZK_RENDER_BVH") != "0";

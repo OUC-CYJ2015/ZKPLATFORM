@@ -870,6 +870,8 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
 
     // Resolve each selected ID once. Keep the caller's primary even when
     // rendering a dense selection in map order for locality.
+    QElapsedTimer stage;
+    stage.start();
     OrderedObjects picked;
     const auto& selection=model.selectedIds();
     picked.reserve(selection.size());
@@ -888,6 +890,7 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
             if (it!=model.objects().cend()) include(*it);
         }
     }
+    next.selectionResolveMs=stage.nsecsElapsed()/1.e6;
     if (!picked.empty()) {
         for (const auto& id:selection)
             if (next.selectedIds.contains(id)) { next.selected=id; break; }
@@ -898,8 +901,10 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
             next.highlight=highlight;
             next.selectedBounds=selectedBounds;
         } else {
+            stage.start();
             const auto tint=buildRange(model,layers,pipeline.get(),&next.selectedIds,
                                        true,next.library.get(),&picked);
+            next.tintBuildMs=stage.nsecsElapsed()/1.e6;
             next.highlight=tint.graph;
             if (!tint.ends.empty()) {
                 ++next.highlightDraws;
@@ -910,6 +915,7 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
                 next.highlightVertices+=entry.second.positions->size()*entry.second.ids.size();
             }
             if (next.highlight) {
+                stage.start();
                 // Avoid generating shaded vertex/color arrays just to measure bounds.
                 auto add=[&](const V& p) { next.selectedBounds.add(vsg::dvec3(p.x(),p.y(),p.z())); };
                 for (const auto* o:picked) {
@@ -921,6 +927,7 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
                         visitTriangles(*o,[&](const V& a,const V& b,const V& c) { add(a); add(b); add(c); });
                     }
                 }
+                next.tintBoundsMs=stage.nsecsElapsed()/1.e6;
                 uploads->addChild(next.highlight);
             }
         }

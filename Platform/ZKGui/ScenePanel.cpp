@@ -3,6 +3,8 @@
 #include "ProjectSceneAdapter_p.h"
 #include "ProjectDocumentService.h"
 #include <QAction>
+#include <QElapsedTimer>
+#include <QDebug>
 #include <QMenu>
 #include <QMessageBox>
 #include <QSignalBlocker>
@@ -214,13 +216,22 @@ void ZKMainWindow::syncScenePanel()
     m_dirtyItems.clear();
     auto* selected = m_sceneItems.value(model->selectedId());
     for (auto* layer : layers) if (!layer->childCount()) delete layer;
+    QElapsedTimer timing;
+    timing.start();
     ZKGuiSelection::mirror(*m_documentTree,m_sceneItems,model->selectedIds());
     if (selected) {
         group->setExpanded(true);
         selected->parent()->setExpanded(true);
         m_documentTree->scrollToItem(selected);
     } else if (auto* sub = currentViewport()) highlightActiveViewportInDocumentTree(sub);
+    const auto treeNs=timing.nsecsElapsed();
     showSceneProperties();
+    if (qEnvironmentVariableIntValue("ZK_SELECTION_PROFILE")==1) {
+        qInfo("selection-ui revision=%llu count=%lld treeMs=%.3f propertiesMs=%.3f",
+              static_cast<unsigned long long>(model->revision()),
+              static_cast<long long>(model->selectedIds().size()),treeNs/1.e6,
+              (timing.nsecsElapsed()-treeNs)/1.e6);
+    }
 }
 
 void ZKMainWindow::showSceneProperties()

@@ -71,6 +71,9 @@ static int volumeScale(int count)
     CHECK(scene.sync(model,layers) && scene.highlight && !scene.rebuilt &&
           scene.selectedIds.size()==count && scene.selectedBounds.valid());
     const auto highlightMs=timer.elapsed();
+    CHECK(scene.selectionResolveMs>=0 && scene.tintBuildMs>=0 && scene.tintBoundsMs>=0);
+    std::printf("profile count=%d resolveMs=%.3f tintBuildMs=%.3f tintBoundsMs=%.3f\n",
+                count,scene.selectionResolveMs,scene.tintBuildMs,scene.tintBoundsMs);
     std::printf("highlight count=%d selectionMs=%.3f cpuSyncMs=%.3f\n",count,selectionMs,highlightMs);
     std::printf("volume count=%d samples=100 previewP95=%.4f releaseP95=%.4f fullPreviewMs=%.3f fullQueryMs=%.3f hits=%lld\n",
         count,timer.data["previewMs"].toObject()["p95"].toDouble(),
