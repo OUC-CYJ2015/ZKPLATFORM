@@ -4,6 +4,8 @@
 #include <QCollator>
 #include <QSignalBlocker>
 #include <QTreeWidget>
+#include <QTimer>
+#include <algorithm>
 
 namespace ZKGuiSelection
 {
@@ -60,26 +62,52 @@ inline void mirror(QTreeWidget& tree, const QHash<QString,QTreeWidgetItem*>& ite
         font.setBold(true);
         current->setFont(0,font);
     }
-    QItemSelection ranges;
-    for (const auto& id : ids) {
-        auto* item = items.value(id);
+    // Model order defines the primary; visual row order defines contiguous
+    // ranges. Numeric object names and lexical IDs often have different orders.
+    QHash<QTreeWidgetItem*,QVector<int>> rows;
+    for (const auto& id:ids) {
+        auto* item=items.value(id);
         if (!item || item->isDisabled()) continue;
-        const auto index = tree.indexFromItem(item);
-        if (!ranges.isEmpty() && ranges.last().parent()==index.parent() &&
-            ranges.last().bottom()+1==index.row())
-            ranges.last()=QItemSelectionRange(ranges.last().topLeft(),index);
-        else ranges.select(index,index);
+        const auto index=tree.indexFromItem(item);
+        if (index.isValid()) rows[item->parent()].append(index.row());
     }
+    QItemSelection ranges;
+    for (auto it=rows.begin();it!=rows.end();++it) {
+        auto& indices=it.value();
+        std::sort(indices.begin(),indices.end());
+        const auto parent=it.key() ? tree.indexFromItem(it.key()) : QModelIndex{};
+        for (qsizetype i=0;i<indices.size();) {
+            const int first=indices[i];
+            while (++i<indices.size() && indices[i]==indices[i-1]+1) {}
+            ranges.select(tree.model()->index(first,0,parent),tree.model()->index(indices[i-1],0,parent));
+        }
+    }
+    auto* target=items.value(primary);
+    if (target || (!previous.isEmpty() && tree.currentItem()==items.value(previous)))
+        tree.setCurrentItem(target,0,QItemSelectionModel::NoUpdate);
     tree.selectionModel()->select(ranges,QItemSelectionModel::ClearAndSelect);
-    if (auto* primary = items.value(ids.value(0)))
-        tree.setCurrentItem(primary,0,QItemSelectionModel::NoUpdate);
 }
 
 inline void bind(QTreeWidget* tree, ZKRender::SceneModel* model,
                  const QHash<QString,QTreeWidgetItem*>& items, int role)
 {
     auto* input = new ZKGuiSelection::TreeInput(tree);
-    auto choose = [tree,model,&items,role](QTreeWidgetItem* item, Qt::KeyboardModifiers mods) {
+    // Qt may change highlight without itemClicked (right click, keyboard,
+    // blank area). Reconcile after native handling, using the latest scene.
+    auto* reconcile=new QTimer(tree);
+    reconcile->setSingleShot(true);
+    QObject::connect(tree,&QTreeWidget::itemSelectionChanged,reconcile,[reconcile] { reconcile->start(0); });
+    QObject::connect(reconcile,&QTimer::timeout,model,[tree,model,&items,role] {
+        if (model->selectedIds().isEmpty()) {
+            bool object=false;
+            for (auto* row:tree->selectedItems())
+                if (!row->data(0,role).toString().isEmpty()) { object=true; break; }
+            if (!object) return;
+        }
+        mirror(*tree,items,model->selectedIds());
+    });
+    auto choose = [tree,model,&items,role,reconcile](QTreeWidgetItem* item, Qt::KeyboardModifiers mods) {
+        reconcile->stop();
         const auto id = item->data(0,role).toString();
         if (id.isEmpty() && model->selectedIds().isEmpty()) return;
         if (!id.isEmpty() && model->visible(id)) ZKRender::selectHit(*model,id,mods);

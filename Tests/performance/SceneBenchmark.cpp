@@ -11,6 +11,8 @@
 #include <QTimer>
 #include <QMouseEvent>
 #include <QWindow>
+#include <QScreen>
+#include <QPixmap>
 #include <vsg/core/Exception.h>
 #include <cstdio>
 #include <stdexcept>
@@ -115,7 +117,7 @@ void waitUntil(const std::function<bool()>& done)
     }
 }
 
-void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples, bool startupOnly = false, int reopen = 0, bool visibility = false, bool motion = false)
+void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples, bool startupOnly = false, int reopen = 0, bool visibility = false, bool motion = false, bool highlightAll = false)
 {
     m.data["instancing"] = qgetenv("ZK_RENDER_INSTANCING")!="0";
     QWidget host;
@@ -303,6 +305,40 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
     require(model->select("0"),"select");
     refresh(0);
     m.finish("selectAndRedraw");
+    if (highlightAll) {
+        auto yellowPixels=[&] {
+            const auto image=host.screen()->grabWindow(host.winId()).toImage();
+            require(!image.isNull(),"cannot capture benchmark window");
+            int yellow=0;
+            for (int y=0;y<image.height();++y)
+                for (int x=0;x<image.width();++x) {
+                    const auto c=image.pixelColor(x,y);
+                    if (c.red()>90 && c.green()>65 && c.red()>c.green() && c.green()>2*c.blue()) ++yellow;
+                }
+            return yellow;
+        };
+        const int before=yellowPixels();
+        const auto selection=model->objects().keys();
+        m.start();
+        require(model->setSelection(selection),"select all");
+        refresh(0);
+        m.finish("highlightAllAndRedraw");
+        const auto info=views.first()->sceneDiagnostics();
+        m.data["highlightView"]=info;
+        require(info.value("highlightReady").toBool() &&
+                info.value("highlightCount").toInt()==selection.size(),"incomplete highlight");
+        const int highlighted=yellowPixels();
+        m.data["yellowBefore"]=before;
+        m.data["yellowAll"]=highlighted;
+        require(highlighted>before,"no visible highlight increase");
+        m.start();
+        require(model->select("0"),"restore single selection");
+        refresh(0);
+        m.finish("restoreSingleAndRedraw");
+        const int restored=yellowPixels();
+        m.data["yellowRestored"]=restored;
+        require(restored<highlighted,"highlight remained after restore");
+    }
     edit.visible=false;
     m.start();
     require(model->update(edit),"hide");
@@ -341,6 +377,7 @@ int run(QCoreApplication& app, Metrics& m)
     parser.addOption({"samples","Pick repetitions","n","20"});
     parser.addOption({"frames","Redraw cycles","n","120"});
     parser.addOption({"stress","Allow more than 100000 objects"});
+    parser.addOption({"highlight-all","Measure full selection and verify highlight on screen"});
     parser.addOption({"motion","Time 40 synthetic mouse moves, waiting for camera and frame per move"});
     parser.addOption({"visibility","Compare home, right-drag zoom and home again"});
     parser.addOption({"startup-pair","Measure first and recreated viewport on one service"});
@@ -369,6 +406,9 @@ int run(QCoreApplication& app, Metrics& m)
     m.finish("register");
     input.clear();
     const bool motion = parser.isSet("motion");
+    const bool highlightAll=parser.isSet("highlight-all");
+    require(!highlightAll || (views==1 && count>1 && !parser.isSet("startup-pair") &&
+            !parser.isSet("visibility") && !motion),"highlight-all needs one normal viewport and multiple objects");
     const bool visibility = parser.isSet("visibility") || motion;
     require(!motion || count>=100000,"motion needs at least 100000 objects");
     require(!visibility || (views==1 && !parser.isSet("startup-pair")),"visibility needs one viewport");
@@ -380,7 +420,7 @@ int run(QCoreApplication& app, Metrics& m)
         windowed(warm,*service,1,frames,samples,true);
         require(m.data["gpu"]==warm.data["gpu"] && m.data["dpr"]==warm.data["dpr"],"startup pair mismatch");
         m.data["warm"] = warm.data;
-    } else if (views) windowed(m,*service,views,frames,samples,false,reopen,visibility,motion);
+    } else if (views) windowed(m,*service,views,frames,samples,false,reopen,visibility,motion,highlightAll);
     else cpu(m,*model,count,samples);
     return 0;
 }

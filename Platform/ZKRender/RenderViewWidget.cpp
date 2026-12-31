@@ -19,6 +19,7 @@
 #include <QFormLayout>
 #include <QPainter>
 #include <QEvent>
+#include <QScreen>
 #include <QApplication>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -213,6 +214,10 @@ RenderViewWidget::RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContex
     auto* window = new ViewportWindow(m_impl->pipeline.viewer(), traits);
     window->setObjectName(QStringLiteral("zk.render.input"));
     m_impl->input = window;
+    connect(window,&QWindow::screenChanged,this,[this](QScreen*) {
+        cancelPendingSelection();
+        m_impl->cancelFrame();
+    });
     QWidget* container = QWidget::createWindowContainer(window, this);
     // Avoid focus transfers between containers during simultaneous top-level shows.
     container->setFocusPolicy(Qt::NoFocus);
@@ -344,6 +349,8 @@ QJsonObject RenderViewWidget::sceneDiagnostics() const
             {"targetSamples",ZKRender::policy(level).samples},{"lodPixels",ZKRender::policy(level).lodPixels},
             {"atmosphere",isLayerVisible(ZKRender::SceneLayer::Atmosphere)},
             {"shadowTriangles",p.shadowTriangles()},
+            {"highlightCount",double(scene.selectedIds.size())},
+            {"highlightReady",bool(scene.highlight) && scene.selectedBounds.valid()},
             {"culling",display && display->culling},{"lod",display && display->detail},
             {"displayBlocks",double(stats.blocks)},{"culledBlocks",double(stats.culled)},
             {"lodBlocks",double(stats.reduced)},{"submittedDraws",double(stats.draws)},
@@ -393,6 +400,12 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
         if (!m_impl->focusLoss.isActive()) m_impl->focusLoss.start(60);
         return false;
     }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    if (event->type()==QEvent::DevicePixelRatioChange) {
+        cancelPendingSelection();
+        m_impl->cancelFrame();
+    }
+#endif
     const bool synced=sceneRevision()==m_impl->scene->revision();
     const QSize logical=m_impl->input->size();
     if (event->type()==QEvent::Resize || event->type()==QEvent::Wheel ||

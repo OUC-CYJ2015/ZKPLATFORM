@@ -300,6 +300,11 @@ static int testMissingOwner()
     auto* doc = docs.currentProject();
     auto ordinary = original.objects.value("free");
     ordinary.name = "changed";
+    ProjectEdit removeProtected;
+    removeProtected.removeSubtree("tagged");
+    error.clear();
+    CHECK(!doc->commit(removeProtected,&error) && error.contains(owner));
+    CHECK(doc->scene().objects==original.objects && !doc->isDirty() && !doc->historyBytes());
     ProjectEdit mixed;
     mixed.update(ordinary);
     mixed.update(original.objects.value("linked"));

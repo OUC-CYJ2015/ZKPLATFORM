@@ -1,6 +1,7 @@
 #include "SceneGrid_p.h"
 #include <QThread>
 #include <cmath>
+#include <utility>
 
 namespace ZKRender
 {
@@ -163,13 +164,27 @@ bool SceneModel::select(const QString& id)
 bool SceneModel::setSelection(const QStringList& ids)
 {
     if (QThread::currentThread() != thread()) return false;
-    QStringList next = ids;
-    next.removeDuplicates();
-    for (const auto& id : next)
-        if (!visible(id)) return false;
-    if (next == m_selection) return true;
-    m_selection = next;
-    publish();
+    if (ids==m_selection) return true;
+    // Full-volume results already follow map order. Verify every key and
+    // visibility in one pass without a hash set or per-ID map search.
+    bool orderedAll=ids.size()==m_objects.size();
+    if (orderedAll) {
+        qsizetype i=0;
+        for (const auto& o:std::as_const(m_objects)) {
+            if (o.id!=ids.at(i++) || !o.visible || !layerVisible(o.layer)) { orderedAll=false; break; }
+        }
+    }
+    QStringList next=ids;
+    if (!orderedAll) {
+        next.removeDuplicates();
+        for (const auto& id:std::as_const(next))
+            if (!visible(id)) return false;
+        if (next==m_selection) return true;
+    }
+    m_selection=next;
+    m_selected=m_selection.value(0);
+    ++m_revision;
+    emit changed();
     return true;
 }
 

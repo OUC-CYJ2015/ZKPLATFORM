@@ -471,6 +471,17 @@ vsg::ref_ptr<SceneDisplay> ChunkScene::display(vsg::ref_ptr<vsg::Camera> camera,
 {
     auto result = SceneDisplay::create(camera,cull,lod);
     if (root) result->addChild(root);
+    // A complete tint already contains every visible primitive. Keep the
+    // base graph resident for picking and restore, but do not draw it twice.
+    if (allHighlighted && highlight) {
+        SceneDisplay::Block block;
+        block.box=selectedBounds;
+        block.full=highlight;
+        block.draws=highlightDraws;
+        block.vertices=highlightVertices;
+        result->blocks.push_back(std::move(block));
+        return result;
+    }
     result->highlight = highlight;
     result->blocks.reserve(blocks.size());
     result->visible.reserve(blocks.size()+1);
@@ -857,30 +868,58 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
         }
     }
 
-    for (const auto& id : model.selectedIds()) {
-        const auto owner = grid.locations.constFind(id);
-        if (owner != grid.locations.cend() && next.blocks.contains(owner.value())) {
-            if (next.selected.isEmpty()) next.selected = id;
-            next.selectedIds.insert(id);
+    // Resolve each selected ID once. Keep the caller's primary even when
+    // rendering a dense selection in map order for locality.
+    OrderedObjects picked;
+    const auto& selection=model.selectedIds();
+    picked.reserve(selection.size());
+    next.selectedIds.reserve(selection.size());
+    auto include=[&](const SceneObject& o) {
+        if (!layers.visible(o.layer)) return;
+        next.selectedIds.insert(o.id);
+        picked.push_back(&o);
+    };
+    // SceneModel guarantees unique, globally visible IDs.
+    if (!selection.isEmpty() && selection.size()==model.objects().size()) {
+        for (const auto& o:model.objects()) include(o);
+    } else {
+        for (const auto& id:selection) {
+            const auto it=model.objects().constFind(id);
+            if (it!=model.objects().cend()) include(*it);
         }
     }
-    if (!next.selectedIds.isEmpty()) {
-        const auto owner = grid.locations.value(next.selected);
-        auto old = blocks.constFind(owner);
-        if (compatible && next.selectedIds.size() == 1 && selectedIds == next.selectedIds &&
-            old != blocks.cend() && old->version == grid.cells.value(owner).version) {
-            next.highlight = highlight;
-            next.selectedBounds = selectedBounds;
+    if (!picked.empty()) {
+        for (const auto& id:selection)
+            if (next.selectedIds.contains(id)) { next.selected=id; break; }
+        next.allHighlighted=next.selectedIds.size()==model.objects().size();
+        if (compatible && !next.rebuilt && selectedIds==next.selectedIds) {
+            next.highlightDraws=highlightDraws;
+            next.highlightVertices=highlightVertices;
+            next.highlight=highlight;
+            next.selectedBounds=selectedBounds;
         } else {
-            const auto picked = buildRange(model, layers, pipeline.get(), &next.selectedIds,
-                                           true, next.library.get());
-            next.highlight = picked.graph;
+            const auto tint=buildRange(model,layers,pipeline.get(),&next.selectedIds,
+                                       true,next.library.get(),&picked);
+            next.highlight=tint.graph;
+            if (!tint.ends.empty()) {
+                ++next.highlightDraws;
+                next.highlightVertices=tint.ends.rbegin()->first;
+            }
+            if (tint.instances) for (const auto& entry:tint.instances->streams) {
+                ++next.highlightDraws;
+                next.highlightVertices+=entry.second.positions->size()*entry.second.ids.size();
+            }
             if (next.highlight) {
-                // Frame actual geometry, including mixed regular and instanced objects.
-                for (const auto& id : std::as_const(next.selectedIds)) {
-                    Mesh mesh;
-                    mesh.append(*model.objects().constFind(id), true);
-                    for (const auto& p : mesh.positions) next.selectedBounds.add(p);
+                // Avoid generating shaded vertex/color arrays just to measure bounds.
+                auto add=[&](const V& p) { next.selectedBounds.add(vsg::dvec3(p.x(),p.y(),p.z())); };
+                for (const auto* o:picked) {
+                    if (o->primitive==Primitive::Box && o->rotation.isIdentity()) {
+                        const auto half=o->size*.5f;
+                        add(o->vertices.front()-half);
+                        add(o->vertices.front()+half);
+                    } else {
+                        visitTriangles(*o,[&](const V& a,const V& b,const V& c) { add(a); add(b); add(c); });
+                    }
                 }
                 uploads->addChild(next.highlight);
             }

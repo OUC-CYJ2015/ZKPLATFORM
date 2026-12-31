@@ -64,6 +64,14 @@ static int volumeScale(int count)
     const auto full=scene.selectVolume(model,layers,{},matrix,QRectF(0,0,1000,1000),size,true,false,false);
     const double fullMs=timer.elapsed();
     CHECK(full==model.objects().keys());
+    timer.start();
+    CHECK(model.setSelection(full));
+    const double selectionMs=timer.elapsed();
+    timer.start();
+    CHECK(scene.sync(model,layers) && scene.highlight && !scene.rebuilt &&
+          scene.selectedIds.size()==count && scene.selectedBounds.valid());
+    const auto highlightMs=timer.elapsed();
+    std::printf("highlight count=%d selectionMs=%.3f cpuSyncMs=%.3f\n",count,selectionMs,highlightMs);
     std::printf("volume count=%d samples=100 previewP95=%.4f releaseP95=%.4f fullPreviewMs=%.3f fullQueryMs=%.3f hits=%lld\n",
         count,timer.data["previewMs"].toObject()["p95"].toDouble(),
         timer.data["releaseMs"].toObject()["p95"].toDouble(),fullPreview,fullMs,static_cast<long long>(full.size()));
@@ -110,6 +118,15 @@ static int changes(bool instancing)
         return ids==expected;
     };
     CHECK(same());
+    CHECK(model.setSelection({"z","a","mesh"}) && scene.sync(model,layers));
+    auto tint=scene.highlight;
+    CHECK(tint && scene.selectedBounds.valid() && scene.selected=="z");
+    CHECK(model.setSelection({"mesh","a","z"}) && scene.sync(model,layers));
+    CHECK(scene.highlight==tint && scene.selected=="mesh");
+    CHECK(layers.setVisible(SceneLayer::Terrain,false) && scene.sync(model,layers));
+    CHECK(scene.selectedIds.size()==2 && scene.selected=="a" && scene.highlight!=tint);
+    CHECK(layers.setVisible(SceneLayer::Terrain,true) && scene.sync(model,layers));
+    CHECK(scene.selectedIds.size()==3 && scene.selected=="mesh");
     auto previous = scene.index;
     CHECK(model.select("a") && scene.sync(model,layers) && scene.index==previous);
     twin.vertices[0].setX(12);

@@ -585,6 +585,13 @@ int main(int argc, char** argv)
         CHECK(waitFor([&]{return synced() && tree->currentItem()==item && tree->selectedItems().size()==1;}));
         const auto beforeDrag=scene->revision();
         const QPoint lo=center-QPoint(20,20), hi=center+QPoint(20,20);
+        // Exercise the screen-change cancellation hook even on a single monitor.
+        sendMouse(input,QEvent::MouseButtonPress,hi);
+        sendMouse(input,QEvent::MouseMove,lo);
+        CHECK(QMetaObject::invokeMethod(input.data(),"screenChanged",Qt::DirectConnection,
+                                        Q_ARG(QScreen*,input->screen())));
+        sendMouse(input,QEvent::MouseButtonRelease,lo);
+        CHECK(scene->revision()==beforeDrag);
         sendMouse(input,QEvent::MouseButtonPress,lo);
         sendMouse(input,QEvent::MouseMove,hi);
         QCoreApplication::sendEvent(input,&escape);

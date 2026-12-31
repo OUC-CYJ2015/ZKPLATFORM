@@ -11,10 +11,14 @@ param(
     [string]$OutputIndex,
     [switch]$StartupPair,
     [switch]$Stress,
+    [switch]$HighlightAll,
     [switch]$NoGpuCounters
 )
 $ErrorActionPreference = 'Stop'
 if ($StartupPair -and ($Views.Count -ne 1 -or $Views[0] -ne 1)) { throw 'StartupPair requires -Views 1' }
+if ($HighlightAll -and ($StartupPair -or $Views.Count -ne 1 -or $Views[0] -ne 1 -or $Counts -contains 1)) {
+    throw 'HighlightAll requires -Views 1, at least two objects and no StartupPair'
+}
 $Build = (Resolve-Path -LiteralPath $Build).Path
 $exe = (Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $Build "SceneBenchmark-$Config.txt")).Trim()
 if (!(Test-Path -LiteralPath $exe)) { throw "Build ZKSceneBenchmark first" }
@@ -44,6 +48,7 @@ foreach ($n in $Counts) {
     Write-Host $tag
     $arguments = "--pattern $pattern --count $n --views $v --frames $Frames"
     if ($StartupPair) { $arguments += ' --startup-pair' }
+    if ($HighlightAll) { $arguments += ' --highlight-all' }
     if ($Stress) { $arguments += ' --stress' }
     $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList $arguments -PassThru -NoNewWindow -RedirectStandardOutput "$out/$tag.json" -RedirectStandardError "$out/$tag.log"
     # Windows PowerShell 5.1 needs an open process handle before a redirected child exits.
@@ -96,6 +101,11 @@ foreach ($n in $Counts) {
     if ($v -gt 0 -and $result.perView) { $first = $result.perView[0] }
     if ($StartupPair -and $result.warm.perView) { $warm = $result.warm.perView[0] }
     if ($StartupPair -and $status -eq 'pass' -and (!$warm -or $result.warm.centerId -cne '0')) { $status='missing-warm' }
+    if ($HighlightAll -and $status -eq 'pass' -and
+        (!$result.highlightView.highlightReady -or $result.highlightView.highlightCount -ne $n -or
+         $result.yellowAll -le $result.yellowBefore -or $result.yellowAll -le $result.yellowRestored)) {
+        $status='invalid-highlight'
+    }
     $rows += [pscustomobject]@{caseId=$tag; status=$status; exitCode=$exitCode
         centerId=$result.centerId; failedView=$result.failedView; error=$result.error
         sharing=$result.sharing; uniqueGeometryBytes=$result.uniqueGeometryBytes; geometryRatio=$result.geometryRatio
@@ -121,6 +131,10 @@ foreach ($n in $Counts) {
         gridBuildMs=$result.gridBuildMs; incrementalEditMs=$result.incrementalEditMs
         rebuiltBlocks=$result.rebuiltBlocks; reusedBlocks=$result.reusedBlocks
         selectionMs=$result.selectionMs; hideMs=$result.hideMs; chunkHitP95=$result.chunkHitMs.p95
+        highlightAllMs=$result.highlightAllAndRedrawMs; restoreSingleMs=$result.restoreSingleAndRedrawMs
+        highlightCount=$result.highlightView.highlightCount; highlightCpuMs=$result.highlightView.sceneCpuMs
+        highlightTransferMs=$result.highlightView.compileTransferMs
+        yellowBefore=$result.yellowBefore; yellowAll=$result.yellowAll; yellowRestored=$result.yellowRestored
         selectRedrawMs=$result.selectAndRedrawMs; hideRedrawMs=$result.hideAndRedrawMs
         readyMs=$result.createAndReadyMs; editMs=$result.editAndRedrawMs; picksP95=$result.viewportPickMs.p95
         cyclesPerSec=$result.allViewCyclesPerSec; redrawP95=$result.redrawMs.p95

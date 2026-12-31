@@ -4,6 +4,7 @@
 #include "ProjectDocumentService.h"
 #include <QAction>
 #include <QMenu>
+#include <QMessageBox>
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QTimer>
@@ -135,10 +136,22 @@ void ZKMainWindow::setupScenePanel()
         auto* menu = new QMenu(m_documentTree);
         menu->setAttribute(Qt::WA_DeleteOnClose);
         auto* doc = m_projectDocuments->currentProject();
-        if (doc) menu->addAction(tr("删除对象及子对象"), doc, [doc,id] {
+        if (doc) menu->addAction(tr("删除对象及子对象"), doc, [this,doc,id] {
             ZKApp::ProjectEdit edit;
             edit.removeSubtree(id);
-            doc->commit(edit);
+            QString error;
+            if (!doc->commit(edit,&error)) {
+                if (error.isEmpty()) error=tr("当前工程不允许删除该对象。");
+                const auto message=tr("无法删除对象 %1。%2").arg(id,error);
+                setStatusText(message);
+                auto* warning=new QMessageBox(QMessageBox::Warning,tr("删除未完成"),QString(),
+                                              QMessageBox::Ok,this);
+                warning->setObjectName("zk.scene.deleteDenied");
+                warning->setTextFormat(Qt::PlainText);
+                warning->setText(message);
+                warning->setAttribute(Qt::WA_DeleteOnClose);
+                warning->open();
+            }
         });
         menu->popup(m_documentTree->viewport()->mapToGlobal(pos));
     });
