@@ -1,3 +1,4 @@
+#include "RectangleSelection_p.h"
 #include "SceneBatch_p.h"
 #include "BenchmarkScene.h"
 #include <random>
@@ -10,6 +11,64 @@ using namespace ZKRender;
 static auto ray(double x, double y, double dx=0, double dy=0)
 {
     return vsg::LineSegmentIntersector::create(vsg::dvec3(x-dx,y-dy,5),vsg::dvec3(x+dx,y+dy,-5));
+}
+
+static vsg::dmat4 testProjection()
+{
+    vsg::dmat4 matrix;
+    matrix(0,0)=matrix(1,1)=.36;
+    matrix(2,2)=-.1;
+    matrix(3,2)=.5;
+    return matrix;
+}
+
+static int volumeScale(int count)
+{
+    SceneModel model;
+    SceneLayers layers;
+    ChunkScene scene;
+    scene.instancing=scene.bvh=true;
+    CHECK(model.insertBatch(Benchmark::generate(count,true)) && scene.sync(model,layers));
+    const auto matrix=testProjection();
+    const QSize size(1000,1000);
+    Benchmark::Metrics timer;
+    QVector<double> previews,releases;
+    for (int i=0;i<100;++i) {
+        const QRectF box(70+(i*137)%820,70+(i*317)%820,20,20);
+        const bool crossing=i%2;
+        qsizetype hits=0;
+        timer.start();
+        scene.selectVolume(model,layers,{},matrix,box,size,crossing,false,false,&hits);
+        previews.append(timer.elapsed());
+        timer.start();
+        const auto ids=scene.selectVolume(model,layers,{},matrix,box,size,crossing,false,false);
+        CHECK(model.setSelection(ids));
+        releases.append(timer.elapsed());
+        const auto previous=scene.index;
+        CHECK(scene.sync(model,layers) && scene.index==previous && scene.rebuilt==0);
+        CHECK(hits==ids.size() && hits>0);
+        if (i<2) {
+            scene.bvh=false;
+            CHECK(scene.selectVolume(model,layers,{},matrix,box,size,crossing,false,false)==ids);
+            scene.bvh=true;
+        }
+    }
+    timer.samples("preview",previews);
+    timer.samples("release",releases);
+    timer.start();
+    qsizetype total=0;
+    scene.selectVolume(model,layers,{},matrix,QRectF(0,0,1000,1000),size,true,false,false,&total);
+    const double fullPreview=timer.elapsed();
+    CHECK(total==count);
+    timer.start();
+    const auto full=scene.selectVolume(model,layers,{},matrix,QRectF(0,0,1000,1000),size,true,false,false);
+    const double fullMs=timer.elapsed();
+    CHECK(full==model.objects().keys());
+    std::printf("volume count=%d samples=100 previewP95=%.4f releaseP95=%.4f fullPreviewMs=%.3f fullQueryMs=%.3f hits=%lld\n",
+        count,timer.data["previewMs"].toObject()["p95"].toDouble(),
+        timer.data["releaseMs"].toObject()["p95"].toDouble(),fullPreview,fullMs,static_cast<long long>(full.size()));
+    std::fflush(stdout);
+    return 0;
 }
 
 static int changes(bool instancing)
@@ -40,17 +99,31 @@ static int changes(bool instancing)
     CHECK(model.insertBatch({wire,panel,twin,mesh,point}) && scene.sync(model,layers));
     auto pick = [&](double x,double y) { return scene.pick(*ray(x,y)); };
     CHECK(pick(0,.8)=="a" && pick(-4,0)=="point" && pick(18,0)=="wire" && pick(18,.5)=="mesh");
+    auto same=[&] {
+        const QRectF area(460,430,130,250);
+        const QSize size(1000,1000);
+        auto query=[&] { return scene.selectVolume(model,layers,{},testProjection(),area,size,true,false,false); };
+        const auto ids=query();
+        scene.bvh=false;
+        const auto expected=query();
+        scene.bvh=true;
+        return ids==expected;
+    };
+    CHECK(same());
     auto previous = scene.index;
     CHECK(model.select("a") && scene.sync(model,layers) && scene.index==previous);
     twin.vertices[0].setX(12);
     CHECK(model.update(twin) && !scene.sync(model,layers,[](auto){ return false; }));
     CHECK(scene.index==previous && pick(0,.8)=="a");
     CHECK(scene.sync(model,layers) && scene.rebuilt==2 && pick(0,.8)=="z" && pick(12,.8)=="a");
+    CHECK(same());
     CHECK(layers.setVisible(panel.layer,false) && scene.sync(model,layers) && pick(18,0)=="mesh");
+    CHECK(same());
     CHECK(layers.setVisible(panel.layer,true) && scene.sync(model,layers) && pick(18,0)=="wire");
     wire.visible = false;
     CHECK(model.update(wire) && scene.sync(model,layers) && pick(18,0)=="mesh");
     CHECK(model.remove("mesh") && scene.sync(model,layers) && pick(18,0).isEmpty());
+    CHECK(same());
     model.clear();
     CHECK(scene.sync(model,layers) && !scene.index && pick(0,.8).isEmpty());
     return 0;
@@ -73,6 +146,21 @@ static int oblique()
     accelerated.instancing = linear.instancing = true;
     CHECK(model.insertBatch(objects) && accelerated.sync(model,layers) && linear.sync(model,layers));
     CHECK(accelerated.index && !linear.index);
+    for (int i=0;i<100;++i) {
+        auto matrix=testProjection();
+        matrix(0,3)=(i/2)%2 ? .12 : 0.;
+        matrix(1,0)=.08;
+        const bool point=i%3==0;
+        const QRectF area(500+coord(rng)*170,500+coord(rng)*170,point ? 0 : 88,point ? 0 : 96);
+        SelectionFilter filter;
+        if (i%4==0) filter.layers.insert(SceneLayer::Equipment);
+        if (i%5==0) filter.types.insert(Primitive::Box);
+        auto query=[&](const ChunkScene& chunks) {
+            return chunks.selectVolume(model,layers,filter,matrix,area,{1000,1000},i%2,point,i%7==0);
+        };
+        CHECK(query(accelerated)==query(linear));
+    }
+    std::puts("volume oracle matched=100/100");
     int hits = 0;
     for (int i=0; i<1024; ++i) {
         const double x=coord(rng), y=coord(rng), dx=coord(rng), dy=coord(rng);
@@ -151,6 +239,10 @@ static int compare(int count, bool mixed, bool instancing)
 
 int main(int argc,char** argv)
 {
+    if (argc==2 && QByteArray(argv[1])=="--volume") {
+        for (int count:{10000,100000,1000000}) CHECK(!volumeScale(count));
+        return 0;
+    }
     if (argc==2 && QByteArray(argv[1])=="--million") return compare(1000000,true,true);
     CHECK(argc==1);
     CHECK(!oblique());

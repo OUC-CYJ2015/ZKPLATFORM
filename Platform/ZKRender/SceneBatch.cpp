@@ -1,3 +1,4 @@
+#include "RectangleSelection_p.h"
 #include "SceneTriangles_p.h"
 #include "SceneBatch_p.h"
 #include "PickBvh_p.h"
@@ -572,6 +573,115 @@ QString ChunkScene::pick(vsg::LineSegmentIntersector& ray, PickStats* out, doubl
     if (ratio) *ratio=distance;
     return id;
 }
+// Transform the six homogeneous clip inequalities to world space once.
+// A sphere outside any plane cannot contribute a visible triangle.
+namespace {
+struct VolumeQuery
+{
+    struct Plane { vsg::dvec3 normal; double offset, length; };
+    Plane planes[6];
+    VolumeQuery(const SelectionVolume& volume,const vsg::dmat4& matrix)
+    {
+        for (int i=0;i<6;++i) {
+            auto coefficient=[&](int column) {
+                const auto& c=matrix[column];
+                return volume.distance({c.x,c.y,c.z,c.w},i)+1.e-12*c.w;
+            };
+            const vsg::dvec3 n(coefficient(0),coefficient(1),coefficient(2));
+            planes[i]={n,coefficient(3),vsg::length(n)};
+        }
+    }
+    bool contains(const vsg::dbox& box) const
+    {
+        // Minimum support point for each plane. Leave boundary cases to clipping.
+        for (const auto& plane:planes) {
+            const auto& n=plane.normal;
+            const double d=plane.offset+n.x*(n.x<0 ? box.max.x : box.min.x)
+                +n.y*(n.y<0 ? box.max.y : box.min.y)+n.z*(n.z<0 ? box.max.z : box.min.z);
+            if (!(d>1.e-10*(1.+std::abs(plane.offset)))) return false;
+        }
+        return true;
+    }
+    bool intersects(const vsg::dsphere& sphere) const
+    {
+        for (const auto& plane:planes) {
+            const double d=vsg::dot(plane.normal,sphere.center)+plane.offset;
+            if (d < -sphere.radius*plane.length-1.e-12*(1.+std::abs(plane.offset))) return false;
+        }
+        return true;
+    }
+};
+}
+
+QStringList ChunkScene::selectVolume(const SceneModel& model,const SceneLayers& layers,
+    const SelectionFilter& filter,const vsg::dmat4& matrix,QRectF area,QSize size,
+    bool crossing,bool point,bool reverse,qsizetype* count) const
+{
+    if (count) *count=0;
+    if (size.isEmpty() || (!point && area.isEmpty())) return {};
+    auto project=[&](const QVector3D& p) {
+        const auto v=matrix*vsg::dvec4(p.x(),p.y(),p.z(),1.);
+        return ClipVertex{v.x,v.y,v.z,v.w};
+    };
+    auto visible=[&](SceneLayer layer) { return layers.visible(layer); };
+    if (!bvh || !index || revision!=model.revision()) {
+        if (point) {
+            const auto id=filteredHit(model,filter,area.topLeft(),size,visible,project,reverse);
+            return id.isEmpty() ? QStringList{} : QStringList{id};
+        }
+        auto ids=rectangleHits(model,filter,area,size,crossing,visible,project);
+        if (count) { *count=ids.size(); return {}; }
+        return ids;
+    }
+    const SelectionVolume volume(area,size);
+    VolumeQuery query(volume,matrix);
+    QStringList ids;
+    QString nearest;
+    double best=2;
+    index->query(query,[&](const auto& batch) {
+        auto& objects=*batch->index;
+        // Batches only contain visible objects of the synchronized viewport.
+        // Fully enclosed blocks need neither a detailed index nor triangle tests.
+        if (!point && filter.types.isEmpty() && filter.layers.isEmpty() &&
+            filter.objectType.isEmpty() && query.contains(objects.bounds)) {
+            if (count) *count+=qsizetype(batch->ends.size());
+            else for (const auto& entry:batch->ends) ids.append(entry.second);
+            if (batch->instances) for (const auto& entry:batch->instances->streams) {
+                if (count) *count+=entry.second.ids.size();
+                else ids.append(entry.second.ids);
+            }
+            return;
+        }
+        objects.initialize(*batch);
+        objects.tree.query(query,[&](const ObjectIndex::Range& range) {
+            const auto it=model.objects().constFind(*range.id);
+            if (it==model.objects().cend() || !it->visible || !visible(it->layer) ||
+                !model.layerVisible(it->layer) || !filter.accepts(*it)) return;
+            if (point) {
+                double depth=2;
+                visitTriangles(*it,[&](const QVector3D& a,const QVector3D& b,const QVector3D& c) {
+                    volume.intersects(project(a),project(b),project(c),&depth,reverse);
+                });
+                if (depth<best || (depth==best && depth<2 && it->id<nearest)) {
+                    best=depth;
+                    nearest=it->id;
+                }
+            } else if (volume.matches(*it,crossing,project)) {
+                if (count) ++*count;
+                else ids.append(it->id);
+            }
+        });
+    });
+    if (point && !nearest.isEmpty()) ids.append(nearest);
+    // Each object belongs to exactly one block. For an all-object hit the
+    // model already has the required ordering, including the primary ID.
+    if (ids.size()>1 && ids.size()==model.objects().size()) {
+        ids.clear();
+        for (const auto& object:model.objects()) ids.append(object.id);
+    } else if (ids.size()>1) std::sort(ids.begin(),ids.end());
+    return ids;
+}
+
 // GUI thread only. A cache entry is published only after transfer and viewport
 // preparation succeed. A slow view keeps its previous version alive independently.
 class GeometryPool

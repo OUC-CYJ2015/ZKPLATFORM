@@ -49,8 +49,8 @@ class PickBvh
         return index;
     }
 
-    template<class Visitor>
-    void visit(size_t index, vsg::LineSegmentIntersector& ray, Visitor& visitor) const
+    template<class Query, class Visitor>
+    void visit(size_t index, Query& ray, Visitor& visitor) const
     {
         const auto& node = nodes[index];
         if (!ray.intersects(node.bound)) return;
@@ -73,8 +73,8 @@ public:
         nodes.reserve(items.size()/2+1);
         if (!items.empty()) split(0,items.size());
     }
-    template<class Visitor>
-    void query(vsg::LineSegmentIntersector& ray, Visitor visitor) const
+    template<class Query, class Visitor>
+    void query(Query& ray, Visitor visitor) const
     {
         if (!nodes.empty()) visit(0,ray,visitor);
     }

@@ -185,7 +185,7 @@ QString RenderPipeline::pick(QPointF pos, QSize logical) const
 }
 
 QStringList RenderPipeline::selectionHits(const SceneModel& scene,const SelectionFilter& filter,
-                                          QRectF area,QSize logical,bool crossing,bool point) const
+                                          QRectF area,QSize logical,bool crossing,bool point,qsizetype* count) const
 {
     if (!ready() || logical.isEmpty()) return {};
     if (point && filter.objectType.isEmpty() && filter.layers.isEmpty() && filter.types.isEmpty()) {
@@ -194,14 +194,8 @@ QStringList RenderPipeline::selectionHits(const SceneModel& scene,const Selectio
     }
     const auto projection=m_camera->projectionMatrix->transform();
     const auto matrix=projection*m_camera->viewMatrix->transform();
-    auto project=[&](const QVector3D& p) {
-        const auto v=matrix*vsg::dvec4(p.x(),p.y(),p.z(),1.);
-        return ClipVertex{v.x,v.y,v.z,v.w};
-    };
-    auto visible=[this](SceneLayer layer) { return m_layers.visible(layer); };
-    if (!point) return rectangleHits(scene,filter,area,logical,crossing,visible,project);
-    const auto id=filteredHit(scene,filter,area.topLeft(),logical,visible,project,projection(2,2)>0.);
-    return id.isEmpty() ? QStringList{} : QStringList{id};
+    return m_batch.selectVolume(scene,m_layers,filter,matrix,area,logical,crossing,point,
+                                projection(2,2)>0.,count);
 }
 
 std::optional<vsg::dvec3> RenderPipeline::surface(QPointF pos,QSize logical) const

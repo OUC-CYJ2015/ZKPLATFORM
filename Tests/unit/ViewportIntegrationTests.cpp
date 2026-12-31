@@ -517,18 +517,18 @@ int main(int argc, char** argv)
             if (w!=input && w->objectName()=="zk.render.input") other=w;
         CHECK(other);
         // Alternate targets without activating the destination before the press.
-        for (int round=0;round<20;++round) {
+        for (int round=0;round<50;++round) {
             for (bool toFirst:{false,true}) {
                 auto* dest=toFirst ? first.data() : second;
                 QWindow* target=toFirst ? input.data() : other.data();
                 CHECK(target && area->activeSubWindow()!=dest);
                 CHECK(scene->select("demo.tank") && waitFor(synced));
                 const QPoint mid=QRect(QPoint(),target->size()).center();
-                const bool drag=round<15;
+                const bool drag=round%5!=4;
                 const QPoint delta=drag ? QPoint(20,20) : QPoint();
                 sendMouse(target,QEvent::MouseButtonPress,mid+delta);
                 CHECK(area->activeSubWindow()==dest);
-                if (round==0 || round==15) {
+                if (round==0 || round==4) {
                     QFocusEvent out(QEvent::FocusOut), back(QEvent::FocusIn);
                     QCoreApplication::sendEvent(target,&out);
                     QCoreApplication::sendEvent(target,&back);

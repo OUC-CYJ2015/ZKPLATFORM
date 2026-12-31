@@ -26,6 +26,7 @@ struct ClipVertex { double x,y,z,w; };
 class SelectionVolume
 {
     double left,right,top,bottom;
+public:
     double distance(const ClipVertex& p,int plane) const
     {
         switch (plane) {
@@ -37,7 +38,6 @@ class SelectionVolume
         default: return bottom*p.w-p.y;
         }
     }
-public:
     SelectionVolume(QRectF area,QSize size)
         : left(2*area.left()/size.width()-1),right(2*area.right()/size.width()-1),
           top(2*area.top()/size.height()-1),bottom(2*area.bottom()/size.height()-1) {}

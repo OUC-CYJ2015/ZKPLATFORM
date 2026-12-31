@@ -296,12 +296,13 @@ void RenderViewWidget::bindScene(ZKRender::SceneModel* scene)
             return;
         }
         const bool reverse=d.lastMouse.x()<d.press.x();
-        const auto hits=d.pipeline.selectionHits(*d.scene,d.filter,area,size,reverse,false);
+        qsizetype hits=0;
+        d.pipeline.selectionHits(*d.scene,d.filter,area,size,reverse,false,&hits);
         if (!d.selectionOutline) {
             d.selectionOutline=new ZKRender::DragOutline(d.input);
             d.selectionOutline->setObjectName("zk.selection.outline");
         }
-        d.selectionOutline->display(area.toAlignedRect(),reverse,hits.size());
+        d.selectionOutline->display(area.toAlignedRect(),reverse,hits);
     });
     m_impl->input->installEventFilter(this);
     auto schedule = [this] {
@@ -494,7 +495,8 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
         } else if (event->type()==QEvent::MouseMove) {
             if (m_impl->clicking && (pos-m_impl->press).manhattanLength()>=QApplication::startDragDistance())
                 m_impl->selecting=true;
-            if (m_impl->selecting && !m_impl->preview.isActive()) m_impl->preview.start(32);
+            if (m_impl->selecting && pos!=m_impl->lastMouse && !m_impl->preview.isActive())
+                m_impl->preview.start(16);
             if (gesture==MouseGesture::Orbit && !m_impl->orbiting)
                 m_impl->pipeline.beginOrbit(m_impl->lastMouse,logical,synced,m_impl->orbitSelection);
             m_impl->orbiting=gesture==MouseGesture::Orbit;

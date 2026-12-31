@@ -27,6 +27,20 @@ int main()
         ChunkScene scene;
         scene.bvh=indexed;
         CHECK(scene.sync(fixture,layers));
+        vsg::dmat4 ortho;
+        ortho(0,0)=1./400.; ortho(3,0)=-1.;
+        ortho(1,1)=-1./300.; ortho(3,1)=1.;
+        ortho(2,2)=-.01;
+        SelectionFilter filter;
+        auto select=[&](QRectF area,bool crossing,bool point=false) {
+            return scene.selectVolume(fixture,layers,filter,ortho,area,{800,600},crossing,point,false).join(',');
+        };
+        const QRectF area(90,90,220,80);
+        CHECK(select(area,false)=="A,B,E" && select(area,true)=="A,B,C,D,E");
+        CHECK(select({290,95,10,70},true)=="C");
+        filter.objectType="pv.module";
+        CHECK(select(area,true)=="A,B,C" && select({230,120,0,0},false,true)=="B");
+        filter={};
         auto pick=[&](double x,double y) {
             auto line=vsg::LineSegmentIntersector::create(vsg::dvec3(x,600-y,0),vsg::dvec3(x,600-y,-100));
             return scene.pick(*line);
@@ -35,6 +49,7 @@ int main()
         CHECK(pick(310,110)=="C" && pick(130,180)=="D" && pick(700,500).isEmpty());
         CHECK(layers.setVisible(SceneLayer::Buildings,false) && scene.sync(fixture,layers));
         CHECK(pick(230,120)=="B");
+        CHECK(select(area,false)=="A,B" && select(area,true)=="A,B,C,D");
     }
     const QSize size(360,260);
     const QPointF center(180,130);
@@ -95,6 +110,9 @@ int main()
         };
         auto visible=[](SceneLayer){return true;};
         const QRectF box(pos-QPointF(4,4),QSizeF(8,8));
+        CHECK(chunks.selectVolume(model,SceneLayers{}, {},matrix,box,size,false,false,false)==QStringList{"offset"});
+        CHECK(chunks.selectVolume(model,SceneLayers{}, {},matrix,QRectF(pos,QSizeF(0,0)),size,false,true,
+                                  projection->transform()(2,2)>0.)==QStringList{"offset"});
         CHECK(rectangleHits(model,{},box,size,false,visible,project)==QStringList{"offset"});
         CHECK(filteredHit(model,{},pos,size,visible,project,projection->transform()(2,2)>0.)=="offset");
         vsg::dvec3 a,b;

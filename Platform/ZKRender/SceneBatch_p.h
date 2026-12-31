@@ -1,4 +1,6 @@
 #pragma once
+#include <QRectF>
+#include <vsg/maths/mat4.h>
 
 #include "SceneModel.h"
 #include "SceneDisplay_p.h"
@@ -15,6 +17,7 @@ struct InstanceLibrary;
 struct InstanceSet;
 struct ObjectIndex;
 struct BlockIndex;
+struct SelectionFilter;
 struct PickStats { size_t blocks = 0, candidates = 0; };
 struct GeometryStats
 {
@@ -86,6 +89,9 @@ struct ChunkScene
     int reused = 0;
     using Prepare = std::function<bool(vsg::ref_ptr<vsg::Group>)>;
     bool sync(const SceneModel& model, const SceneLayers& layers, const Prepare& prepare = {});
+    QStringList selectVolume(const SceneModel& model, const SceneLayers& layers,
+        const SelectionFilter& filter, const vsg::dmat4& matrix, QRectF area, QSize size,
+        bool crossing, bool point, bool reverse, qsizetype* count = nullptr) const;
     QString pick(vsg::LineSegmentIntersector& ray, PickStats* out = nullptr, double* ratio = nullptr) const;
 };
 }

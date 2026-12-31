@@ -30,7 +30,7 @@ public:
     bool syncScene(const SceneModel& model);
     QString pick(QPointF pos, QSize logical) const;
     QStringList selectionHits(const SceneModel& scene,const SelectionFilter& filter,
-                              QRectF area,QSize logical,bool crossing,bool point) const;
+                              QRectF area,QSize logical,bool crossing,bool point,qsizetype* count = nullptr) const;
     quint64 sceneRevision() const { return m_batch.revision; }
     int rebuiltBlocks() const { return m_batch.rebuilt; }
     void setPool(std::shared_ptr<GeometryPool> pool) { m_batch.pool = std::move(pool); }
