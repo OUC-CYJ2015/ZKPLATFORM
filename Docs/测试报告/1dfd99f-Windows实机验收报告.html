@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>1dfd99f Windows 实机验收报告</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--panel2:#1c2330;--border:#30363d;--text:#e6edf3;--muted:#8b949e;
+    --accent:#58a6ff;--ok:#3fb950;--warn:#d29922;--err:#f85149;--cyan:#39c5cf}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);line-height:1.65;font-size:14px;padding:0 0 60px;
+    font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 28px}
+  header{border-bottom:1px solid var(--border);padding:40px 0 28px;margin-bottom:28px}
+  h1{margin:0 0 8px;font-size:28px} .muted{color:var(--muted)}
+  h2{font-size:19px;margin:36px 0 12px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+  h3{font-size:15px;margin:22px 0 6px}
+  .verdict{background:#2b2110;border:1px solid #6e5218;border-left:4px solid var(--warn);border-radius:10px;padding:18px 22px}
+  .verdict b{color:var(--warn)}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px;background:var(--panel);border:1px solid var(--border)}
+  th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}
+  th{background:var(--panel2);color:var(--muted)}
+  code{font-family:Consolas,monospace;font-size:12px;background:var(--panel2);border:1px solid var(--border);border-radius:4px;padding:1px 5px;color:var(--cyan)}
+  .ok{color:var(--ok);font-weight:600}.bad{color:var(--err);font-weight:600}.na{color:var(--warn);font-weight:600}
+  img{max-width:100%;border:1px solid var(--border);border-radius:8px;margin:8px 0 16px}
+  pre{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;font:12px/1.6 Consolas,monospace;overflow-x:auto}
+  footer{border-top:1px solid var(--border);margin-top:40px;padding-top:16px;font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body><div class="wrap">
+<header>
+  <h1>1dfd99f 方向框选、视口过滤与界面修复</h1>
+  <div class="muted">develop <b>1dfd99f509ae2a48d0d90e82c70a09c1b096b9fc</b> · F01-09-05～07 Windows 复验 · 2026-12-30</div>
+  <div class="muted">Windows 11 10.0.26300 · Qt 6.5.3 / MSVC 14.53 / Ninja Release · 3072×1920，175% 缩放 · 透视与正交投影</div>
+</header>
+
+<div class="verdict">
+  <b>结论：暂不建议关闭。</b>完整构建成功，专项 CTest 23/23 通过，框选结果和过滤逻辑正确。
+  实屏发现三个缺陷：拖框预览是不透明的深色方块；非活动视口的首次框选不生效；明亮主题下过滤对话框无法阅读。
+  三个缺陷统一交回开发端修复，修复要求和验收标准见第 4 节。补测完成了大部分清单项，剩余见第 5 节。
+</div>
+
+<h2>1 构建与专项测试</h2>
+<table>
+  <tr><th>项目</th><th>结果</th></tr>
+  <tr><td>CMake 配置与完整 Release 构建</td><td class="ok">通过，67/67 步，48.7 s</td></tr>
+  <tr><td>翻译部署</td><td class="ok"><code>qtbase_zh_CN.qm</code>、<code>zkstandard_zh_CN.qm</code> 均已部署</td></tr>
+  <tr><td>专项 CTest</td><td class="ok">23/23，21.31 s</td></tr>
+  <tr><td>本轮重点</td><td>ZKSelectionTests 0.20 s，ZKViewportRayTests 1.91 s，ZKBvhTests 1.50 s，ZKSceneIntegrationTests 3.66 s</td></tr>
+</table>
+
+<h2>2 缺陷</h2>
+
+<h3>缺陷 1：拖框预览为不透明深色方块（高）</h3>
+<p>正向、反向以及明暗两种主题下都出现。框内采样 9120 个点，全部为 <code>#171B22</code>，看不到边框、半透明填充和命中数量，框下的对象也被挡住。GDI 与另一种截屏方式结果一致，可排除截图假象。</p>
+<p>相关代码：<code>RenderViewWidget.cpp</code> 的 <code>SelectionOutline</code>，它是带 alpha 格式的 <code>QRasterWindow</code> 子窗口。<code>ViewCubeWindow_p.h</code> 已注明 Windows 子窗口没有目标 alpha。程序日志 <code>zcloud_mvp.log</code> 在每次拖框刷新时都记录 <code>UpdateLayeredWindowIndirect failed ...（参数错误。）</code>，说明 Qt 每次提交预览画面都失败，因此边框、填充和文字全部没有显示。系统返回参数错误的具体原因尚未确认。日志节选见 <code>1dfd99f-evidence/layered-window-errors.txt</code>。</p>
+<p>复现：激活任一三维视口，在空白处按住左键拖出矩形，不松开。矩形范围立即变成深色实心块。</p>
+<p>框选缩放对照：<code>ZoomOutline</code> 的蓝色边框清晰，框下对象可见，操作前后日志错误数都是 341，没有新增。框选缩放目前没有显示问题，它的做法可以作为修复参照。</p>
+<img src="1dfd99f-evidence/13a-zoom-outline-crop.png" alt="框选缩放的边框显示正常">
+<img src="1dfd99f-evidence/04a-crossing-preview.png" alt="反向拖框时的深色方块">
+<img src="1dfd99f-evidence/05-preview-native-crop.png" alt="原始分辨率裁图">
+
+<h3>缺陷 2：非活动视口的首次框选和单击不生效（高）</h3>
+<p>表现：在非活动视口中直接拖框，视口会被激活，但没有预览，也不改变选择；再拖一次才生效。首次单击对象同样无效。</p>
+<p>复现：</p>
+<ol>
+  <li>打开含组件阵列的工程，新建第二个三维视口，点“平铺视口”。</li>
+  <li>单击 <code>vp_2</code> 的空白处，使它成为当前视口。</li>
+  <li>直接在 <code>vp_1</code> 中按住左键拖框，然后松开。状态栏变为 <code>vp_1</code>，但没有预览，选择不变。</li>
+  <li>原样再拖一次，选择才改变。</li>
+  <li>重新激活另一个视口，再单击本视口中的对象：第一次无效，第二次选中。</li>
+</ol>
+<table>
+  <tr><th>条件</th><th>出现预览</th></tr>
+  <tr><td>从非活动视口开始，三种起点和方向</td><td class="bad">0/15</td></tr>
+  <tr><td>视口已激活</td><td class="ok">5/5</td></tr>
+</table>
+<p>原因（事件记录已确认）：按下后约 1～6 ms，焦点从视口短暂跳到主窗口，随即跳回。中间的 <code>FocusOut</code> 和 <code>WindowDeactivate</code> 进入 <code>RenderViewWidget.cpp</code> 424～433 行的取消逻辑，刚开始的操作被清掉。</p>
+<pre>21:31:28.601  MouseButtonPress
+21:31:28.607  FocusOut, WindowDeactivate, focusWindowChanged -&gt; 主窗口
+21:31:28.607  FocusIn, WindowActivate</pre>
+<p>按下时有两处会切换活动窗口：<code>ZKViewportInput_p.h</code> 67～70 行的 <code>setActiveSubWindow</code>，以及 <code>RenderViewWidget.cpp</code> 120 行的 <code>requestActivate</code>。两者各自的影响没有单独验证。取消条件在 <code>c39bd1c</code> 中已存在，可能不是本轮引入，旧版本未做对照测试。</p>
+<p>完整记录：<code>1dfd99f-evidence/probe-events.txt</code>、<code>marks.txt</code>。</p>
+<img src="1dfd99f-evidence/t2.png" alt="首次拖框、首次单击与 F6 切换视口取消的对照拼图">
+<p>集成测试先用 <code>setActiveSubWindow</code> 激活视口再发送合成事件，这可能是它没有发现该问题的原因。新用例不能预先激活目标视口。</p>
+<p class="muted">原始记录：<code>1dfd99f-evidence/first-drag-trials.txt</code>。表中 <code>before=True</code> 的行，其 <code>selected=True</code> 是上次选择未被清掉，不代表框选成功。</p>
+
+<h3>缺陷 3：明亮主题下过滤对话框无法阅读（中）</h3>
+<p>对话框深底深字，标签和按钮几乎不可见。原因是对话框以 <code>RenderViewWidget</code> 为父窗口，继承了它的 <code>background-color:#1a1a1a</code>。暗黑主题下可以阅读，但控件同样丢失了主题样式。</p>
+<p>复现：“视图”页点“明亮主题”，单击一个三维视口使其激活，再点“三维导航”中的“选择过滤”。</p>
+<p>建议：把该样式限定到视口自身，例如使用对象名选择器，或以主窗口作为对话框的父窗口。</p>
+<img src="1dfd99f-evidence/10b-light-filter-dialog.png" alt="明亮主题下的过滤对话框">
+
+<h2>3 实屏通过项</h2>
+<table>
+  <tr><th>检查</th><th>实测</th><th>结果</th></tr>
+  <tr><td>左向右，全包含</td><td>完整包住 PV 1、切过 PV 2，只选中 PV 1</td><td class="ok">通过</td></tr>
+  <tr><td>右向左，相交</td><td>同一矩形选中 PV 1 和 PV 2</td><td class="ok">通过</td></tr>
+  <tr><td>释放前保持原选择</td><td>拖动期间选择不变</td><td class="ok">通过</td></tr>
+  <tr><td>Shift / Ctrl / Ctrl+Shift 框选</td><td>追加为 2 件；切换后剩 PV 11；移除后为空</td><td class="ok">通过</td></tr>
+  <tr><td>Esc、右键、窗口失焦取消</td><td>松开后仍为 PV 1</td><td class="ok">通过</td></tr>
+  <tr><td>双视口与工程树同步</td><td>两个视口、工程树和属性一致</td><td class="ok">通过</td></tr>
+  <tr><td>对象类型、图元、图层过滤</td><td><code>pv.module</code> + 圆柱无命中；<code>pv.module</code> + 设备层点选、框选正常；重置后恢复</td><td class="ok">通过</td></tr>
+  <tr><td>过滤按视口独立</td><td><code>vp_2</code> 仅限圆柱时，<code>vp_1</code> 激活后可选中组件</td><td class="ok">通过</td></tr>
+  <tr><td>隐藏设备层</td><td>框选无命中，恢复显示后正常</td><td class="ok">通过</td></tr>
+  <tr><td>工程树</td><td>PV 1～100 按自然顺序，PV 99 后为 PV 100；明暗主题下选中行清晰；主选加粗</td><td class="ok">通过</td></tr>
+  <tr><td>标准按钮中文</td><td>过滤对话框为“重置 / 确定 / 取消”，保存确认框为“保存 / 丢弃 / 取消”</td><td class="ok">通过</td></tr>
+  <tr><td>拖动中切换视口</td><td>按 F6 切换后松开，选择仍为 PV 1</td><td class="ok">通过</td></tr>
+  <tr><td>正交投影</td><td>正向选中 PV 1，反向选中 PV 1 和 PV 2，单击选中 PV 2</td><td class="ok">通过</td></tr>
+  <tr><td>框选缩放</td><td>只改相机，选择不变；可返回上一视图；Esc 可取消</td><td class="ok">通过</td></tr>
+  <tr><td>撤销与恢复</td><td>多次选择后撤销一次即移除阵列，恢复一次即还原；选择不进入撤销记录</td><td class="ok">通过</td></tr>
+  <tr><td>受保护对象</td><td>停用插件后仍可框选和定位；点删除后对象仍在</td><td class="ok">通过</td></tr>
+  <tr><td>选择不修改工程</td><td>打开工程副本并框选，状态仍为“编辑”，关闭时无保存提示，文件 SHA256 不变</td><td class="ok">通过</td></tr>
+  <tr><td>英文界面：本轮新增内容</td><td>过滤对话框全部为英文；保存确认框按钮为 Save / Discard / Cancel</td><td class="ok">通过</td></tr>
+</table>
+<p class="muted">框选缩放</p>
+<img src="1dfd99f-evidence/t3.png" alt="框选缩放、返回上一视图与 Esc 取消拼图">
+<p class="muted">正交投影、工程树、撤销与恢复</p>
+<img src="1dfd99f-evidence/t4.png" alt="正交投影与撤销恢复拼图">
+<p class="muted">英文配置下的过滤对话框</p>
+<img src="1dfd99f-evidence/18c-english-filter.png" alt="英文过滤对话框，主窗口仍为中文">
+<p class="muted">组合框选与取消</p>
+<img src="1dfd99f-evidence/m3-modifiers-cancel.png" alt="组合框选与取消拼图">
+<p class="muted">过滤与图层。其中 08d 无命中由缺陷 2 引起，不是过滤错误</p>
+<img src="1dfd99f-evidence/m4-filters.png" alt="过滤与图层拼图">
+<p class="muted">明亮主题下的工程树</p>
+<img src="1dfd99f-evidence/10a-light-theme-tree.png" alt="明亮主题工程树">
+
+<h2>4 修复要求与验收标准</h2>
+<table>
+  <tr><th>缺陷</th><th>修复要求</th><th>验收标准</th></tr>
+  <tr><td>1 拖框预览</td><td>取消半透明原生子窗口；参照 <code>ZoomOutline</code> 实现独立边框和计数标签；保留蓝色实线（窗口选择）和绿色虚线（交叉选择）</td>
+    <td>明暗主题、正反向、透视和正交下，边框与计数清晰，框下对象可见；松开或取消后无残留；框选与框选缩放全过程 <code>UpdateLayeredWindowIndirect</code> 错误零新增；框选缩放显示不退化</td></tr>
+  <tr><td>2 首次操作</td><td>按下时由切换视口引起的短暂焦点变化不得取消操作；真正的失焦、切换视口、Esc 和右键仍须取消</td>
+    <td>两个视口互换方向，首次拖框各 15 次、首次单击各 5 次全部生效；原有取消项全部通过；新增不预先激活视口的自动用例</td></tr>
+  <tr><td>3 过滤对话框</td><td>视口背景样式不再传给对话框，例如用对象名选择器限定，或以主窗口作父窗口</td>
+    <td>明暗主题下标签、组合框、下拉列表和三个按钮清晰可读，并使用当前主题样式；视口背景不变</td></tr>
+</table>
+<p>先修复三个缺陷并复验，再进入 F01-09-08。预览显示方式可能改变，性能验收宜在修复后进行，否则测得的拖框流畅性可能需要重测。</p>
+
+<h2>5 其他发现与未覆盖</h2>
+<h3>其他发现，不计入本轮三个缺陷</h3>
+<ul>
+  <li><b>英文界面下主窗口仍全是中文（旧问题）。</b>把 <code>zcloud_settings.json</code> 的 <code>language</code> 设为 <code>en-US</code> 后启动，功能区、停靠窗口、状态栏和保存提示正文都是中文。<code>ZKMainWindow</code> 没有 <code>Q_OBJECT</code>，<code>tr()</code> 因此不使用译文所在的 <code>ZKMainWindow</code> 上下文，这应是原因，未改代码验证。<code>c39bd1c</code> 中同样没有该宏。另有约 120 条文字缺少英文译文，只补 <code>Q_OBJECT</code> 不够。<b>已单独立项，不并入本轮：</b><a href="问题单-英文界面主窗口未翻译.md" style="color:var(--accent)">问题单</a>。</li>
+  <li><b>语言菜单在界面上找不到。</b>菜单加到了 Ribbon 上，但没有显示出来，因此没有测试运行中切换语言。已并入上述问题单。</li>
+  <li><b>删除受保护对象被拒时，截图中没有看到提示。</b>未与旧版本对照。</li>
+  <li><b>工程树高亮可能与实际选择不一致。</b>在树中右键或按 End 移动当前行后出现，例如已选 2 件但只高亮 PV 1。未与旧版本对照。</li>
+</ul>
+<h3>未覆盖</h3>
+<table>
+  <tr><th>项目</th><th>说明</th></tr>
+  <tr><td>100%、150% 缩放与跨屏移动</td><td class="na">未做，需要更改系统显示设置</td></tr>
+  <tr><td>运行中切换语言</td><td class="na">未做，界面上没有可用入口</td></tr>
+</table>
+<h3>环境保留与恢复</h3>
+<p>构建目录、验收工程副本、脚本和日志均保留在 <code>out/验收工程/F01-09-1dfd99f/</code>。测试后已恢复 ZKFrame 的注册表设置和 <code>zcloud_settings.json</code>，与测试前备份一致。原始工程的 SHA256 未变。</p>
+
+<footer>Windows 实机验收记录 · 仅收录引用到的证据，其余原始截图保留在验收机 · 仓库源码未修改 · 对应 develop 1dfd99f</footer>
+</div></body></html>
