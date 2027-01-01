@@ -1,5 +1,5 @@
 #pragma once
-#include "SceneModel.h"
+#include "SceneGrid_p.h"
 #include <QThread>
 
 namespace ZKRender
@@ -19,6 +19,11 @@ inline bool applySelection(SceneModel& scene, const QStringList& hits, Selection
 {
     if (QThread::currentThread()!=scene.thread()) return false;
     if (op==SelectionOp::Replace) return scene.setSelection(hits);
+    if (hits.size()==1 && scene.grid().denseSelection && scene.visible(hits.front())) {
+        const bool add=op==SelectionOp::Add ||
+            (op==SelectionOp::Toggle && scene.grid().excluded.contains(hits.front()));
+        return scene.adjustDenseSelection(hits.front(),add);
+    }
     const auto& old = scene.selectedIds();
     const QSet<QString> previous(old.begin(),old.end());
     QSet<QString> changed;

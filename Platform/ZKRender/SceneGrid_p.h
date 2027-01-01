@@ -16,6 +16,9 @@ struct SceneGrid
     QMap<Key,Cell> cells;
     QHash<QString,Key> locations;
     double step = 1.0;
+    // Complement representation only while the object universe is unchanged.
+    bool denseSelection=false;
+    QSet<QString> excluded;
 
     void reset(const SceneModel::Objects& objects, quint64 version)
     {

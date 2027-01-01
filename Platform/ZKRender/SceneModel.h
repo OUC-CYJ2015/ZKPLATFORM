@@ -49,6 +49,7 @@ public:
     const Objects& objects() const { return m_objects; }
     QString selectedId() const { return m_selected; }
     const QStringList& selectedIds() const { return m_selection; }
+    bool adjustDenseSelection(const QString& id, bool add);
     bool setSelection(const QStringList& ids);
     quint64 revision() const { return m_revision; }
     bool layerVisible(SceneLayer layer) const;

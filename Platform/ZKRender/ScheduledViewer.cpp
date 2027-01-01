@@ -1,4 +1,5 @@
 #include "ScheduledViewer_p.h"
+#include <QElapsedTimer>
 #include "FrameScheduler_p.h"
 #include <vsg/app/CommandGraph.h>
 #include <vsg/app/Presentation.h>
@@ -176,6 +177,8 @@ void ScheduledViewer::draw()
         // Same single-threaded path as VSG 1.1.11, checking submit results
         // before presenting. A failed submission cannot signal its semaphore.
         trace("submit");
+        QElapsedTimer stage;
+        stage.start();
         for (auto& task : recordAndSubmitTasks) {
             for (auto& graph : task->commandGraphs) graph->reset();
             const auto result = task->submit(_frameStamp);
@@ -186,7 +189,9 @@ void ScheduledViewer::draw()
                 throw vsg::Exception{"empty submission", VK_ERROR_UNKNOWN};
         }
 
+        const double submitted=stage.nsecsElapsed()/1.e6;
         trace("present");
+        stage.start();
         for (auto& presentation : presentations) {
             const auto result = presentation->present();
             if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
@@ -196,6 +201,8 @@ void ScheduledViewer::draw()
             }
             if (result != VK_SUCCESS) throw vsg::Exception{"present", result};
         }
+        submitMs=submitted;
+        presentMs=stage.nsecsElapsed()/1.e6;
         trace("complete");
         ++m_completed;
         if (afterFrame) afterFrame();

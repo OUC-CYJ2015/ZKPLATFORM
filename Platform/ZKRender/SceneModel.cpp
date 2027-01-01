@@ -1,6 +1,7 @@
 #include "SceneGrid_p.h"
 #include <QThread>
 #include <cmath>
+#include <utility>
 
 namespace ZKRender
 {
@@ -69,6 +70,8 @@ bool SceneModel::visible(const QString& id) const
 
 void SceneModel::publish()
 {
+    m_grid->denseSelection=false;
+    m_grid->excluded.clear();
     m_selection.removeIf([this](const QString& id) { return !visible(id); });
     m_selected = m_selection.value(0);
     ++m_revision;
@@ -160,16 +163,56 @@ bool SceneModel::select(const QString& id)
     return setSelection(id.isEmpty() ? QStringList{} : QStringList{id});
 }
 
+bool SceneModel::adjustDenseSelection(const QString& id, bool add)
+{
+    if (QThread::currentThread()!=thread() || !m_grid->denseSelection || !visible(id)) return false;
+    if (m_grid->excluded.contains(id)!=add) return true;
+    if (add) {
+        m_grid->excluded.remove(id);
+        m_selection.append(id);
+    } else {
+        m_grid->excluded.insert(id);
+        // Qt can advance the list start on front removal. Leave tail room
+        // while detaching so restoring the primary does not copy every ID again.
+        if (m_selected==id) m_selection.reserve(m_selection.size()+64);
+        m_selection.removeOne(id);
+        if (m_selection.size()<m_grid->excluded.size()) {
+            m_grid->denseSelection=false;
+            m_grid->excluded.clear();
+        }
+    }
+    m_selected=m_selection.value(0);
+    ++m_revision;
+    emit changed();
+    return true;
+}
+
 bool SceneModel::setSelection(const QStringList& ids)
 {
     if (QThread::currentThread() != thread()) return false;
-    QStringList next = ids;
-    next.removeDuplicates();
-    for (const auto& id : next)
-        if (!visible(id)) return false;
-    if (next == m_selection) return true;
-    m_selection = next;
-    publish();
+    if (ids==m_selection) return true;
+    // Full-volume results already follow map order. Verify every key and
+    // visibility in one pass without a hash set or per-ID map search.
+    bool orderedAll=ids.size()==m_objects.size();
+    if (orderedAll) {
+        qsizetype i=0;
+        for (const auto& o:std::as_const(m_objects)) {
+            if (o.id!=ids.at(i++) || !o.visible || !layerVisible(o.layer)) { orderedAll=false; break; }
+        }
+    }
+    QStringList next=ids;
+    if (!orderedAll) {
+        next.removeDuplicates();
+        for (const auto& id:std::as_const(next))
+            if (!visible(id)) return false;
+        if (next==m_selection) return true;
+    }
+    m_grid->denseSelection=!next.isEmpty() && next.size()==m_objects.size();
+    m_grid->excluded.clear();
+    m_selection=next;
+    m_selected=m_selection.value(0);
+    ++m_revision;
+    emit changed();
     return true;
 }
 

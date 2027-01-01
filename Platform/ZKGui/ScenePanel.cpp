@@ -3,7 +3,10 @@
 #include "ProjectSceneAdapter_p.h"
 #include "ProjectDocumentService.h"
 #include <QAction>
+#include <QElapsedTimer>
+#include <QDebug>
 #include <QMenu>
+#include <QMessageBox>
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QTimer>
@@ -135,10 +138,22 @@ void ZKMainWindow::setupScenePanel()
         auto* menu = new QMenu(m_documentTree);
         menu->setAttribute(Qt::WA_DeleteOnClose);
         auto* doc = m_projectDocuments->currentProject();
-        if (doc) menu->addAction(tr("删除对象及子对象"), doc, [doc,id] {
+        if (doc) menu->addAction(tr("删除对象及子对象"), doc, [this,doc,id] {
             ZKApp::ProjectEdit edit;
             edit.removeSubtree(id);
-            doc->commit(edit);
+            QString error;
+            if (!doc->commit(edit,&error)) {
+                if (error.isEmpty()) error=tr("当前工程不允许删除该对象。");
+                const auto message=tr("无法删除对象 %1。%2").arg(id,error);
+                setStatusText(message);
+                auto* warning=new QMessageBox(QMessageBox::Warning,tr("删除未完成"),QString(),
+                                              QMessageBox::Ok,this);
+                warning->setObjectName("zk.scene.deleteDenied");
+                warning->setTextFormat(Qt::PlainText);
+                warning->setText(message);
+                warning->setAttribute(Qt::WA_DeleteOnClose);
+                warning->open();
+            }
         });
         menu->popup(m_documentTree->viewport()->mapToGlobal(pos));
     });
@@ -201,13 +216,22 @@ void ZKMainWindow::syncScenePanel()
     m_dirtyItems.clear();
     auto* selected = m_sceneItems.value(model->selectedId());
     for (auto* layer : layers) if (!layer->childCount()) delete layer;
+    QElapsedTimer timing;
+    timing.start();
     ZKGuiSelection::mirror(*m_documentTree,m_sceneItems,model->selectedIds());
     if (selected) {
         group->setExpanded(true);
         selected->parent()->setExpanded(true);
         m_documentTree->scrollToItem(selected);
     } else if (auto* sub = currentViewport()) highlightActiveViewportInDocumentTree(sub);
+    const auto treeNs=timing.nsecsElapsed();
     showSceneProperties();
+    if (qEnvironmentVariableIntValue("ZK_SELECTION_PROFILE")==1) {
+        qInfo("selection-ui revision=%llu count=%lld treeMs=%.3f propertiesMs=%.3f",
+              static_cast<unsigned long long>(model->revision()),
+              static_cast<long long>(model->selectedIds().size()),treeNs/1.e6,
+              (timing.nsecsElapsed()-treeNs)/1.e6);
+    }
 }
 
 void ZKMainWindow::showSceneProperties()

@@ -14,6 +14,7 @@ public:
     ScheduledViewer();
     unsigned viewId() const { return m_id; }
     std::function<void()> afterFrame;
+    double submitMs=0, presentMs=0;
     void deferResize();
     void attach(QWindow* window);
     void request() override;

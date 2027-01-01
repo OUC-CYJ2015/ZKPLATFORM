@@ -36,7 +36,7 @@ public:
     void setPool(std::shared_ptr<GeometryPool> pool) { m_batch.pool = std::move(pool); }
     const ChunkScene& chunks() const { return m_batch; }
     vsg::ref_ptr<SceneDisplay> display() const { return m_display; }
-    double syncMs = 0, compileMs = 0;
+    double syncMs = 0, compileMs = 0, fenceWaitMs = 0;
     BufferStats bufferStats(uint32_t id) const { return m_batch.bufferStats(id); }
     bool copyView(const RenderPipeline& source);
     QQuaternion orientation() const;

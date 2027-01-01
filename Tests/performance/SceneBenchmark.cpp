@@ -1,3 +1,4 @@
+#include "Selection_p.h"
 #include "BenchmarkScene.h"
 #include "IRenderViewService.h"
 #include "RenderViewWidget.h"
@@ -11,10 +12,14 @@
 #include <QTimer>
 #include <QMouseEvent>
 #include <QWindow>
+#include <QScreen>
+#include <QPixmap>
 #include <vsg/core/Exception.h>
 #include <cstdio>
 #include <stdexcept>
 #include "Metrics.h"
+#include "HighlightProbe.h"
+#include <QPointer>
 
 using namespace ZKRender;
 using namespace Benchmark;
@@ -115,7 +120,7 @@ void waitUntil(const std::function<bool()>& done)
     }
 }
 
-void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples, bool startupOnly = false, int reopen = 0, bool visibility = false, bool motion = false)
+void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int samples, bool startupOnly = false, int reopen = 0, bool visibility = false, bool motion = false, bool highlightAll = false)
 {
     m.data["instancing"] = qgetenv("ZK_RENDER_INSTANCING")!="0";
     QWidget host;
@@ -303,6 +308,92 @@ void windowed(Metrics& m, IRenderViewService& service, int n, int frames, int sa
     require(model->select("0"),"select");
     refresh(0);
     m.finish("selectAndRedraw");
+    if (highlightAll) {
+        QPointer<QWindow> input;
+        for (auto* window:QApplication::allWindows()) {
+            if (window->objectName()!="zk.render.input" || !window->isExposed()) continue;
+            require(!input,"ambiguous viewport");
+            input=window;
+        }
+        require(input,"missing exposed viewport");
+        host.raise();
+        host.activateWindow();
+        waitUntil([]{return QGuiApplication::applicationState()==Qt::ApplicationActive;});
+#ifdef Q_OS_WIN
+        m.data["sampleSource"]="desktop-bitblt";
+#else
+        m.data["sampleSource"]="desktop-qt";
+#endif
+        QRect bounds;
+        auto sample=[&](const QString& phase,auto acceptable) {
+            QElapsedTimer elapsed;
+            elapsed.start();
+            QJsonArray history;
+            SampleWindow recent;
+            do {
+                QCoreApplication::processEvents(QEventLoop::AllEvents,5);
+                QThread::msleep(32);
+                require(input,"viewport destroyed");
+                const auto image=desktopSample(*input,bounds);
+                const int pixels=yellowPixels(image);
+                m.data["sampleRect"]=QJsonArray{bounds.x(),bounds.y(),bounds.width(),bounds.height()};
+                m.data["sampleSize"]=QJsonArray{image.width(),image.height()};
+                history.append(pixels);
+                m.data[phase+"Samples"]=history;
+                recent.append(pixels);
+                if (recent.accepts(acceptable)) break;
+            } while (elapsed.elapsed()<2000 || recent.count<3);
+            const int median=recent.median();
+            m.data[phase+"Confirmed"]=recent.accepts(acceptable);
+            m.data[phase+"SampleMs"]=elapsed.nsecsElapsed()/1.e6;
+            m.data[phase]=median;
+            return median;
+        };
+        const int before=sample("yellowBefore",[](int){return true;});
+        m.start();
+        const auto selection=model->objects().keys();
+        m.finish("selectionList");
+        m.start();
+        require(model->setSelection(selection),"select all");
+        const double selectionMs=m.elapsed();
+        waitUntil([&]{return views.front()->sceneRevision()==model->revision();});
+        const double syncedMs=m.elapsed();
+        cycle();
+        const double total=m.elapsed();
+        m.data["highlightAllAndRedrawMs"]=total;
+        m.data["selectionCommitMs"]=selectionMs;
+        m.data["revisionWaitMs"]=syncedMs-selectionMs;
+        m.data["confirmHighlightFrameMs"]=total-syncedMs;
+        const auto info=views.first()->sceneDiagnostics();
+        m.data["highlightView"]=info;
+        require(info.value("highlightReady").toBool() && info.value("builtBlocks").toInt(-1)==0 &&
+                info.value("highlightCount").toInt()==selection.size(),"incomplete highlight or base rebuild");
+        const int highlighted=sample("yellowAll",[&](int n){return n>before;});
+        if (info.value("blockTint").toBool()) {
+            require(info.value("fullTintBlocks").toInt()>0 &&
+                    info.value("rebuiltTintBlocks").toInt(-1)==0 &&
+                    info.value("tintBytes").toDouble(-1)==0,"full tint copied geometry");
+        }
+        for (int i=0;i<2;++i) {
+            m.start();
+            require(selectHit(*model,"0",Qt::ControlModifier),"toggle center");
+            refresh(0);
+            m.finish(i ? "addOne" : "removeOne");
+            const auto change=views.first()->sceneDiagnostics();
+            m.data[i ? "addOneView" : "removeOneView"]=change;
+            require(change.value("highlightCount").toInt()==selection.size()-1+i,"toggle count");
+            if (change.value("blockTint").toBool())
+                require(change.value("rebuiltTintBlocks").toInt(2)<=1,"unrelated block rebuilt");
+        }
+        m.start();
+        require(model->select("0"),"restore single selection");
+        refresh(0);
+        m.finish("restoreSingleAndRedraw");
+        m.data["restoreView"]=views.front()->sceneDiagnostics();
+        const int restored=sample("yellowRestored",[&](int n){return n<highlighted || highlighted<=before;});
+        require(highlighted>before && m.data["yellowAllConfirmed"].toBool(),"no stable visible highlight increase");
+        require(restored<highlighted && m.data["yellowRestoredConfirmed"].toBool(),"highlight remained after restore");
+    }
     edit.visible=false;
     m.start();
     require(model->update(edit),"hide");
@@ -341,6 +432,7 @@ int run(QCoreApplication& app, Metrics& m)
     parser.addOption({"samples","Pick repetitions","n","20"});
     parser.addOption({"frames","Redraw cycles","n","120"});
     parser.addOption({"stress","Allow more than 100000 objects"});
+    parser.addOption({"highlight-all","Measure full selection and verify highlight on screen"});
     parser.addOption({"motion","Time 40 synthetic mouse moves, waiting for camera and frame per move"});
     parser.addOption({"visibility","Compare home, right-drag zoom and home again"});
     parser.addOption({"startup-pair","Measure first and recreated viewport on one service"});
@@ -369,6 +461,9 @@ int run(QCoreApplication& app, Metrics& m)
     m.finish("register");
     input.clear();
     const bool motion = parser.isSet("motion");
+    const bool highlightAll=parser.isSet("highlight-all");
+    require(!highlightAll || (views==1 && count>1 && !parser.isSet("startup-pair") &&
+            !parser.isSet("visibility") && !motion),"highlight-all needs one normal viewport and multiple objects");
     const bool visibility = parser.isSet("visibility") || motion;
     require(!motion || count>=100000,"motion needs at least 100000 objects");
     require(!visibility || (views==1 && !parser.isSet("startup-pair")),"visibility needs one viewport");
@@ -380,7 +475,7 @@ int run(QCoreApplication& app, Metrics& m)
         windowed(warm,*service,1,frames,samples,true);
         require(m.data["gpu"]==warm.data["gpu"] && m.data["dpr"]==warm.data["dpr"],"startup pair mismatch");
         m.data["warm"] = warm.data;
-    } else if (views) windowed(m,*service,views,frames,samples,false,reopen,visibility,motion);
+    } else if (views) windowed(m,*service,views,frames,samples,false,reopen,visibility,motion,highlightAll);
     else cpu(m,*model,count,samples);
     return 0;
 }

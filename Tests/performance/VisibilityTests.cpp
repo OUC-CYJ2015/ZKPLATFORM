@@ -87,7 +87,8 @@ int main()
     CHECK(model.select(cylinder.id) && scene.sync(model,layers) && scene.rebuilt==0);
     auto selected = scene.display(cam,true,true);
     selected->update();
-    CHECK(selected->stats.reduced==0 && selected->visible.size()==2);
+    CHECK(selected->stats.reduced==0 && selected->visible.size()==1 && selected->visible.front()==scene.highlight &&
+          selected->stats.vertices==288 && selected->stats.draws==1);
     CHECK(view->stats.reduced==1);
 
     CHECK(model.replaceAll(Benchmark::generate(100000,true),{}) && scene.sync(model,layers));

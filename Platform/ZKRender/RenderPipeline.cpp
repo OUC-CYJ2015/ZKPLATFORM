@@ -98,7 +98,7 @@ bool RenderPipeline::syncScene(const SceneModel& model)
     try {
         QElapsedTimer sync;
         sync.start();
-        compileMs = 0;
+        compileMs = fenceWaitMs = 0;
         const bool attached = bool(m_batch.root);
         auto prepare = [this,attached](vsg::ref_ptr<vsg::Group> uploads) {
             if (!uploads->children.empty()) {
@@ -115,6 +115,8 @@ bool RenderPipeline::syncScene(const SceneModel& model)
             // Only this viewport submitted the replaced buffers. Keep the old
             // graph alive until its outstanding submissions have completed.
             if (attached) {
+                QElapsedTimer wait;
+                wait.start();
                 for (const auto& task : m_viewer->recordAndSubmitTasks) {
                     for (size_t i=0; ; ++i) {
                         auto fence = task->fence(i);
@@ -125,6 +127,7 @@ bool RenderPipeline::syncScene(const SceneModel& model)
                         }
                     }
                 }
+                fenceWaitMs=wait.nsecsElapsed()/1.e6;
             }
             return true;
         };

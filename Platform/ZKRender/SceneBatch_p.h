@@ -8,6 +8,8 @@
 #include <vsg/nodes/StateGroup.h>
 #include <vsg/utils/LineSegmentIntersector.h>
 #include <map>
+#include <array>
+#include <vsg/state/GraphicsPipeline.h>
 #include <vsg/maths/box.h>
 #include <vsg/vk/Device.h>
 
@@ -34,6 +36,8 @@ struct SceneBatch
     vsg::ref_ptr<vsg::Group> graph;
     std::shared_ptr<InstanceSet> instances;
     std::shared_ptr<ObjectIndex> index;
+    vsg::dbox exactBounds;
+    qsizetype objectCount=0;
     quint64 revision = 0;
     QString pick(vsg::LineSegmentIntersector& ray) const;
 };
@@ -63,9 +67,24 @@ struct ChunkScene
         std::shared_ptr<const SceneBatch> batch;
         vsg::ref_ptr<vsg::Group> presentation;
     };
+    struct Tint {
+        bool full=false;
+        QSet<QString> ids;
+        vsg::dbox bounds;
+        GeometryStats stats;
+        vsg::ref_ptr<vsg::Group> graph;
+    };
+    bool blockTint=qgetenv("ZK_RENDER_BLOCK_TINT")!="0";
+    QMap<SceneGrid::Key,Tint> tints;
+    std::array<vsg::ref_ptr<vsg::BindGraphicsPipeline>,2> tintPipelines;
+    qsizetype highlightCount=0, fullTintBlocks=0, cachedTintBlocks=0, rebuiltTintBlocks=0;
+    quint64 tintBytes=0;
     QMap<SceneGrid::Key,Entry> blocks;
     vsg::ref_ptr<vsg::Group> root;
     vsg::ref_ptr<vsg::Group> highlight;
+    quint64 highlightDraws=0, highlightVertices=0;
+    bool allHighlighted=false;
+    double selectionResolveMs=0, tintBuildMs=0, tintBoundsMs=0;
     std::shared_ptr<InstanceLibrary> library;
     std::shared_ptr<const BlockIndex> index;
     bool bvh = qgetenv("ZK_RENDER_BVH") != "0";

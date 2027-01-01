@@ -1,4 +1,5 @@
 #include "DragOutline_p.h"
+#include "../performance/HighlightProbe.h"
 #include "SelectionFixture.h"
 #include "RectangleSelection_p.h"
 #include "SceneSelection_p.h"
@@ -10,6 +11,25 @@ using namespace ZKRender;
 int main(int argc,char** argv)
 {
     QApplication app(argc,argv);
+    {
+        QImage pixels(100,100,QImage::Format_RGB32);
+        pixels.fill(QColor(113,195,221));
+        CHECK(Benchmark::yellowPixels(pixels)==0);
+        for (int i=0;i<3493;++i) pixels.setPixelColor(i%100,i/100,QColor(255,191,12));
+        CHECK(Benchmark::yellowPixels(pixels)==3493);
+        Benchmark::SampleWindow samples;
+        auto positive=[](int n){ return n>0; };
+        for (int i=0;i<97;++i) samples.append(0);
+        CHECK(!samples.accepts(positive));
+        samples.append(3493);
+        samples.append(3494);
+        CHECK(!samples.accepts(positive));
+        samples.append(3492);
+        CHECK(samples.accepts(positive) && samples.median()==3493);
+        for (int i=0;i<3;++i) samples.append(0);
+        CHECK(samples.accepts([](int n){return n<3493;}) && samples.median()==0);
+        std::puts("desktop sample classifier: 97 zeros rejected, 0 -> 3493 -> 0 passed");
+    }
     {
         QWindow host;
         host.resize(800,600);
@@ -110,7 +130,10 @@ int main(int argc,char** argv)
     CHECK(rectangle(290,95,300,165,true)=="C");
     CHECK(hit(230,120)=="E" && hit(130,150)=="A");
     CHECK(scene.setLayerVisible(SceneLayer::Buildings,false) && hit(230,120)=="B");
+    CHECK(!scene.setSelection(scene.objects().keys()));
     CHECK(scene.setLayerVisible(SceneLayer::Buildings,true));
+    CHECK(scene.setSelection(scene.objects().keys()) && scene.selectedIds().size()==5);
+    CHECK(scene.select({}));
     CHECK(selectHit(scene,hit(120,120),Qt::NoModifier));
     int signalsSeen=0;
     QObject::connect(&scene,&SceneModel::changed,[&]{++signalsSeen;});
@@ -135,6 +158,22 @@ int main(int argc,char** argv)
     const bool natural=parent.child(1)->text(0)=="PV 2" && parent.child(4)->text(0)=="PV 100";
     sorted.takeTopLevelItem(0);
     CHECK(natural);
+    {
+        QTreeWidget dense;
+        QHash<QString,QTreeWidgetItem*> rows;
+        QStringList ids;
+        for (int i=0;i<10000;++i) {
+            const auto id=QString::number(i);
+            ids.append(id);
+            rows.insert(id,new QTreeWidgetItem(&dense,{id}));
+        }
+        ids.sort();
+        ids.swapItemsAt(0,1);
+        ZKGuiSelection::mirror(dense,rows,ids);
+        CHECK(dense.selectionModel()->selection().size()==1 && dense.selectedItems().size()==10000);
+        CHECK(dense.currentItem()==rows.value("1"));
+        std::puts("10000 tree rows: one range and preserved primary");
+    }
     QTreeWidget tree;
     QHash<QString,QTreeWidgetItem*> items;
     for (const auto& id : scene.objects().keys()) items.insert(id,new QTreeWidgetItem(&tree,{id}));
@@ -164,11 +203,21 @@ int main(int argc,char** argv)
     click("A",Qt::NoModifier);
     click("D",Qt::ShiftModifier);
     CHECK(scene.selectedIds()==QStringList({"A","D"}) && tree.selectedItems().size()==2);
+    tree.clearSelection();
+    app.processEvents();
+    CHECK(tree.currentItem()==items["A"] && tree.selectedItems().size()==2);
+    tree.setCurrentItem(items["C"]);
+    app.processEvents();
+    CHECK(tree.currentItem()==items["A"] && !items["C"]->isSelected() && items["D"]->isSelected());
     click("A",Qt::ControlModifier);
     CHECK(scene.selectedId()=="D" && tree.currentItem()==items["D"]);
     CHECK(items["D"]->font(0).bold() && !items["A"]->font(0).bold());
     click("D",Qt::ControlModifier|Qt::ShiftModifier);
     CHECK(scene.selectedIds().isEmpty() && tree.selectedItems().isEmpty());
+    CHECK(!tree.currentItem());
+    tree.setCurrentItem(items["C"]);
+    app.processEvents();
+    CHECK(tree.selectedItems().isEmpty());
     std::puts("tree mouse gestures: replace, add, toggle, remove passed");
     return 0;
 }

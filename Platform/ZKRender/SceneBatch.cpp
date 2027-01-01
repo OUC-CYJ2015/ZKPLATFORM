@@ -30,7 +30,7 @@ struct Mesh
         for (auto p : {a,b,c}) {
             positions.emplace_back(p.x(), p.y(), p.z());
             if (normals) colors.emplace_back(n.x(),n.y(),n.z(),0.f);
-            else colors.emplace_back(light * color.redF(), light * color.greenF(), light * color.blueF(), 1.f);
+            else colors.emplace_back(light * color.redF(), light * color.greenF(), light * color.blueF(), light);
         }
     }
 
@@ -50,12 +50,14 @@ auto arrayOf(const std::vector<T>& data)
 }
 }
 
-static vsg::ref_ptr<vsg::BindGraphicsPipeline> makePipeline(bool instanced)
+static vsg::ref_ptr<vsg::BindGraphicsPipeline> makePipeline(bool instanced, bool selected=false)
 {
     auto layout = vsg::PipelineLayout::create(vsg::DescriptorSetLayouts{},
         vsg::PushConstantRanges{{VK_SHADER_STAGE_VERTEX_BIT, 0, 128}});
     vsg::ShaderStages shaders{
-        vsg::ShaderStage::create(VK_SHADER_STAGE_VERTEX_BIT, "main", instanced ? Shaders::instance : Shaders::vert),
+        vsg::ShaderStage::create(VK_SHADER_STAGE_VERTEX_BIT, "main", selected ?
+            (instanced ? Shaders::selectedInstance : Shaders::selected) :
+            (instanced ? Shaders::instance : Shaders::vert)),
         vsg::ShaderStage::create(VK_SHADER_STAGE_FRAGMENT_BIT, "main", Shaders::frag)};
     auto input = vsg::VertexInputState::create();
     input->vertexBindingDescriptions = {{0,sizeof(vsg::vec3),VK_VERTEX_INPUT_RATE_VERTEX},
@@ -333,8 +335,20 @@ static SceneBatch buildRange(const SceneModel& model, const SceneLayers& layers,
     }
     auto append = [&](const SceneObject& o) {
         if (!o.visible || !model.layerVisible(o.layer) || !layers.visible(o.layer)) return;
+        ++result.objectCount;
         if (library && (o.primitive==Primitive::Box || o.primitive==Primitive::Cylinder ||
                         o.primitive==Primitive::Point)) {
+            if (!tint || !ordered) { // Legacy ordered tint measures bounds separately.
+                auto add=[&](const V& p) { result.exactBounds.add(vsg::dvec3(p.x(),p.y(),p.z())); };
+                if (o.rotation.isIdentity()) {
+                    const V half=o.primitive==Primitive::Box ? o.size*.5f :
+                        V(o.radius,o.radius,o.primitive==Primitive::Point ? o.radius : o.size.z()*.5f);
+                    add(o.vertices.front()-half);
+                    add(o.vertices.front()+half);
+                } else {
+                    visitTriangles(o,[&](const V& a,const V& b,const V& c){ add(a); add(b); add(c); });
+                }
+            }
             groups[o.primitive].push_back(&o);
             return;
         }
@@ -354,6 +368,7 @@ static SceneBatch buildRange(const SceneModel& model, const SceneLayers& layers,
     if (library) addInstances(result,*library,groups,tint);
     if (result.ends.empty()) return result;
 
+    if (!tint || !ordered) for (const auto& p:mesh.positions) result.exactBounds.add(p);
     result.node = vsg::StateGroup::create();
     if (previous) {
         result.node->stateCommands = previous->stateCommands;
@@ -471,11 +486,25 @@ vsg::ref_ptr<SceneDisplay> ChunkScene::display(vsg::ref_ptr<vsg::Camera> camera,
 {
     auto result = SceneDisplay::create(camera,cull,lod);
     if (root) result->addChild(root);
+    // A complete tint already contains every visible primitive. Keep the
+    // base graph resident for picking and restore, but do not draw it twice.
+    if (allHighlighted && highlight) {
+        SceneDisplay::Block block;
+        block.box=selectedBounds;
+        block.full=highlight;
+        block.draws=highlightDraws;
+        block.vertices=highlightVertices;
+        result->blocks.push_back(std::move(block));
+        return result;
+    }
     result->highlight = highlight;
     result->blocks.reserve(blocks.size());
     result->visible.reserve(blocks.size()+1);
-    for (const auto& entry : blocks) {
-        const auto& batch = *entry.batch;
+    for (auto it=blocks.cbegin();it!=blocks.cend();++it) {
+        const auto& entry=it.value();
+        const auto& batch=*entry.batch;
+        const auto tint=tints.constFind(it.key());
+        if (tint!=tints.cend() && tint->full) continue;
         if (!entry.presentation || !batch.index->bounds.valid()) continue;
         SceneDisplay::Block block;
         block.box = batch.index->bounds;
@@ -492,9 +521,9 @@ vsg::ref_ptr<SceneDisplay> ChunkScene::display(vsg::ref_ptr<vsg::Camera> camera,
             }
             if (lod && set.coarse) {
                 const auto& cylinders = set.streams.at(Primitive::Cylinder);
-                block.selected = !selectedIds.isEmpty() &&
+                block.selected = tint!=tints.cend() || (!selectedIds.isEmpty() &&
                     std::any_of(cylinders.ids.cbegin(), cylinders.ids.cend(),
-                        [this](const QString& id) { return selectedIds.contains(id); });
+                        [this](const QString& id) { return selectedIds.contains(id); }));
                 if (!block.selected) {
                     auto* source = block.full->children.front()->cast<vsg::StateGroup>();
                     auto state = vsg::StateGroup::create();
@@ -762,6 +791,23 @@ static vsg::ref_ptr<vsg::Group> localGraph(const SceneBatch& batch, InstanceLibr
     return graph;
 }
 
+static GeometryStats tintStats(const SceneBatch& batch)
+{
+    GeometryStats stats;
+    if (!batch.ends.empty()) {
+        stats.draws=1;
+        stats.vertices=batch.ends.rbegin()->first;
+        stats.ordinaryBytes=stats.vertices*(sizeof(vsg::vec3)+sizeof(vsg::vec4));
+    }
+    if (batch.instances) for (const auto& pair:batch.instances->streams) {
+        ++stats.draws;
+        stats.instances+=pair.second.ids.size();
+        stats.vertices+=pair.second.positions->size()*pair.second.ids.size();
+    }
+    stats.instanceBytes=stats.instances*2*(sizeof(vsg::vec3)+sizeof(vsg::vec4));
+    return stats;
+}
+
 bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const Prepare& prepare)
 {
     ChunkScene next;
@@ -775,6 +821,7 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
     }
     auto pending = vsg::Group::create();
     next.bvh = bvh;
+    next.blockTint=blockTint;
     next.instancing = instancing;
     next.orderedBuild = orderedBuild;
     if (instancing) next.library = library ? std::make_shared<InstanceLibrary>(*library)
@@ -857,34 +904,177 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
         }
     }
 
-    for (const auto& id : model.selectedIds()) {
-        const auto owner = grid.locations.constFind(id);
-        if (owner != grid.locations.cend() && next.blocks.contains(owner.value())) {
-            if (next.selected.isEmpty()) next.selected = id;
-            next.selectedIds.insert(id);
-        }
-    }
-    if (!next.selectedIds.isEmpty()) {
-        const auto owner = grid.locations.value(next.selected);
-        auto old = blocks.constFind(owner);
-        if (compatible && next.selectedIds.size() == 1 && selectedIds == next.selectedIds &&
-            old != blocks.cend() && old->version == grid.cells.value(owner).version) {
-            next.highlight = highlight;
-            next.selectedBounds = selectedBounds;
+    if (next.blockTint) {
+        const auto& selection=model.selectedIds();
+        const bool dense=grid.denseSelection || (!selection.isEmpty() && selection.size()==model.objects().size());
+        QElapsedTimer stage;
+        stage.start();
+        // Dense lists describe exceptions; sparse lists describe inclusions.
+        QMap<SceneGrid::Key,QSet<QString>> touched;
+        auto group=[&](const QString& id) {
+            auto owner=grid.locations.constFind(id);
+            if (owner!=grid.locations.cend() && layers.visible(std::get<0>(owner.value())))
+                touched[owner.value()].insert(id);
+        };
+        if (dense) {
+            for (const auto& id:grid.excluded) group(id);
         } else {
-            const auto picked = buildRange(model, layers, pipeline.get(), &next.selectedIds,
-                                           true, next.library.get());
-            next.highlight = picked.graph;
-            if (next.highlight) {
-                // Frame actual geometry, including mixed regular and instanced objects.
-                for (const auto& id : std::as_const(next.selectedIds)) {
-                    Mesh mesh;
-                    mesh.append(*model.objects().constFind(id), true);
-                    for (const auto& p : mesh.positions) next.selectedBounds.add(p);
+            for (const auto& id:selection) group(id);
+        }
+        for (const auto& id:selection) {
+            if (layers.visible(model.objects().constFind(id)->layer)) { next.selected=id; break; }
+        }
+        next.selectionResolveMs=stage.nsecsElapsed()/1.e6;
+        next.tintPipelines=tintPipelines;
+        auto bind=[&](bool instances) {
+            auto& pipelineRef=next.tintPipelines[instances ? 1 : 0];
+            if (!pipelineRef) {
+                pipelineRef=makePipeline(instances,true);
+                // Compile only the alternate pipeline. Existing immutable draws
+                // and their buffers are already prepared by the base scene.
+                auto state=vsg::StateGroup::create();
+                state->add(pipelineRef);
+                uploads->addChild(state);
+            }
+            return pipelineRef;
+        };
+        bool unchanged=blockTint && bool(highlight);
+        qsizetype visibleCount=0;
+        auto aggregate=vsg::Group::create();
+        for (auto it=next.blocks.cbegin();it!=next.blocks.cend();++it) {
+            const auto& batch=*it->batch;
+            if (!batch.objectCount) continue;
+            visibleCount+=batch.objectCount;
+            const auto groupIt=touched.constFind(it.key());
+            const qsizetype n=groupIt==touched.cend() ? 0 : groupIt->size();
+            const auto count=dense ? batch.objectCount-n : n;
+            if (!count) continue;
+            next.highlightCount+=count;
+            const bool full=count==batch.objectCount;
+            if (full) ++next.fullTintBlocks;
+            stage.start();
+            QSet<QString> ids;
+            if (!full) {
+                if (dense) {
+                    ids=grid.cells.constFind(it.key())->ids;
+                    ids.subtract(groupIt.value());
+                } else ids=groupIt.value();
+            }
+            const auto old=tints.constFind(it.key());
+            const auto base=blocks.constFind(it.key());
+            Tint part;
+            if (old!=tints.cend() && base!=blocks.cend() && base->batch==it->batch &&
+                old->full==full && old->ids==ids) {
+                part=old.value();
+                ++next.cachedTintBlocks;
+            } else {
+                unchanged=false;
+                part.full=full;
+                part.ids=ids;
+                if (full) {
+                    part.graph=vsg::Group::create();
+                    auto wrap=[&](bool instances,const auto& children) {
+                        auto state=vsg::StateGroup::create();
+                        state->add(bind(instances));
+                        state->children=children;
+                        part.graph->addChild(state);
+                    };
+                    if (batch.instances)
+                        wrap(true,batch.graph->children.front()->cast<vsg::StateGroup>()->children);
+                    if (batch.node) wrap(false,batch.node->children);
+                    part.bounds=batch.exactBounds;
+                    part.stats=tintStats(batch);
+                } else {
+                    const auto subset=buildRange(model,layers,pipeline.get(),&ids,true,next.library.get());
+                    part.graph=subset.graph;
+                    part.bounds=subset.exactBounds;
+                    part.stats=tintStats(subset);
+                    next.tintBytes+=part.stats.payload();
+                    ++next.rebuiltTintBlocks;
+                    uploads->addChild(part.graph);
                 }
-                uploads->addChild(next.highlight);
+            }
+            next.tintBuildMs+=stage.nsecsElapsed()/1.e6;
+            stage.start();
+            next.selectedBounds.add(part.bounds);
+            next.tintBoundsMs+=stage.nsecsElapsed()/1.e6;
+            next.highlightVertices+=part.stats.vertices;
+            next.highlightDraws+=part.stats.draws;
+            aggregate->addChild(part.graph);
+            next.tints.insert(it.key(),part);
+        }
+        if (next.highlightCount) {
+            next.highlight=unchanged && next.tints.size()==tints.size() ? highlight : aggregate;
+            next.allHighlighted=next.highlightCount==visibleCount;
+        }
+    } else {
+        // Resolve each selected ID once. Keep the caller's primary even when
+        // rendering a dense selection in map order for locality.
+        QElapsedTimer stage;
+        stage.start();
+        OrderedObjects picked;
+        const auto& selection=model.selectedIds();
+        picked.reserve(selection.size());
+        next.selectedIds.reserve(selection.size());
+        auto include=[&](const SceneObject& o) {
+            if (!layers.visible(o.layer)) return;
+            next.selectedIds.insert(o.id);
+            picked.push_back(&o);
+        };
+        // SceneModel guarantees unique, globally visible IDs.
+        if (!selection.isEmpty() && selection.size()==model.objects().size()) {
+            for (const auto& o:model.objects()) include(o);
+        } else {
+            for (const auto& id:selection) {
+                const auto it=model.objects().constFind(id);
+                if (it!=model.objects().cend()) include(*it);
             }
         }
+        next.selectionResolveMs=stage.nsecsElapsed()/1.e6;
+        if (!picked.empty()) {
+            for (const auto& id:selection)
+                if (next.selectedIds.contains(id)) { next.selected=id; break; }
+            next.allHighlighted=next.selectedIds.size()==model.objects().size();
+            if (compatible && !next.rebuilt && selectedIds==next.selectedIds) {
+                next.highlightDraws=highlightDraws;
+                next.highlightVertices=highlightVertices;
+                next.highlight=highlight;
+                next.selectedBounds=selectedBounds;
+            } else {
+                stage.start();
+                const auto tint=buildRange(model,layers,pipeline.get(),&next.selectedIds,
+                                           true,next.library.get(),&picked);
+                next.tintBuildMs=stage.nsecsElapsed()/1.e6;
+                next.highlight=tint.graph;
+                next.tintBytes=tintStats(tint).payload();
+                if (!tint.ends.empty()) {
+                    ++next.highlightDraws;
+                    next.highlightVertices=tint.ends.rbegin()->first;
+                }
+                if (tint.instances) for (const auto& entry:tint.instances->streams) {
+                    ++next.highlightDraws;
+                    next.highlightVertices+=entry.second.positions->size()*entry.second.ids.size();
+                }
+                if (next.highlight) {
+                    stage.start();
+                    // Avoid generating shaded vertex/color arrays just to measure bounds.
+                    auto add=[&](const V& p) { next.selectedBounds.add(vsg::dvec3(p.x(),p.y(),p.z())); };
+                    for (const auto* o:picked) {
+                        if (o->primitive==Primitive::Box && o->rotation.isIdentity()) {
+                            const auto half=o->size*.5f;
+                            add(o->vertices.front()-half);
+                            add(o->vertices.front()+half);
+                        } else {
+                            visitTriangles(*o,[&](const V& a,const V& b,const V& c) { add(a); add(b); add(c); });
+                        }
+                    }
+                    next.tintBoundsMs=stage.nsecsElapsed()/1.e6;
+                    uploads->addChild(next.highlight);
+                }
+            }
+        }
+
+        next.highlightCount=next.selectedIds.size();
     }
 
     // Draw the tint first. Equal depth fails the base pipeline's strict reverse-Z
