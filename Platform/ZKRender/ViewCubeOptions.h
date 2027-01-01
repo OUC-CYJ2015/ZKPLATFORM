@@ -1,5 +1,6 @@
 #pragma once
 #include <QString>
+#include <QStringList>
 
 namespace ZKRender {
 struct ViewCubeOptions {
@@ -10,5 +11,7 @@ struct ViewCubeOptions {
     bool fit = true;
     bool upright = true;
     bool compass = true;
+    bool showLabels = true;
+    QStringList faceLabels; // Optional overrides: left, right, front, back, bottom, top.
 };
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Navigation_p.h"
+#include "ViewCubeLabels_p.h"
 #include "ViewCubeOptions.h"
 #include <QApplication>
 #include <QMouseEvent>
@@ -250,8 +251,6 @@ public:
             }
             p.restore();
         }
-        const char* zh[]={"左","右","前","后","底","顶"};
-        const char* en[]={"L","R","F","B","D","T"};
         // Draw the compass behind the cube. Its north marker follows world +Y.
         const auto right=current.rotatedVector({1,0,0});
         const double angle=qAtan2(right.y(),right.x());
@@ -292,10 +291,13 @@ public:
             for (const auto& t:grid) if (t.direction==hover) p.drawPolygon(t.polygon);
         }
         p.setPen(QColor("#182f44"));
-        for (const auto& t:grid) if (t.label) {
-            const auto u=t.polygon[1]-t.polygon[0], v=t.polygon[3]-t.polygon[0];
-            if (qAbs(u.x()*v.y()-u.y()*v.x())<w*w*.022) continue;
-            p.drawText(t.polygon.boundingRect(),Qt::AlignCenter,QString::fromUtf8(english?en[t.face]:zh[t.face]));
+        if (options.showLabels) {
+            for (const auto& t:grid) if (t.label) {
+                const auto value=options.faceLabels.value(t.face,ViewCubeLabels::label(t.face,english));
+                const QColor ink(t.direction==hover ? "#00213a" :
+                                 whiteBackground ? "#10273b" : "#182f44");
+                labels.draw(p,t.face,t.polygon,w*.201*1.2,value,ink);
+            }
         }
         // Keep cardinal labels legible when a rear marker crosses a face.
         if (options.compass) {
@@ -318,6 +320,7 @@ public:
     }
 
 private:
+    mutable ViewCubeLabels labels;
     QVariantAnimation animation;
     QQuaternion current,start,from,target;
     int hot=-1;
