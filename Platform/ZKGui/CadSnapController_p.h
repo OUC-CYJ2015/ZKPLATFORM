@@ -13,6 +13,9 @@ class RenderViewWidget;
 class CadSnapMarker;
 class ZKMainWindow;
 class QLineEdit;
+class QLabel;
+class QMenu;
+class QAction;
 class QWindow;
 
 class CadSnapController final : public QObject
@@ -24,6 +27,7 @@ public:
     void clear();
     void invalidate();
     void cancelCommand();
+    void syncControls();
     void viewportActivated(QWidget* widget);
 private:
     bool eventFilter(QObject*,QEvent*) override;
@@ -38,6 +42,11 @@ private:
     void acceptPoint(const CadInput::Point& point);
     void submitCoordinates();
     QLineEdit* entry=nullptr;
+    QLabel* readout=nullptr;
+    QMenu* menu=nullptr;
+    QAction* repeat=nullptr;
+    void back();
+    void showPosition(const CadInput::Point& point);
     void drawPath(std::optional<QPointF> cursor);
     QPointer<CadPreview> preview;
     QPointer<RenderViewWidget> owner;

@@ -8,6 +8,7 @@
 #include <cstdio>
 #include "CadEntryFocus_p.h"
 #include "CadCoordinates_p.h"
+#include "CadIcons_p.h"
 #define CHECK(e) do{if(!(e)){fprintf(stderr,"failed: %s\n",#e);return 1;}}while(0)
 static void pump()
 {
@@ -38,6 +39,20 @@ static void sendMouse(QWindow* window, QEvent::Type type, QPointF pos, Qt::Mouse
 
 int main(int argc,char** argv) {
     QApplication app(argc,argv);
+    for (int shape=CadIcons::Line;shape<=CadIcons::Measure;++shape) {
+        const auto light=CadIcons::make(CadIcons::Shape(shape),false);
+        const auto dark=CadIcons::make(CadIcons::Shape(shape),true);
+        for (int size:{16,32,64,96}) {
+            const auto a=light.pixmap(size,size).toImage();
+            const auto b=dark.pixmap(size,size).toImage();
+            CHECK(!a.isNull() && !b.isNull() && a!=b);
+            int solid=0;
+            for (int y=0;y<a.height();++y)
+                for (int x=0;x<a.width();++x)
+                    solid+=a.pixelColor(x,y).alpha()>128;
+            CHECK(solid>8 && solid<a.width()*a.height()/2);
+        }
+    }
     QMainWindow frame;
     auto* input=new QWindow;
     frame.setCentralWidget(QWidget::createWindowContainer(input));
