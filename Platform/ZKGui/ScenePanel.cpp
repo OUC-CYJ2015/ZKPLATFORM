@@ -226,6 +226,7 @@ void ZKMainWindow::syncScenePanel()
     for (auto* layer : layers) if (!layer->childCount()) delete layer;
     const auto rowsNs=timing.nsecsElapsed();
     ZKGuiSelection::mirror(*m_documentTree,m_sceneItems,model->selectedIds(),model,group);
+    const auto selectionNs=timing.nsecsElapsed();
     if (selected) {
         group->setExpanded(true);
         selected->parent()->setExpanded(true);
@@ -240,6 +241,7 @@ void ZKMainWindow::syncScenePanel()
         m_documentTree->setProperty("zkQueueNs",QVariant{});
         m_documentTree->setProperty("zkPanelMetrics",QVariantMap{
             {"queueMs",queued},{"rowsMs",rowsNs/1.e6},{"mirrorMs",(treeNs-rowsNs)/1.e6},
+            {"selectionMs",(selectionNs-rowsNs)/1.e6},{"scrollMs",(treeNs-selectionNs)/1.e6},
             {"treeMs",treeNs/1.e6},{"propertiesMs",props}});
         m_documentTree->setProperty("zkPanelRevision",qulonglong(model->revision()));
         qInfo("selection-ui revision=%llu count=%lld mode=%s queueMs=%.3f rowsMs=%.3f mirrorMs=%.3f treeMs=%.3f propertiesMs=%.3f",

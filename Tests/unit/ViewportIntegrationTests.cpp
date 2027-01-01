@@ -663,13 +663,37 @@ int main(int argc, char** argv)
         clickCenter(input,Qt::NoModifier);
         CHECK(area->activeSubWindow()==first && waitFor(synced));
         CHECK(doc->historyBytes()==bytes && doc->isDirty()==dirty);
+        // Returning from a modal filter can leave focus on the frame even
+        // after the MDI activation. A late FocusIn would cancel the synthetic
+        // loss timer. Only establish focus after all first-press assertions.
+        input->requestActivate();
+        CHECK(waitFor([&] { return QGuiApplication::focusWindow()==input.data() &&
+                                   area->activeSubWindow()==first && synced(); }));
         const auto beforeLoss=scene->revision();
+        const auto selectionBeforeLoss=scene->selectedIds();
+        CHECK(selectionBeforeLoss==QStringList{"demo.building"});
         sendMouse(input,QEvent::MouseButtonPress,center);
         QFocusEvent loss(QEvent::FocusOut);
         QCoreApplication::sendEvent(input,&loss);
         pump();
         sendMouse(input,QEvent::MouseButtonRelease,center+QPoint(60,60));
         CHECK(scene->revision()==beforeLoss);
+        CHECK(scene->selectedIds()==selectionBeforeLoss && item->isSelected());
+        // Also lose focus during a visibly established drag. The preview
+        // must be cancelled before release, not merely hidden by release.
+        sendMouse(input,QEvent::MouseButtonPress,center);
+        sendMouse(input,QEvent::MouseMove,center+QPoint(60,60));
+        QPointer<QWindow> lossOutline;
+        CHECK(waitFor([&] {
+            lossOutline=input->findChild<QWindow*>("zk.selection.outline");
+            return lossOutline && lossOutline->isVisible();
+        }));
+        QFocusEvent dragLoss(QEvent::FocusOut);
+        QCoreApplication::sendEvent(input,&dragLoss);
+        CHECK(waitFor([&] { return !lossOutline || !lossOutline->isVisible(); }));
+        sendMouse(input,QEvent::MouseButtonRelease,center+QPoint(60,60));
+        CHECK(scene->revision()==beforeLoss && scene->selectedIds()==selectionBeforeLoss);
+        CHECK(tree->currentItem()==item && item->isSelected());
         CHECK(scene->select("demo.tank") && waitFor(synced));
         sendMouse(input,QEvent::MouseButtonPress,center,Qt::LeftButton,Qt::ShiftModifier);
         sendMouse(input,QEvent::MouseButtonRelease,center);

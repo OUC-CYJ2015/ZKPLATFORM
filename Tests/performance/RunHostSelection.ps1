@@ -15,11 +15,13 @@ $results = foreach ($n in $Counts) {
         ForEach-Object { $_.Substring('selection-host '.Length) | ConvertFrom-Json })
     if ($samples.Count -ne 15) { throw "Incomplete results: $log" }
     $samples | Export-Csv -LiteralPath (Join-Path $dir "$n.csv") -NoTypeInformation -Encoding UTF8
+    $samples | Where-Object { $_.round -eq 1 } |
+        Export-Csv -LiteralPath (Join-Path $dir "$n-first.csv") -NoTypeInformation -Encoding UTF8
     foreach ($op in 'all','remove','add','single','clear') {
         $rows = @($samples | Where-Object { $_.op -eq $op })
         if (($rows.round -join ',') -ne '1,2,3') { throw "Missing rounds for $op in $log" }
-        $median = [ordered]@{n=$n; op=$op}
-        foreach ($field in 'commitMs','queueMs','rowsMs','mirrorMs','treeMs','propertiesMs','hostMs') {
+        $median = [ordered]@{n=$n; op=$op; firstHostMs=[Math]::Round([double]$rows[0].hostMs,3)}
+        foreach ($field in 'commitMs','queueMs','rowsMs','selectionMs','scrollMs','mirrorMs','treeMs','propertiesMs','hostMs') {
             $values = @($rows | ForEach-Object {
                 if ($null -eq $_.$field -or $_.$field -lt 0) { throw "Invalid $field in $log" }
                 [double]$_.$field
@@ -30,5 +32,5 @@ $results = foreach ($n in $Counts) {
     }
 }
 $results | Export-Csv -LiteralPath (Join-Path $dir 'summary.csv') -NoTypeInformation -Encoding UTF8
-$results | Format-Table -AutoSize
+$results | Format-Table n,op,firstHostMs,hostMs,selectionMs,scrollMs,treeMs -AutoSize
 Write-Host "Results: $dir"

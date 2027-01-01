@@ -5,6 +5,7 @@
 #include "SceneSelection_p.h"
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QStyledItemDelegate>
 #include <cstdio>
 using namespace ZKRender;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#x); return 1; } } while(false)
@@ -177,6 +178,38 @@ int main(int argc,char** argv)
     }
     {
         const int n=app.arguments().contains("--large-tree") ? 100000 : 10000;
+        // Measure the first scroll separately from model selection. A
+        // single-line tree should not query a size hint for every object.
+        struct CountingDelegate : QStyledItemDelegate {
+            mutable int hints=0;
+            QSize sizeHint(const QStyleOptionViewItem& option,const QModelIndex& index) const override {
+                ++hints;
+                return QStyledItemDelegate::sizeHint(option,index);
+            }
+        };
+        for (bool uniform:{false,true}) {
+            CountingDelegate delegate;
+            QTreeWidget probe;
+            probe.setItemDelegate(&delegate);
+            probe.setUniformRowHeights(uniform);
+            probe.resize(320,240);
+            auto* parent=new QTreeWidgetItem(&probe,{"Objects"});
+            for (int i=0;i<n;++i) {
+                auto* row=new QTreeWidgetItem(parent,{QString::number(i)});
+                row->setCheckState(0,Qt::Checked);
+            }
+            parent->setExpanded(true);
+            auto* last=parent->child(n-1);
+            QElapsedTimer elapsed;
+            elapsed.start();
+            probe.show();
+            probe.scrollToItem(last);
+            app.processEvents();
+            const double ms=elapsed.nsecsElapsed()/1.e6;
+            CHECK(probe.visualItemRect(last).intersects(probe.viewport()->rect()));
+            if (uniform) CHECK(delegate.hints<n/2);
+            std::printf("first scroll n=%d uniform=%d hints=%d ms=%.3f\n",n,int(uniform),delegate.hints,ms);
+        }
         SceneModel large;
         QTreeWidget view;
         auto* group=new QTreeWidgetItem(&view);
