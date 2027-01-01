@@ -100,9 +100,15 @@ void ZKMainWindow::setupScenePanel()
     connect(model, &SceneModel::changed, this, [this] {
         if (m_sceneRefreshPending) return;
         m_sceneRefreshPending = true;
-        QTimer::singleShot(0, this, [this] {
+        QElapsedTimer queued;
+        queued.start();
+        QTimer::singleShot(0, this, [this,queued] {
             m_sceneRefreshPending = false;
-            if (!m_isShuttingDown) syncScenePanel();
+            if (!m_isShuttingDown) {
+                if (qEnvironmentVariableIntValue("ZK_SELECTION_PROFILE")==1)
+                    m_documentTree->setProperty("zkQueueNs",queued.nsecsElapsed());
+                syncScenePanel();
+            }
         });
     });
     ZKGuiSelection::bind(m_documentTree,model,m_sceneItems,ObjectRole);
@@ -161,6 +167,8 @@ void ZKMainWindow::setupScenePanel()
 
 void ZKMainWindow::syncScenePanel()
 {
+    QElapsedTimer timing;
+    timing.start();
     auto* root = m_documentTree->topLevelItem(0);
     if (!root) return;
     QTreeWidgetItem* group = nullptr;
@@ -216,9 +224,9 @@ void ZKMainWindow::syncScenePanel()
     m_dirtyItems.clear();
     auto* selected = m_sceneItems.value(model->selectedId());
     for (auto* layer : layers) if (!layer->childCount()) delete layer;
-    QElapsedTimer timing;
-    timing.start();
-    ZKGuiSelection::mirror(*m_documentTree,m_sceneItems,model->selectedIds());
+    const auto rowsNs=timing.nsecsElapsed();
+    ZKGuiSelection::mirror(*m_documentTree,m_sceneItems,model->selectedIds(),model,group);
+    const auto selectionNs=timing.nsecsElapsed();
     if (selected) {
         group->setExpanded(true);
         selected->parent()->setExpanded(true);
@@ -227,10 +235,19 @@ void ZKMainWindow::syncScenePanel()
     const auto treeNs=timing.nsecsElapsed();
     showSceneProperties();
     if (qEnvironmentVariableIntValue("ZK_SELECTION_PROFILE")==1) {
-        qInfo("selection-ui revision=%llu count=%lld treeMs=%.3f propertiesMs=%.3f",
+        const double props=(timing.nsecsElapsed()-treeNs)/1.e6;
+        const auto mode=m_documentTree->property("zkMirrorMode").toString();
+        const double queued=m_documentTree->property("zkQueueNs").toLongLong()/1.e6;
+        m_documentTree->setProperty("zkQueueNs",QVariant{});
+        m_documentTree->setProperty("zkPanelMetrics",QVariantMap{
+            {"queueMs",queued},{"rowsMs",rowsNs/1.e6},{"mirrorMs",(treeNs-rowsNs)/1.e6},
+            {"selectionMs",(selectionNs-rowsNs)/1.e6},{"scrollMs",(treeNs-selectionNs)/1.e6},
+            {"treeMs",treeNs/1.e6},{"propertiesMs",props}});
+        m_documentTree->setProperty("zkPanelRevision",qulonglong(model->revision()));
+        qInfo("selection-ui revision=%llu count=%lld mode=%s queueMs=%.3f rowsMs=%.3f mirrorMs=%.3f treeMs=%.3f propertiesMs=%.3f",
               static_cast<unsigned long long>(model->revision()),
-              static_cast<long long>(model->selectedIds().size()),treeNs/1.e6,
-              (timing.nsecsElapsed()-treeNs)/1.e6);
+              static_cast<long long>(model->selectedIds().size()),qPrintable(mode),queued,
+              rowsNs/1.e6,(treeNs-rowsNs)/1.e6,treeNs/1.e6,props);
     }
 }
 

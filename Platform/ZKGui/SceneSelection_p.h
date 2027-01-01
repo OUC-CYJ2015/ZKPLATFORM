@@ -6,6 +6,7 @@
 #include <QTreeWidget>
 #include <QTimer>
 #include <algorithm>
+#include <utility>
 
 namespace ZKGuiSelection
 {
@@ -48,7 +49,8 @@ public:
 };
 
 inline void mirror(QTreeWidget& tree, const QHash<QString,QTreeWidgetItem*>& items,
-                   const QStringList& ids)
+                   const QStringList& ids, const ZKRender::SceneModel* scene=nullptr,
+                   QTreeWidgetItem* group=nullptr)
 {
     const QSignalBlocker block(&tree);
     const auto primary=ids.value(0);
@@ -61,6 +63,61 @@ inline void mirror(QTreeWidget& tree, const QHash<QString,QTreeWidgetItem*>& ite
         auto font=tree.font();
         font.setBold(true);
         current->setFont(0,font);
+    }
+    auto* target=items.value(primary);
+    if (target || (!previous.isEmpty() && tree.currentItem()==items.value(previous)))
+        tree.setCurrentItem(target,0,QItemSelectionModel::NoUpdate);
+    auto* selection=tree.selectionModel();
+    const auto last=tree.property("zkMirrorRevision");
+    tree.setProperty("zkMirrorRevision",QVariant{});
+    auto finish=[&](const char* mode) {
+        tree.setProperty("zkMirrorMode",QString::fromLatin1(mode));
+        if (scene) tree.setProperty("zkMirrorRevision",qulonglong(scene->revision()));
+    };
+    if (scene && last.isValid() && tree.property("zkMirrorBound").toBool()) {
+        if (last.toULongLong()==scene->revision()) return finish("unchanged");
+        const auto& grid=scene->grid();
+        if (last.toULongLong()+1==scene->revision() && grid.denseSelection &&
+            !grid.changedSelectionId.isEmpty()) {
+            if (auto* row=items.value(grid.changedSelectionId); row && !row->isDisabled()) {
+                selection->select(tree.indexFromItem(row),grid.excluded.contains(grid.changedSelectionId)
+                    ? QItemSelectionModel::Deselect : QItemSelectionModel::Select);
+                return finish("delta");
+            }
+        }
+    }
+    // Native tree input and coalesced revisions can invalidate the delta.
+    // In dense mode each layer is selected except for known holes.
+    if (!group && target && target->parent()) group=target->parent()->parent();
+    if (scene && group && scene->grid().denseSelection && items.size()==scene->objects().size()) {
+        QHash<QTreeWidgetItem*,QVector<int>> holes;
+        for (const auto& id:scene->grid().excluded) {
+            auto* row=items.value(id);
+            if (row && row->parent() && row->parent()->parent()==group)
+                holes[row->parent()].append(tree.indexFromItem(row).row());
+        }
+        QItemSelection all;
+        qsizetype count=0;
+        for (int i=0;i<group->childCount();++i) {
+            auto* layer=group->child(i);
+            const int n=layer->childCount();
+            auto& gaps=holes[layer];
+            std::sort(gaps.begin(),gaps.end());
+            gaps.append(n);
+            int start=0;
+            const auto parent=tree.indexFromItem(layer);
+            for (int end:std::as_const(gaps)) {
+                if (start<end) {
+                    all.select(tree.model()->index(start,0,parent),tree.model()->index(end-1,0,parent));
+                    count+=end-start;
+                }
+                start=end+1;
+            }
+        }
+        if (count==ids.size()) {
+            selection->select(all,QItemSelectionModel::ClearAndSelect);
+            return finish(scene->grid().excluded.isEmpty() ? "layers" : "complement");
+        }
     }
     // Model order defines the primary; visual row order defines contiguous
     // ranges. Numeric object names and lexical IDs often have different orders.
@@ -82,15 +139,21 @@ inline void mirror(QTreeWidget& tree, const QHash<QString,QTreeWidgetItem*>& ite
             ranges.select(tree.model()->index(first,0,parent),tree.model()->index(indices[i-1],0,parent));
         }
     }
-    auto* target=items.value(primary);
-    if (target || (!previous.isEmpty() && tree.currentItem()==items.value(previous)))
-        tree.setCurrentItem(target,0,QItemSelectionModel::NoUpdate);
-    tree.selectionModel()->select(ranges,QItemSelectionModel::ClearAndSelect);
+    selection->select(ranges,QItemSelectionModel::ClearAndSelect);
+    finish("ranges");
 }
 
 inline void bind(QTreeWidget* tree, ZKRender::SceneModel* model,
                  const QHash<QString,QTreeWidgetItem*>& items, int role)
 {
+    tree->setProperty("zkMirrorBound",true);
+    auto invalidate=[tree] { tree->setProperty("zkMirrorRevision",QVariant{}); };
+    QObject::connect(tree->selectionModel(),&QItemSelectionModel::selectionChanged,tree,invalidate);
+    auto* rows=tree->model();
+    QObject::connect(rows,&QAbstractItemModel::modelReset,tree,invalidate);
+    QObject::connect(rows,&QAbstractItemModel::rowsRemoved,tree,invalidate);
+    QObject::connect(rows,&QAbstractItemModel::rowsInserted,tree,invalidate);
+    QObject::connect(rows,&QAbstractItemModel::layoutChanged,tree,invalidate);
     auto* input = new ZKGuiSelection::TreeInput(tree);
     // Qt may change highlight without itemClicked (right click, keyboard,
     // blank area). Reconcile after native handling, using the latest scene.
@@ -104,7 +167,7 @@ inline void bind(QTreeWidget* tree, ZKRender::SceneModel* model,
                 if (!row->data(0,role).toString().isEmpty()) { object=true; break; }
             if (!object) return;
         }
-        mirror(*tree,items,model->selectedIds());
+        mirror(*tree,items,model->selectedIds(),model);
     });
     auto choose = [tree,model,&items,role,reconcile](QTreeWidgetItem* item, Qt::KeyboardModifiers mods) {
         reconcile->stop();
@@ -112,7 +175,7 @@ inline void bind(QTreeWidget* tree, ZKRender::SceneModel* model,
         if (id.isEmpty() && model->selectedIds().isEmpty()) return;
         if (!id.isEmpty() && model->visible(id)) ZKRender::selectHit(*model,id,mods);
         // Also restore selection after a no-op click, which emits no scene change.
-        ZKGuiSelection::mirror(*tree,items,model->selectedIds());
+        ZKGuiSelection::mirror(*tree,items,model->selectedIds(),model);
     };
     QObject::connect(tree,&QTreeWidget::itemClicked,model,[choose,input](QTreeWidgetItem* item,int) {
         choose(item,input->modifiers);

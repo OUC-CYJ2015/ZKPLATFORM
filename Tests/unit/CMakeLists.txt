@@ -69,6 +69,8 @@ if(ZK_TEST_VULKAN_VIEW)
     if(TARGET ZKGui)
         add_executable(ZKViewportIntegrationTests ViewportIntegrationTests.cpp)
         target_link_libraries(ZKViewportIntegrationTests PRIVATE ZKGui)
+        file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/HostSelection-$<CONFIG>.txt"
+            CONTENT "$<TARGET_FILE:ZKViewportIntegrationTests>")
         add_test(NAME ZKViewportIntegrationTests COMMAND ZKViewportIntegrationTests)
         set_tests_properties(ZKViewportIntegrationTests PROPERTIES TIMEOUT 30)
         add_test(NAME ZKQualityIntegrationTests COMMAND ZKViewportIntegrationTests --quality)

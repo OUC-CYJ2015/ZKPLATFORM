@@ -630,6 +630,9 @@ void ZKMainWindow::createDockWidgets()
 	m_documentTree = new QTreeWidget(documentPanel);
 	m_documentTree->setObjectName(QStringLiteral("zk.document.tree"));
     m_documentTree->setProperty("zkProjectTree",true);
+    // Single-line rows share their height. Avoid measuring every expanded
+    // sibling on the first scroll to the primary selection.
+    m_documentTree->setUniformRowHeights(true);
 	m_documentTree->setHeaderLabel(tr("文档结构"));
 	QTreeWidgetItem* placeholderItem = new QTreeWidgetItem(QStringList() << tr("当前暂无文档"));
 	m_documentTree->addTopLevelItem(placeholderItem);

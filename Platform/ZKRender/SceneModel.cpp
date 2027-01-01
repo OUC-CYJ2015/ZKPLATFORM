@@ -70,6 +70,7 @@ bool SceneModel::visible(const QString& id) const
 
 void SceneModel::publish()
 {
+    m_grid->changedSelectionId.clear();
     m_grid->denseSelection=false;
     m_grid->excluded.clear();
     m_selection.removeIf([this](const QString& id) { return !visible(id); });
@@ -167,6 +168,7 @@ bool SceneModel::adjustDenseSelection(const QString& id, bool add)
 {
     if (QThread::currentThread()!=thread() || !m_grid->denseSelection || !visible(id)) return false;
     if (m_grid->excluded.contains(id)!=add) return true;
+    m_grid->changedSelectionId=id;
     if (add) {
         m_grid->excluded.remove(id);
         m_selection.append(id);
@@ -207,6 +209,7 @@ bool SceneModel::setSelection(const QStringList& ids)
             if (!visible(id)) return false;
         if (next==m_selection) return true;
     }
+    m_grid->changedSelectionId.clear();
     m_grid->denseSelection=!next.isEmpty() && next.size()==m_objects.size();
     m_grid->excluded.clear();
     m_selection=next;

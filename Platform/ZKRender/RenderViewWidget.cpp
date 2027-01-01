@@ -671,6 +671,7 @@ void RenderViewWidget::configureSelectionFilter()
     dialog.setWindowTitle(tr("选择过滤"));
     QFormLayout form(&dialog);
     QComboBox types,layers;
+    layers.setObjectName("zk.selection.layers");
     types.addItem(tr("全部类型"),-1);
     types.addItem(tr("点"),int(Primitive::Point));
     types.addItem(tr("折线"),int(Primitive::Polyline));
