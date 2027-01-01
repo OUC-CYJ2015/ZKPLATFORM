@@ -1,4 +1,4 @@
-#include "../../Platform/ZKGui/CadCommand_p.h"
+#include "../../Platform/ZKGui/CadCoordinates_p.h"
 #include "ProjectDocumentService.h"
 #include <QCoreApplication>
 #include <QTemporaryDir>
@@ -32,8 +32,21 @@ int main(int argc,char** argv)
         CHECK(doc->undo() && doc->scene().objects==before);
         CHECK(doc->redo() && doc->scene().objects.value(obj->id)==*obj);
     }
+    cmd.begin(CadInput::Mode::Polyline);
+    for (auto text:{"100,200,0","@10,5,0","@10<90"}) {
+        std::optional<CadInput::Position> base;
+        if (!cmd.vertices().isEmpty()) base=cmd.vertices().last().world;
+        auto p=CadInput::parseCoordinates(text,doc->scene().origin,base);
+        CHECK(p && cmd.accept({*p,{},{}}));
+    }
+    const auto exact=*cmd.object();
+    CHECK((exact.vertices.last()==CadInput::Position{110,215,0}));
+    ZKApp::ProjectEdit exactEdit;
+    exactEdit.add(exact);
+    CHECK(doc->commit(exactEdit) && doc->undo() && !doc->scene().objects.contains(exact.id));
+    CHECK(doc->redo() && doc->scene().objects.value(exact.id)==exact);
     const auto expected=doc->scene().objects;
-    CHECK(expected.size()==2);
+    CHECK(expected.size()==3);
     for (auto format:{ZKApp::ProjectFormat::JsonV1,ZKApp::ProjectFormat::IndexedV2}) {
         auto file=dir.filePath(QString::number(int(format))+".zkproj");
         CHECK(service.saveProjectAs(file,format));

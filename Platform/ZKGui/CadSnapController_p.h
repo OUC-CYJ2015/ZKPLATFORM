@@ -8,9 +8,11 @@
 #include <QElapsedTimer>
 #include <QJsonObject>
 
+class QWidget;
 class RenderViewWidget;
 class CadSnapMarker;
 class ZKMainWindow;
+class QLineEdit;
 class QWindow;
 
 class CadSnapController final : public QObject
@@ -22,6 +24,7 @@ public:
     void clear();
     void invalidate();
     void cancelCommand();
+    void viewportActivated(QWidget* widget);
 private:
     bool eventFilter(QObject*,QEvent*) override;
     void configure();
@@ -32,6 +35,9 @@ private:
     std::optional<ZKCad::SnapCandidate> hitAt(RenderViewWidget*,QPointF);
     CadInput::Path command;
     void finishPath();
+    void acceptPoint(const CadInput::Point& point);
+    void submitCoordinates();
+    QLineEdit* entry=nullptr;
     void drawPath(std::optional<QPointF> cursor);
     QPointer<CadPreview> preview;
     QPointer<RenderViewWidget> owner;
