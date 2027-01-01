@@ -45,4 +45,5 @@ install(
         PATTERN "stdafx.h" EXCLUDE
         PATTERN "*WorkPlane_p.h" EXCLUDE
         PATTERN "*Snap*_p.h" EXCLUDE
+        PATTERN "Cad*_p.h" EXCLUDE
 )

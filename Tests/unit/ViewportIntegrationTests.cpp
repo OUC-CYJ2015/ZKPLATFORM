@@ -117,7 +117,7 @@ int main(int argc, char** argv)
     area->setViewMode(QMdiArea::SubWindowView);
     area->tileSubWindows();
     pump();
-    if (app.arguments().contains("--snap")) {
+    if (app.arguments().contains("--snap") || app.arguments().contains("--cad-command")) {
         auto* a=qobject_cast<RenderViewWidget*>(first->widget());
         auto* b=qobject_cast<RenderViewWidget*>(second->widget());
         auto* toggle=frame.findChild<QAction*>("zk.action.snap_toggle");
@@ -153,6 +153,41 @@ int main(int argc, char** argv)
             marker(input)->property("snapPaintSerial").toInt()>0; }));
         QPointer<QWindow> mark=marker(input);
         CHECK(mark->property("snapId").toString()==obj.id);
+        if (app.arguments().contains("--cad-command")) {
+            auto* action=frame.findChild<QAction*>("zk.action.cad_preview");
+            CHECK(action && action->isEnabled());
+            auto click=[&](QPointF p) {
+                sendMouse(input,QEvent::MouseButtonPress,p);
+                sendMouse(input,QEvent::MouseButtonRelease,p);
+            };
+            const QPointF center(input->width()*.5,input->height()*.5);
+            action->trigger();
+            CHECK(action->isChecked());
+            click(center+QPointF(2,0));
+            CHECK(input->property("cadSource").toString()==obj.id);
+            CHECK(input->property("cadPoint").toList().at(0).toDouble()==0.);
+            hover(input,32);
+            auto line=[&]{ return input->findChild<QWindow*>("zk.cad.preview"); };
+            CHECK(waitFor([&]{return line() && line()->isVisible();}));
+            click(center+QPointF(32,0));
+            CHECK(!action->isChecked() && !line()->isVisible());
+            CHECK(input->property("cadSource").toString().isEmpty());
+            const auto xyz=input->property("cadPoint").toList();
+            CHECK(xyz.size()==3 && std::abs(xyz[2].toDouble())<1e-8);
+            action->trigger();
+            click(center);
+            hover(input,40);
+            CHECK(waitFor([&]{return line()->isVisible();}));
+            QKeyEvent cancel(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+            QCoreApplication::sendEvent(input,&cancel);
+            CHECK(!line()->isVisible() && !action->isChecked());
+            action->trigger();
+            area->setActiveSubWindow(second);
+            pump();
+            CHECK(!action->isChecked());
+            CHECK(frame.renderScene()->revision()==revision && doc->historyBytes()==history);
+            return 0;
+        }
         const double cold=mark->property("snapPaintMs").toDouble();
         QVector<double> paints;
         for (int i=0;i<40;++i) {

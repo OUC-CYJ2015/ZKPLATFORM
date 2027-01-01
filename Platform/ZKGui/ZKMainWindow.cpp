@@ -295,6 +295,10 @@ void ZKMainWindow::setupRibbonViewPage()
     m_snapSettings=new QAction(tr("捕捉设置"),this);
     m_snapSettings->setObjectName("zk.action.snap_settings");
     navigation->addSmallAction(m_snapSettings);
+    m_preview=new QAction(tr("两点预览"),this);
+    m_preview->setObjectName("zk.action.cad_preview");
+    m_preview->setCheckable(true);
+    navigation->addSmallAction(m_preview);
 
     m_resetCamera = new QAction(tr("视图复位"), this);
     m_resetCamera->setObjectName(QStringLiteral("zk.action.reset_camera"));
@@ -554,6 +558,7 @@ void ZKMainWindow::retranslateUi()
     if (m_selectionFilter) m_selectionFilter->setText(tr("选择过滤"));
     if (m_snapToggle) m_snapToggle->setText(tr("对象捕捉 (F3)"));
     if (m_snapSettings) m_snapSettings->setText(tr("捕捉设置"));
+    if (m_preview) m_preview->setText(tr("两点预览"));
     if (m_fitSelection) m_fitSelection->setText(tr("定位选中对象"));
     if (m_fitScene) m_fitScene->setText(tr("全景显示"));
     if (m_actionSyncCamera) m_actionSyncCamera->setText(tr("同步视图"));
@@ -1059,7 +1064,7 @@ void ZKMainWindow::setupConnections()
 	});
 
 	connect(m_workspace, &QMdiArea::subWindowActivated, this, [this](QMdiSubWindow* active) {
-        if (m_snap) m_snap->clear();
+        if (m_snap) m_snap->cancelCommand();
 		if (m_isShuttingDown) return;
         for (auto* sub : m_workspace->subWindowList()) {
             if (sub==active) continue;
@@ -1223,6 +1228,7 @@ void ZKMainWindow::syncViewportUi()
     m_selectionFilter->setEnabled(view != nullptr);
     m_snapToggle->setEnabled(view != nullptr);
     m_snapSettings->setEnabled(view != nullptr);
+    m_preview->setEnabled(view != nullptr);
     if (m_actionSyncCamera) m_actionSyncCamera->setEnabled(view && m_renderViewIds.size()>1);
     if (auto* views=findChild<QMenu*>("zk.menu.standard_views")) views->setEnabled(view!=nullptr);
     const auto preset = m_backgrounds.value(target, RenderBackgroundPreset::Black);
