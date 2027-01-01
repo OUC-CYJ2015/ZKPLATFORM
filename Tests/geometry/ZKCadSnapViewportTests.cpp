@@ -48,6 +48,15 @@ int main()
         ProjectPoint world;
         CHECK(ProjectWorkPlane::world(scene,hits.last().local,world)==Status::Ok && world==point.vertices.front());
         CHECK(at(x+9.9,q).size()==4 && at(x+10.1,q).isEmpty());
+        auto pixel=q;
+        pixel.radius=1;
+        pixel.kinds=unsigned(SnapKind::Point);
+        for (double direction:{-1.,1.}) {
+            const double center=hits.first().x;
+            CHECK(at(center+direction*.999,pixel).size()==1);
+            CHECK(at(center+direction,pixel).size()==1);
+            CHECK(at(center+direction*1.001,pixel).isEmpty());
+        }
         CHECK(at(400,q).size()==1 && at(400,q).first().segment==1);
         auto other=q;
         other.hiddenLayers.insert(int(b.layer));
