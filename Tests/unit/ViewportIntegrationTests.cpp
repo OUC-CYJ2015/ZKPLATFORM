@@ -16,6 +16,7 @@
 #include <QEventLoop>
 #include <QElapsedTimer>
 #include <QLabel>
+#include <QLineEdit>
 #include <QKeyEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -302,6 +303,56 @@ int main(int argc, char** argv)
                 QKeyEvent ev(QEvent::KeyPress,value,Qt::NoModifier);
                 QCoreApplication::sendEvent(input,&ev);
             };
+            auto* field=frame.findChild<QLineEdit*>("zk.cad.coordinates");
+            auto* ortho=frame.findChild<QAction*>("zk.action.cad_ortho");
+            CHECK(field && ortho && !ortho->isChecked());
+            auto type=[&](QString text) {
+                field->setFocus();
+                field->setText(text);
+                QKeyEvent ev(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);
+                QCoreApplication::sendEvent(field,&ev);
+            };
+            path->trigger();
+            CHECK(field->isVisible());
+            key(Qt::Key_F8);
+            CHECK(ortho->isChecked());
+            QKeyEvent digit(QEvent::KeyPress,Qt::Key_1,Qt::NoModifier,"1");
+            QCoreApplication::sendEvent(input,&digit);
+            CHECK(field->text()=="1");
+            type("@1,2");
+            CHECK(!field->text().isEmpty() && doc->scene().objects.size()==1);
+            type("100,200,0");
+            type("@10,5,0");
+            type("@1,1");
+            key(Qt::Key_Backspace);
+            type("@10<90");
+            type("");
+            CHECK(!path->isChecked() && !field->isVisible() && waitFor(synced));
+            const auto exact=doc->scene().objects.value(frame.renderScene()->selectedId());
+            CHECK(exact.vertices.size()==3);
+            CHECK((exact.vertices[1]==ZKApp::ProjectPoint{110,205,0}));
+            CHECK((exact.vertices[2]==ZKApp::ProjectPoint{110,215,0}));
+            CHECK(doc->undo() && waitFor(synced));
+            segment->trigger();
+            click(center);
+            click(center+QPointF(42,16));
+            CHECK(!segment->isChecked() && waitFor(synced));
+            const auto constrained=doc->scene().objects.value(frame.renderScene()->selectedId());
+            CHECK(constrained.vertices.size()==2);
+            const auto delta=constrained.vertices[1]-constrained.vertices[0];
+            CHECK((delta.x==0 || delta.y==0) && delta.z==0);
+            CHECK(doc->undo() && waitFor(synced));
+            toggle->trigger();
+            path->trigger();
+            type("1,2,0");
+            hover(input,1);
+            CHECK(waitFor([&]{return marker(input) && marker(input)->isVisible();}));
+            click(center+QPointF(1,0));
+            CHECK(input->property("cadSource").toString()==obj.id);
+            key(Qt::Key_Escape);
+            toggle->trigger();
+            key(Qt::Key_F8);
+            CHECK(!ortho->isChecked());
             segment->trigger();
             click(center);
             click(center+QPointF(40,0));

@@ -1,3 +1,4 @@
+#include "CadCoordinates_p.h"
 #include "CadCommand_p.h"
 #include "CadPreview_p.h"
 #include <QGuiApplication>
@@ -6,6 +7,20 @@
 int main(int argc,char** argv) {
     QGuiApplication app(argc,argv);
     using namespace CadInput;
+    const Position origin{4200000,31000000,1200};
+    auto at=[&](QString s){return parseCoordinates(s,origin,origin);};
+    CHECK((at("100, 200,0")==Position{100,200,0}));
+    CHECK((at("-1.5,2")==Position{-1.5,2,1200}));
+    CHECK((at("@10,5,-1")==Position{4200010,31000005,1199}));
+    CHECK((at("@10<-90")==Position{4200000,30999990,1200}));
+    auto polar=at("@10<45");
+    CHECK(polar && std::abs(polar->x-origin.x-std::sqrt(50.))<1e-8 &&
+          std::abs(polar->y-origin.y-std::sqrt(50.))<1e-8);
+    CHECK(!parseCoordinates("@1,2",origin,{}));
+    for (auto bad:{"","@","@0<90","-1<45","1,,2","@1<90,2","inf,1","1,NaN","1e20,0","1,2,3,4"})
+        CHECK(!at(bad));
+    CHECK((orthogonal(origin,origin+Position{-3,3,4})==Position{4199997,31000000,1200}));
+    CHECK((orthogonal(origin,origin+Position{2,-4,1})==Position{4200000,30999996,1200}));
     Path cmd;
     Point p{{4200000,31000000,1200},"a","b"};
     CHECK(!cmd.accept(p));
