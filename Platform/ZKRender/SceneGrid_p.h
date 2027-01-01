@@ -17,6 +17,7 @@ struct SceneGrid
     QHash<QString,Key> locations;
     double step = 1.0;
     // Complement representation only while the object universe is unchanged.
+    QString changedSelectionId;
     bool denseSelection=false;
     QSet<QString> excluded;
 

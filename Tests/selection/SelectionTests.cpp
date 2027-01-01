@@ -4,6 +4,7 @@
 #include "RectangleSelection_p.h"
 #include "SceneSelection_p.h"
 #include <QApplication>
+#include <QElapsedTimer>
 #include <cstdio>
 using namespace ZKRender;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#x); return 1; } } while(false)
@@ -173,6 +174,45 @@ int main(int argc,char** argv)
         CHECK(dense.selectionModel()->selection().size()==1 && dense.selectedItems().size()==10000);
         CHECK(dense.currentItem()==rows.value("1"));
         std::puts("10000 tree rows: one range and preserved primary");
+    }
+    {
+        const int n=app.arguments().contains("--large-tree") ? 100000 : 10000;
+        SceneModel large;
+        QTreeWidget view;
+        auto* group=new QTreeWidgetItem(&view);
+        auto* layer=new QTreeWidgetItem(group);
+        QHash<QString,QTreeWidgetItem*> map;
+        QVector<SceneObject> objects;
+        for (int i=0;i<n;++i) {
+            SceneObject o;
+            o.id=QString::number(i);
+            o.vertices={{float(i),0,0}};
+            objects.append(o);
+            map.insert(o.id,new QTreeWidgetItem(layer,{o.id}));
+        }
+        CHECK(large.insertBatch(objects));
+        ZKGuiSelection::bind(&view,&large,map,Qt::UserRole);
+        auto sync=[&] {
+            QElapsedTimer elapsed;
+            elapsed.start();
+            ZKGuiSelection::mirror(view,map,large.selectedIds(),&large,group);
+            const auto ms=elapsed.nsecsElapsed()/1.e6;
+            const auto mode=view.property("zkMirrorMode").toString();
+            std::printf("tree n=%d mode=%s mirrorMs=%.3f\n",n,qPrintable(mode),ms);
+            return mode;
+        };
+        CHECK(large.setSelection(large.objects().keys()) && sync()=="layers");
+        CHECK(view.selectionModel()->selection().size()==1);
+        CHECK(selectHit(large,"0",Qt::ControlModifier) && sync()=="delta");
+        CHECK(!map["0"]->isSelected() && view.currentItem()==map["1"] && map["1"]->font(0).bold());
+        CHECK(selectHit(large,"0",Qt::ControlModifier) && sync()=="delta");
+        CHECK(map["0"]->isSelected() && !map["0"]->font(0).bold());
+        CHECK(selectHit(large,"3",Qt::ControlModifier) && selectHit(large,"5",Qt::ControlModifier));
+        CHECK(sync()=="complement" && view.selectedItems().size()==n-2);
+        view.clearSelection();
+        CHECK(sync()=="complement" && !map["3"]->isSelected() && view.selectedItems().size()==n-2);
+        CHECK(sync()=="unchanged");
+        std::puts("tree rows: layer, delta, primary, skipped revisions and native repair passed");
     }
     QTreeWidget tree;
     QHash<QString,QTreeWidgetItem*> items;

@@ -1,6 +1,11 @@
 #include "ZKMainWindow.h"
 #include "ProjectFixture.h"
 #include "SceneModel.h"
+#include "Selection_p.h"
+#include <QComboBox>
+#include <QDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include "ProjectDocumentService.h"
 #include "RenderViewWidget.h"
 #include "IRenderViewService.h"
@@ -381,6 +386,71 @@ int main(int argc, char** argv)
         CHECK(!fit->isEnabled() && !reset->isEnabled());
         return 0;
     }
+    if (app.arguments().contains("--selection-scale")) {
+        qputenv("ZK_SELECTION_PROFILE","1");
+        const auto args=app.arguments();
+        const int n=args.value(args.indexOf("--selection-scale")+1).toInt();
+        CHECK(n>=10 && n<=1000000);
+        auto* left=qobject_cast<RenderViewWidget*>(first->widget());
+        auto* right=qobject_cast<RenderViewWidget*>(second->widget());
+        auto* doc=frame.projectDocumentService()->currentProject();
+        auto* model=frame.renderScene();
+        CHECK(left && right && doc && model);
+        auto ready=[&] {
+            return tree->property("zkPanelRevision").toULongLong()==model->revision() &&
+                   left->sceneRevision()==model->revision() && right->sceneRevision()==model->revision();
+        };
+        QElapsedTimer wall;
+        wall.start();
+        CHECK(doc->applyScene(mixedProject(n)) && model->objects().size()==n);
+        while (!ready() && wall.elapsed()<180000) pump();
+        CHECK(ready());
+        const auto history=doc->historyBytes();
+        const bool dirty=doc->isDirty();
+        const auto ids=model->objects().keys();
+        for (int round=1;round<=3;++round) {
+            for (int step=0;step<5;++step) {
+                const char* names[]={"all","remove","add","single","clear"};
+                const auto l=left->completedFrames(), r=right->completedFrames();
+                wall.restart();
+                if (step==0) CHECK(model->setSelection(ids));
+                else if (step<=2) CHECK(ZKRender::selectHit(*model,"0",Qt::ControlModifier));
+                else CHECK(model->select(step==3 ? QStringLiteral("0") : QString{}));
+                const double commit=wall.nsecsElapsed()/1.e6;
+                auto done=[&] { return ready() && left->completedFrames()>l && right->completedFrames()>r; };
+                while (!done() && wall.elapsed()<60000) QCoreApplication::processEvents(QEventLoop::AllEvents,2);
+                const double total=wall.nsecsElapsed()/1.e6;
+                CHECK(done());
+                const auto mode=tree->property("zkMirrorMode").toString();
+                if (!step) CHECK(mode=="layers");
+                if (step==1 || step==2) CHECK(mode=="delta");
+                const int expected=step==4 ? 0 : step==3 ? 1 : n-int(step==1);
+                CHECK(model->selectedIds().size()==expected);
+                int rows=0;
+                const auto ranges=tree->selectionModel()->selection();
+                for (const auto& range:ranges) rows+=range.height();
+                if (expected) {
+                    CHECK(rows==expected && tree->currentItem() && tree->currentItem()->isSelected());
+                    CHECK(tree->currentItem()->data(0,Qt::UserRole+1).toString()==model->selectedId());
+                } else {
+                    for (auto* row:tree->selectedItems()) CHECK(row->data(0,Qt::UserRole+1).toString().isEmpty());
+                }
+                CHECK(doc->historyBytes()==history && doc->isDirty()==dirty);
+                auto result=QJsonObject::fromVariantMap(tree->property("zkPanelMetrics").toMap());
+                CHECK(result.contains("treeMs"));
+                result["n"]=n;
+                result["round"]=round;
+                result["op"]=QString::fromLatin1(names[step]);
+                result["revision"]=qint64(model->revision());
+                result["mode"]=mode;
+                result["commitMs"]=commit;
+                result["hostMs"]=total;
+                result["selected"]=expected;
+                std::printf("selection-host %s\n",QJsonDocument(result).toJson(QJsonDocument::Compact).constData());
+            }
+        }
+        return 0;
+    }
     if (app.arguments().contains("--project-scale")) {
         using namespace ZKApp;
         const auto args = app.arguments();
@@ -548,6 +618,51 @@ int main(int argc, char** argv)
                 CHECK(scene->selectedIds().contains("demo.ground")==drag);
             }
         }
+        // A local buildings-only filter plus a hidden buildings layer leaves
+        // no hit, even though the terrain behind the building is visible.
+        auto filterBuildings=[&](bool enabled) {
+            bool applied=false;
+            QObject scope;
+            QTimer::singleShot(0,&scope,[&] {
+                auto* dialog=b->window()->findChild<QDialog*>("zk.selection.filter");
+                if (!dialog) return;
+                auto* layers=dialog->findChild<QComboBox*>("zk.selection.layers");
+                if (!layers) { dialog->reject(); return; }
+                const int index=enabled ? layers->findData(int(ZKRender::SceneLayer::Buildings)) : 0;
+                if (index<0) { dialog->reject(); return; }
+                layers->setCurrentIndex(index);
+                applied=true;
+                dialog->accept();
+            });
+            b->configureSelectionFilter();
+            return applied;
+        };
+        auto clickCenter=[&](QWindow* w,Qt::KeyboardModifiers mods) {
+            const auto pt=QRect(QPoint(),w->size()).center();
+            sendMouse(w,QEvent::MouseButtonPress,pt,Qt::LeftButton,mods);
+            sendMouse(w,QEvent::MouseButtonRelease,pt);
+        };
+        CHECK(b->setLayerVisible(ZKRender::SceneLayer::Buildings,false));
+        CHECK(waitFor([&] { return b->objectAt(b->rect().center())=="demo.ground"; }));
+        CHECK(filterBuildings(true));
+        CHECK(a->isLayerVisible(ZKRender::SceneLayer::Buildings));
+        CHECK(scene->select("demo.tank") && waitFor(synced));
+        CHECK(area->activeSubWindow()==first);
+        clickCenter(other,Qt::ControlModifier);
+        CHECK(area->activeSubWindow()==second && scene->selectedIds()==QStringList{"demo.tank"});
+        clickCenter(input,Qt::NoModifier);
+        CHECK(waitFor([&]{return synced() && scene->selectedId()=="demo.building" &&
+            tree->currentItem()==item && item->isSelected();}));
+        CHECK(area->activeSubWindow()==first);
+        clickCenter(other,Qt::NoModifier);
+        CHECK(waitFor([&]{return synced() && scene->selectedIds().isEmpty() && !item->isSelected();}));
+        CHECK(b->setLayerVisible(ZKRender::SceneLayer::Buildings,true));
+        clickCenter(other,Qt::NoModifier);
+        CHECK(waitFor([&]{return synced() && scene->selectedId()=="demo.building";}));
+        CHECK(filterBuildings(false));
+        clickCenter(input,Qt::NoModifier);
+        CHECK(area->activeSubWindow()==first && waitFor(synced));
+        CHECK(doc->historyBytes()==bytes && doc->isDirty()==dirty);
         const auto beforeLoss=scene->revision();
         sendMouse(input,QEvent::MouseButtonPress,center);
         QFocusEvent loss(QEvent::FocusOut);
