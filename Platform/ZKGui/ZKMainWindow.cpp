@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "CadSnapController_p.h"
 #include "ZKMainWindow.h"
 #include "ZKViewportInput_p.h"
 #include <QSignalBlocker>
@@ -127,6 +128,8 @@ ZKMainWindow::ZKMainWindow(QWidget* parent)
 ZKMainWindow::~ZKMainWindow()
 {
 	m_isShuttingDown = true;
+    delete m_snap;
+    m_snap=nullptr;
 	// 在成员 m_renderViewIds 等析构之前先关闭子窗，使 connected 的 destroyed 槽在合法状态下跑完
 	if (m_workspace) {
 		m_workspace->closeAllSubWindows();
@@ -282,6 +285,16 @@ void ZKMainWindow::setupRibbonViewPage()
     m_selectionFilter=new QAction(tr("选择过滤"),this);
     m_selectionFilter->setObjectName("zk.action.selection_filter");
     navigation->addSmallAction(m_selectionFilter);
+    m_snapToggle=new QAction(tr("对象捕捉 (F3)"),this);
+    m_snapToggle->setObjectName("zk.action.snap_toggle");
+    m_snapToggle->setCheckable(true);
+    m_snapToggle->setShortcut(QKeySequence(Qt::Key_F3));
+    m_snapToggle->setAutoRepeat(false);
+    addAction(m_snapToggle);
+    navigation->addSmallAction(m_snapToggle);
+    m_snapSettings=new QAction(tr("捕捉设置"),this);
+    m_snapSettings->setObjectName("zk.action.snap_settings");
+    navigation->addSmallAction(m_snapSettings);
 
     m_resetCamera = new QAction(tr("视图复位"), this);
     m_resetCamera->setObjectName(QStringLiteral("zk.action.reset_camera"));
@@ -539,6 +552,8 @@ void ZKMainWindow::retranslateUi()
     if (m_parallel) m_parallel->setText(tr("正交投影"));
     if (m_windowZoom) m_windowZoom->setText(tr("框选缩放"));
     if (m_selectionFilter) m_selectionFilter->setText(tr("选择过滤"));
+    if (m_snapToggle) m_snapToggle->setText(tr("对象捕捉 (F3)"));
+    if (m_snapSettings) m_snapSettings->setText(tr("捕捉设置"));
     if (m_fitSelection) m_fitSelection->setText(tr("定位选中对象"));
     if (m_fitScene) m_fitScene->setText(tr("全景显示"));
     if (m_actionSyncCamera) m_actionSyncCamera->setText(tr("同步视图"));
@@ -743,6 +758,7 @@ void ZKMainWindow::applyFrameTheme(bool darkMode)
 
 void ZKMainWindow::setupConnections()
 {
+    m_snap=new CadSnapController(this);
 	setupScenePanel();
 	connect(m_actionNew, &QAction::triggered, this, [this]() {
 		if (confirmProjectChange()) m_commandService->execute(QStringLiteral("new_project"));
@@ -1010,6 +1026,7 @@ void ZKMainWindow::setupConnections()
 	});
 
 	connect(m_projectDocuments, &ZKApp::DocumentManager::documentActivated, this, [this](ZKApp::ZKDocument* doc) {
+        if (m_snap) m_snap->invalidate();
 		if (!doc) {
 			m_default3DViewportPending = false;
 			setProjectName(tr("未创建"));
@@ -1032,6 +1049,7 @@ void ZKMainWindow::setupConnections()
 	});
 
 	connect(m_projectDocuments, &ZKApp::DocumentManager::documentClosed, this, [this](const QString& docId) {
+        if (m_snap) m_snap->invalidate();
 		closeAllViewports();
 		m_renderViewService->scene()->clear();
 		bindDocumentSignals(nullptr);
@@ -1041,6 +1059,7 @@ void ZKMainWindow::setupConnections()
 	});
 
 	connect(m_workspace, &QMdiArea::subWindowActivated, this, [this](QMdiSubWindow* active) {
+        if (m_snap) m_snap->clear();
 		if (m_isShuttingDown) return;
         for (auto* sub : m_workspace->subWindowList()) {
             if (sub==active) continue;
@@ -1202,6 +1221,8 @@ void ZKMainWindow::syncViewportUi()
     m_windowZoom->setEnabled(view != nullptr);
     m_fitSelection->setEnabled(view != nullptr);
     m_selectionFilter->setEnabled(view != nullptr);
+    m_snapToggle->setEnabled(view != nullptr);
+    m_snapSettings->setEnabled(view != nullptr);
     if (m_actionSyncCamera) m_actionSyncCamera->setEnabled(view && m_renderViewIds.size()>1);
     if (auto* views=findChild<QMenu*>("zk.menu.standard_views")) views->setEnabled(view!=nullptr);
     const auto preset = m_backgrounds.value(target, RenderBackgroundPreset::Black);
@@ -1580,6 +1601,7 @@ void ZKMainWindow::createViewport(ZKViewportManager::ViewportType type)
 		m_renderViewService->resize(renderViewId, subWindow->size());
 		if (RenderViewWidget* renderViewWidget = qobject_cast<RenderViewWidget*>(page)) {
 			renderViewWidget->installInputEventFilter(new ZKViewportInput(subWindow));
+            m_snap->attach(renderViewWidget);
 			applyViewCubeSettingsToRenderView(renderViewWidget);
 		}
 	}

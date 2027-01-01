@@ -10,6 +10,7 @@
 #include <IRenderViewService.h>
 #include <functional>
 #include "ZKViewportManager.h"
+class CadSnapController;
 class QLabel;
 class QMdiArea;
 class QAction;
@@ -129,6 +130,10 @@ private:
     void configureMouseNavigation();
     QAction* m_parallel = nullptr;
     QAction* m_windowZoom = nullptr;
+    friend class CadSnapController;
+    CadSnapController* m_snap=nullptr;
+    QAction* m_snapToggle=nullptr;
+    QAction* m_snapSettings=nullptr;
     QAction* m_selectionFilter = nullptr;
     QAction* m_fitSelection = nullptr;
 	QAction* m_actionThemeLight;

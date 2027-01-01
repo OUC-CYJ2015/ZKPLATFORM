@@ -1,4 +1,6 @@
 #include "ZKMainWindow.h"
+#include <QCheckBox>
+#include <algorithm>
 #include "ProjectFixture.h"
 #include "SceneModel.h"
 #include "Selection_p.h"
@@ -115,6 +117,90 @@ int main(int argc, char** argv)
     area->setViewMode(QMdiArea::SubWindowView);
     area->tileSubWindows();
     pump();
+    if (app.arguments().contains("--snap")) {
+        auto* a=qobject_cast<RenderViewWidget*>(first->widget());
+        auto* b=qobject_cast<RenderViewWidget*>(second->widget());
+        auto* toggle=frame.findChild<QAction*>("zk.action.snap_toggle");
+        auto* settings=frame.findChild<QAction*>("zk.action.snap_settings");
+        auto* doc=frame.projectDocumentService()->currentProject();
+        QPointer<QWindow> other;
+        for (auto* w:app.allWindows())
+            if (w!=input && w->objectName()=="zk.render.input") other=w;
+        CHECK(a && b && other && toggle && settings && doc && !toggle->isChecked());
+        ZKApp::ProjectScene data;
+        ZKApp::ProjectObject obj;
+        obj.id="snap.point";
+        obj.name="Snap point";
+        obj.vertices={{0,0,0}};
+        data.objects.insert(obj.id,obj);
+        CHECK(doc->applyScene(data));
+        const auto revision=frame.renderScene()->revision();
+        const auto history=doc->historyBytes();
+        area->setActiveSubWindow(first);
+        CHECK(waitFor([&]{ return a->isReady() && b->isReady() &&
+            a->sceneRevision()==revision && b->sceneRevision()==revision; }));
+        CHECK(a->fitScene() && b->fitScene());
+        pump();
+        auto hover=[](QWindow* w,int offset=0){
+            sendMouse(w,QEvent::MouseMove,{w->width()*.5+offset,w->height()*.5},Qt::NoButton);
+        };
+        auto marker=[](QWindow* w){ return w->findChild<QWindow*>("zk.snap.marker"); };
+        QKeyEvent f3(QEvent::KeyPress,Qt::Key_F3,Qt::NoModifier);
+        QCoreApplication::sendEvent(input,&f3);
+        CHECK(toggle->isChecked());
+        hover(input);
+        CHECK(waitFor([&]{ return marker(input) && marker(input)->isVisible() &&
+            marker(input)->property("snapPaintSerial").toInt()>0; }));
+        QPointer<QWindow> mark=marker(input);
+        CHECK(mark->property("snapId").toString()==obj.id);
+        const double cold=mark->property("snapPaintMs").toDouble();
+        QVector<double> paints;
+        for (int i=0;i<40;++i) {
+            const auto prev=mark->property("snapPaintSerial").toULongLong();
+            hover(input,i%2?1:-1);
+            QElapsedTimer timer;
+            timer.start();
+            while (mark && mark->property("snapPaintSerial").toULongLong()==prev && timer.elapsed()<2000)
+                QCoreApplication::processEvents(QEventLoop::AllEvents,2);
+            CHECK(mark && mark->isVisible() && mark->property("snapPaintSerial").toULongLong()>prev);
+            paints.append(mark->property("snapPaintMs").toDouble());
+        }
+        std::sort(paints.begin(),paints.end());
+        std::printf("snap coldMs=%.3f paintP95Ms=%.3f samples=40 builds=%d\n",
+                    cold,paints[37],input->property("snapBuilds").toInt());
+        CHECK(input->property("snapBuilds").toInt()==1);
+        CHECK(a->setLayerVisible(ZKRender::SceneLayer::Equipment,false));
+        CHECK(waitFor([&]{return !mark->isVisible();}));
+        hover(input);
+        pump();
+        CHECK(!mark->isVisible());
+        area->setActiveSubWindow(second);
+        pump();
+        hover(other);
+        CHECK(waitFor([&]{return marker(other) && marker(other)->isVisible();}));
+        CHECK(other->property("snapBuilds").toInt()==1);
+        QKeyEvent esc(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+        QCoreApplication::sendEvent(other,&esc);
+        CHECK(!marker(other)->isVisible());
+        bool configured=false;
+        QTimer::singleShot(0,[&] {
+            auto* d=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if (!d) return;
+            if (auto* box=d->findChild<QCheckBox*>("zk.snap.kind.1")) {
+                box->setChecked(false);
+                configured=true;
+            }
+            d->accept();
+        });
+        settings->trigger();
+        CHECK(configured);
+        hover(other);
+        pump();
+        CHECK(!marker(other)->isVisible());
+        toggle->trigger();
+        CHECK(!toggle->isChecked() && frame.renderScene()->revision()==revision && doc->historyBytes()==history);
+        return 0;
+    }
     if (app.arguments().contains("--quality")) {
         auto* a = qobject_cast<RenderViewWidget*>(first->widget());
         auto* b = qobject_cast<RenderViewWidget*>(second->widget());

@@ -6,7 +6,7 @@ add_library(ZK::ZKGui ALIAS ZKGui)
 zk_configure_target(ZKGui)
 
 target_compile_definitions(ZKGui PRIVATE ZKGUI_LIB)
-target_link_libraries(ZKGui PRIVATE ZKGeom)
+target_link_libraries(ZKGui PRIVATE ZKGeom vsg::vsg)
 target_link_libraries(
     ZKGui
     PUBLIC
@@ -44,4 +44,5 @@ install(
         PATTERN "*.hpp"
         PATTERN "stdafx.h" EXCLUDE
         PATTERN "*WorkPlane_p.h" EXCLUDE
+        PATTERN "*Snap*_p.h" EXCLUDE
 )

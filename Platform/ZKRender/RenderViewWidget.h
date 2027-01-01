@@ -11,7 +11,7 @@
 class QColor;
 enum class RenderQualityPreset;
 namespace ZKRender { class SceneModel; class RenderDeviceContext; class RenderViewService; }
-namespace vsg { class Node; }
+namespace vsg { class Node; class Camera; }
 
 class ZKRENDER_EXPORT RenderViewWidget : public QWidget
 {
@@ -68,6 +68,10 @@ public:
     QString viewCubeRenderMode() const { return m_renderMode; }
 
 private:
+    friend class CadSnapController;
+    QWindow* snapInput() const;
+    const vsg::Camera* snapCamera() const;
+    bool snapAccepts(const QString& id) const;
     friend class ZKRender::RenderViewService;
     RenderViewWidget(QWidget* parent, ZKRender::RenderDeviceContext* context);
     void bindScene(ZKRender::SceneModel* scene);
