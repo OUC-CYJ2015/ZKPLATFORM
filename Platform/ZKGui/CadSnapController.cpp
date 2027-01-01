@@ -20,16 +20,18 @@
 CadSnapController::CadSnapController(ZKMainWindow* window) : QObject(window),host(window)
 {
     connect(host->m_windowZoom,&QAction::triggered,this,&CadSnapController::cancelCommand);
-    connect(host->m_preview,&QAction::triggered,this,[this](bool on) {
+    for (auto* action:{host->m_preview,host->m_line,host->m_polyline})
+    connect(action,&QAction::triggered,this,[this,action](bool on) {
         cancelCommand();
         if (!on) return;
         auto* sub=host->currentRenderViewport();
         owner=sub?qobject_cast<RenderViewWidget*>(sub->widget()):nullptr;
         if (!owner || !owner->snapInput() || !owner->snapCamera()) { owner.clear(); return; }
-        host->m_preview->setChecked(true);
-        command.begin();
+        action->setChecked(true);
+        command.begin(action==host->m_line?CadInput::Mode::Line:
+                      action==host->m_polyline?CadInput::Mode::Polyline:CadInput::Mode::Preview);
         owner->snapInput()->requestActivate();
-        host->setStatusText(tr("两点预览 · 指定起点，Esc 取消"));
+        host->setStatusText(action->text()+tr(" · 指定起点，Esc 取消"));
         cameraWatch.start(50);
     });
     connect(&cameraWatch,&QTimer::timeout,this,[this] {
@@ -239,7 +241,10 @@ void CadSnapController::cancelCommand()
     pressed=false;
     if (preview) preview->hide();
     owner.clear();
+    if (command.phase()!=CadInput::Phase::Idle) host->setStatusText(tr("命令已取消"));
     command.cancel();
+    host->m_line->setChecked(false);
+    host->m_polyline->setChecked(false);
     host->m_preview->setChecked(false);
 }
 
@@ -247,16 +252,29 @@ bool CadSnapController::commandEvent(RenderViewWidget*,QEvent* e)
 {
     switch (e->type()) {
     case QEvent::KeyPress:
-        if (static_cast<QKeyEvent*>(e)->key()==Qt::Key_Escape) {
-            cancelCommand();
-            host->setStatusText(tr("已取消预览"));
+    {
+        auto* key=static_cast<QKeyEvent*>(e);
+        if (key->key()==Qt::Key_Escape) { cancelCommand(); return true; }
+        if (key->key()==Qt::Key_Backspace) {
+            command.back();
+            drawPath({});
+            host->setStatusText(command.vertices().isEmpty()?tr("指定起点"):tr("已回退，指定下一点"));
+            return true;
+        }
+        if (key->key()==Qt::Key_Return || key->key()==Qt::Key_Enter) {
+            if (command.mode()==CadInput::Mode::Polyline && !key->isAutoRepeat()) finishPath();
             return true;
         }
         break;
+    }
     case QEvent::MouseButtonPress:
     case QEvent::MouseButtonDblClick: {
         auto* m=static_cast<QMouseEvent*>(e);
-        if (m->button()==Qt::RightButton) { cancelCommand(); return true; }
+        if (m->button()==Qt::RightButton) {
+            if (command.mode()==CadInput::Mode::Polyline && command.vertices().size()>=2) finishPath();
+            else cancelCommand();
+            return true;
+        }
         if (m->button()==Qt::LeftButton) {
             clear();
             pressed=e->type()==QEvent::MouseButtonPress;
@@ -301,7 +319,7 @@ void CadSnapController::updateCommand(QPointF position,bool commit,std::optional
     auto* camera=owner->snapCamera();
     auto* surface=owner->snapInput();
     auto hide=[this]{ if (preview) preview->hide(); };
-    if (commit) hide();
+    if (commit && command.mode()!=CadInput::Mode::Polyline) hide();
     if (!doc || !sub || sub->widget()!=owner.data() || !camera || !surface ||
         !QRectF(QPointF(),surface->size()).contains(position)) { hide(); return; }
     const auto& scene=doc->scene();
@@ -326,21 +344,75 @@ void CadSnapController::updateCommand(QPointF position,bool commit,std::optional
         surface->setProperty("cadPoint",QVariantList{p.world.x,p.world.y,p.world.z});
         surface->setProperty("cadSource",p.source);
         if (command.phase()==CadInput::Phase::Complete) {
-            const auto d=p.world-command.anchor()->world;
+            if (command.mode()==CadInput::Mode::Line) { finishPath(); return; }
+            const auto d=p.world-command.vertices().first().world;
             cancelCommand();
             host->setStatusText(tr("预览完成 · 长度 %1 m（未写入工程）").arg(std::hypot(d.x,d.y,d.z),0,'g',12));
-        } else host->setStatusText(tr("两点预览 · 指定终点，Esc 取消"));
+        } else if (command.mode()==CadInput::Mode::Polyline) {
+            drawPath({});
+            host->setStatusText(tr("连续线 · 已取 %1 点，Enter 或右键完成，退格回退").arg(command.vertices().size()));
+        } else host->setStatusText(command.mode()==CadInput::Mode::Line?
+            tr("直线 · 指定终点，Esc 取消"):tr("两点预览 · 指定终点，Esc 取消"));
         return;
     }
-    if (!command.anchor()) return;
-    const auto a=ProjectWorkPlane::local(scene,command.anchor()->world);
-    const auto clip=camera->projectionMatrix->transform()*camera->viewMatrix->transform()*vsg::dvec4(a.x,a.y,a.z,1.);
-    if (!(clip.w>0 && clip.z>=0 && clip.z<=clip.w && std::abs(clip.x)<=clip.w && std::abs(clip.y)<=clip.w)) { hide(); return; }
-    const QPointF origin((1+clip.x/clip.w)*surface->width()/2.,(1+clip.y/clip.w)*surface->height()/2.);
+    drawPath(position);
+}
+
+void CadSnapController::finishPath()
+{
+    auto* doc=host->projectDocumentService()->currentProject();
+    const auto object=command.object();
+    if (!doc || !object) { host->setStatusText(tr("请至少指定两个点")); return; }
+    if (doc->scene().hidden.contains(object->layer) ||
+        !owner->isLayerVisible(ProjectSceneAdapter::layer(object->layer))) {
+        if (command.mode()==CadInput::Mode::Line) command.back();
+        host->setStatusText(tr("请先显示辅助图层"));
+        return;
+    }
+    // commit emits sceneChanged synchronously, which invalidates the command.
+    ZKApp::ProjectEdit edit;
+    edit.add(*object);
+    QString error;
+    if (!doc->commit(edit,&error)) {
+        if (command.mode()==CadInput::Mode::Line) command.back();
+        host->setStatusText(tr("绘图失败 · %1").arg(error));
+        return;
+    }
+    cancelCommand();
+    host->renderScene()->select(object->id);
+    host->setStatusText(tr("已创建 %1 · %2 个顶点").arg(object->name).arg(object->vertices.size()));
+}
+
+void CadSnapController::drawPath(std::optional<QPointF> cursor)
+{
+    auto* doc=host->projectDocumentService()->currentProject();
+    auto* camera=owner->snapCamera();
+    auto* surface=owner->snapInput();
+    const auto& vertices=command.vertices();
+    if (!doc || !camera || !surface || vertices.isEmpty()) {
+        if (preview) preview->hide();
+        return;
+    }
+    const auto matrix=camera->projectionMatrix->transform()*camera->viewMatrix->transform();
+    auto project=[&](const CadInput::Point& p)->std::optional<QPointF> {
+        const auto a=ProjectWorkPlane::local(doc->scene(),p.world);
+        const auto c=matrix*vsg::dvec4(a.x,a.y,a.z,1.);
+        if (!(c.w>0 && c.z>=0 && c.z<=c.w && std::abs(c.x)<=c.w && std::abs(c.y)<=c.w)) return {};
+        return QPointF((1+c.x/c.w)*surface->width()/2.,(1+c.y/c.w)*surface->height()/2.);
+    };
+    QVector<QLineF> fixed;
+    auto last=project(vertices.front());
+    for (qsizetype i=1;i<vertices.size();++i) {
+        const auto next=project(vertices[i]);
+        if (last && next) fixed.append(QLineF(*last,*next));
+        last=next;
+    }
+    std::optional<QLineF> moving;
+    if (last && cursor) moving=QLineF(*last,*cursor);
     if (!preview || preview->parent()!=surface) {
         delete preview.data();
         preview=new CadPreview(surface);
     }
     previewState=owner->viewState();
-    preview->display(origin,position);
+    preview->display(fixed,moving);
 }

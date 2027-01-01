@@ -2,6 +2,8 @@
 #include <QRasterWindow>
 #include <QPainter>
 #include <QPainterPath>
+#include <optional>
+#include <QVariant>
 #include <cmath>
 
 class CadPreview final : public QRasterWindow {
@@ -13,27 +15,42 @@ public:
         f.setAlphaBufferSize(0);
         setFormat(f);
     }
-    void display(QPointF a,QPointF b) {
+    void display(const QVector<QLineF>& fixed,std::optional<QLineF> moving) {
         const QRect viewport(QPoint(),parent()->size());
-        QPainterPath line;
-        line.moveTo(a);
-        line.lineTo(b);
-        QPainterPathStroker pen;
-        pen.setWidth(2);
-        pen.setDashPattern(Qt::DashLine);
-        QRegion mask(pen.createStroke(line).toFillPolygon().toPolygon(),Qt::WindingFill);
-        mask+=QRect(b.toPoint()-QPoint(5,0),QSize(11,1));
-        mask+=QRect(b.toPoint()-QPoint(0,5),QSize(1,11));
+        QRegion mask;
+        // Rasterize each stroke independently. Joining disconnected dashes
+        // into a single integer polygon can lose narrow runs at fractional DPI.
+        auto stroke=[&](QLineF line) {
+            QPainterPath path;
+            path.moveTo(line.p1());
+            path.lineTo(line.p2());
+            QPainterPathStroker pen;
+            pen.setWidth(3);
+            pen.setCapStyle(Qt::SquareCap);
+            mask+=QRegion(pen.createStroke(path).toFillPolygon().toPolygon());
+        };
+        for (auto line:fixed) stroke(line);
+        if (moving) {
+            const double length=moving->length();
+            for (double i=0;i<length;i+=16)
+                stroke({moving->pointAt(i/length),moving->pointAt(qMin(1.,(i+8)/length))});
+            const auto b=moving->p2().toPoint();
+            mask+=QRect(b-QPoint(5,1),QSize(11,3));
+            mask+=QRect(b-QPoint(1,5),QSize(3,11));
+        }
         mask&=viewport;
         if (mask.isEmpty()) { hide(); return; }
         const auto bounds=mask.boundingRect();
         setGeometry(bounds);
         setMask(mask.translated(-bounds.topLeft()));
-        show();
+        if (!isVisible()) show();
+        raise();
         update();
     }
 private:
+    int paints=0;
     void paintEvent(QPaintEvent*) override {
+        setProperty("paintCount",++paints);
         QPainter painter(this);
         painter.fillRect(QRect(QPoint(),size()),QColor("#ffbf38"));
     }

@@ -30,7 +30,9 @@ private:
     bool commandEvent(RenderViewWidget*,QEvent*);
     void updateCommand(QPointF,bool,std::optional<ZKCad::SnapCandidate> hit={});
     std::optional<ZKCad::SnapCandidate> hitAt(RenderViewWidget*,QPointF);
-    CadInput::TwoPoint command;
+    CadInput::Path command;
+    void finishPath();
+    void drawPath(std::optional<QPointF> cursor);
     QPointer<CadPreview> preview;
     QPointer<RenderViewWidget> owner;
     QTimer cameraWatch;

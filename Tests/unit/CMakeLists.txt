@@ -117,6 +117,10 @@ if(TARGET ZKApp)
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/ProjectStorage-$<CONFIG>.txt"
         CONTENT "$<TARGET_FILE:ZKProjectStorageTests>")
 
+    add_executable(ZKCadDrawingTests CadDrawingTests.cpp)
+    zk_configure_target(ZKCadDrawingTests)
+    target_link_libraries(ZKCadDrawingTests PRIVATE ZKApp Qt6::Sql)
+    add_test(NAME ZKCadDrawingTests COMMAND ZKCadDrawingTests)
     add_executable(ZKProjectEditTests ProjectEditTests.cpp)
     target_link_libraries(ZKProjectEditTests PRIVATE ZKApp ZKRender)
     if(WIN32)

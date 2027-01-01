@@ -18,31 +18,46 @@ public:
     virtual Phase phase() const=0;
 };
 
-class TwoPoint final : public Command {
+enum class Mode { Preview, Line, Polyline };
+class Path final : public Command {
 public:
-    void begin() override { cancel(); state=Phase::First; }
+    void begin() override { begin(Mode::Preview); }
+    void begin(Mode mode) { cancel(); kind=mode; state=Phase::First; }
     Phase phase() const override { return state; }
-    void cancel() override { state=Phase::Idle; first.reset(); last.reset(); }
+    Mode mode() const { return kind; }
+    void cancel() override { state=Phase::Idle; points.clear(); }
     bool accept(const Point& p) override {
+        if (state!=Phase::First && state!=Phase::Next) return false;
         const auto w=p.world;
         if (!std::isfinite(w.x)||!std::isfinite(w.y)||!std::isfinite(w.z)) return false;
-        if (state==Phase::First) {
-            first=p;
-            state=Phase::Next;
-            return true;
+        if (!points.isEmpty()) {
+            const auto d=w-points.last().world;
+            const auto length=std::hypot(d.x,d.y,d.z);
+            if (!std::isfinite(length)||length<=1e-9) return false;
         }
-        if (state!=Phase::Next) return false;
-        const auto d=w-first->world;
-        const auto length=std::hypot(d.x,d.y,d.z);
-        if (!std::isfinite(length)||length<=1e-9) return false;
-        last=p;
-        state=Phase::Complete;
+        points.append(p);
+        state=points.size()==2 && kind!=Mode::Polyline ? Phase::Complete : Phase::Next;
         return true;
     }
-    const std::optional<Point>& anchor() const { return first; }
-    const std::optional<Point>& end() const { return last; }
+    void back() {
+        if (points.isEmpty()) return;
+        points.removeLast();
+        state=points.isEmpty()?Phase::First:Phase::Next;
+    }
+    const QVector<Point>& vertices() const { return points; }
+    std::optional<ZKApp::ProjectObject> object() const {
+        if (kind==Mode::Preview || points.size()<2) return {};
+        ZKApp::ProjectObject o;
+        o.geometry=ZKApp::GeometryKind::Polyline;
+        o.layer=ZKApp::ProjectLayer::Helpers;
+        o.type=kind==Mode::Line?"cad.line":"cad.polyline";
+        o.name=(kind==Mode::Line?QStringLiteral("直线 "):QStringLiteral("连续线 "))+o.id.left(8);
+        for (const auto& p:points) o.vertices.append(p.world);
+        return o;
+    }
 private:
+    Mode kind=Mode::Preview;
     Phase state=Phase::Idle;
-    std::optional<Point> first,last;
+    QVector<Point> points;
 };
 }

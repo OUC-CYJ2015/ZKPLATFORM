@@ -181,11 +181,65 @@ int main(int argc, char** argv)
             QKeyEvent cancel(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
             QCoreApplication::sendEvent(input,&cancel);
             CHECK(!line()->isVisible() && !action->isChecked());
+            toggle->trigger();
+            CHECK(!toggle->isChecked());
+            const auto painted=line()->property("paintCount").toInt();
+            action->trigger();
+            click(center);
+            hover(input,80);
+            CHECK(waitFor([&]{return line()->isVisible() && line()->property("paintCount").toInt()>painted;}));
+            CHECK(line()->mask().contains(center.toPoint()+QPoint(20,0)-line()->position()));
+            auto right=[&] {
+                sendMouse(input,QEvent::MouseButtonPress,center,Qt::RightButton);
+                sendMouse(input,QEvent::MouseButtonRelease,center,Qt::RightButton);
+            };
+            right();
+            auto* status=frame.findChild<QLabel*>("zk.status.message");
+            CHECK(!action->isChecked() && !line()->isVisible() && status && !status->text().contains("指定终点"));
             action->trigger();
             area->setActiveSubWindow(second);
             pump();
             CHECK(!action->isChecked());
             CHECK(frame.renderScene()->revision()==revision && doc->historyBytes()==history);
+            area->setActiveSubWindow(first);
+            pump();
+            auto* segment=frame.findChild<QAction*>("zk.action.cad_line");
+            auto* path=frame.findChild<QAction*>("zk.action.cad_polyline");
+            CHECK(segment && path);
+            auto synced=[&] { return a->sceneRevision()==frame.renderScene()->revision() &&
+                                      b->sceneRevision()==frame.renderScene()->revision(); };
+            auto key=[&](int value) {
+                QKeyEvent ev(QEvent::KeyPress,value,Qt::NoModifier);
+                QCoreApplication::sendEvent(input,&ev);
+            };
+            segment->trigger();
+            click(center);
+            click(center+QPointF(40,0));
+            CHECK(!segment->isChecked() && doc->scene().objects.size()==2 && waitFor(synced));
+            const auto id=frame.renderScene()->selectedId();
+            CHECK(doc->scene().objects.value(id).type=="cad.line");
+            CHECK(doc->undo() && doc->scene().objects.size()==1 && waitFor(synced));
+            CHECK(doc->redo() && doc->scene().objects.contains(id) && waitFor(synced));
+            for (int mode=0;mode<3;++mode) {
+                const auto before=doc->scene().objects;
+                path->trigger();
+                click(center);
+                click(center+QPointF(50,0));
+                click(center+QPointF(50,30));
+                key(Qt::Key_Backspace);
+                click(center+QPointF(60,40));
+                CHECK(path->isChecked() && doc->scene().objects==before);
+                if (!mode) key(Qt::Key_Escape);
+                else if (mode==1) key(Qt::Key_Return);
+                else right();
+                CHECK(!path->isChecked() && !line()->isVisible());
+                if (mode) {
+                    const auto item=doc->scene().objects.value(frame.renderScene()->selectedId());
+                    CHECK(item.type=="cad.polyline" && item.vertices.size()==3 && waitFor(synced));
+                    CHECK(doc->undo() && waitFor(synced));
+                }
+                CHECK(doc->scene().objects==before);
+            }
             return 0;
         }
         const double cold=mark->property("snapPaintMs").toDouble();

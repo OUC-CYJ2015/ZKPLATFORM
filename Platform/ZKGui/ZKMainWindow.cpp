@@ -111,6 +111,7 @@ ZKMainWindow::ZKMainWindow(QWidget* parent)
 	m_viewportLabel = new QLabel(this);
 	m_viewportLabel->setObjectName(QStringLiteral("zk.status.viewport"));
 	statusBar()->addWidget(m_viewportLabel);
+    m_statusLabel->setObjectName("zk.status.message");
 	statusBar()->addPermanentWidget(m_statusLabel, 1);
 
 	setupRibbonUi();
@@ -299,6 +300,15 @@ void ZKMainWindow::setupRibbonViewPage()
     m_preview->setObjectName("zk.action.cad_preview");
     m_preview->setCheckable(true);
     navigation->addSmallAction(m_preview);
+    auto* drawing=pageView->addPanel(tr("绘图"));
+    m_line=new QAction(tr("直线"),this);
+    m_polyline=new QAction(tr("连续线"),this);
+    m_line->setObjectName("zk.action.cad_line");
+    m_polyline->setObjectName("zk.action.cad_polyline");
+    for (auto* action:{m_line,m_polyline}) {
+        action->setCheckable(true);
+        drawing->addSmallAction(action);
+    }
 
     m_resetCamera = new QAction(tr("视图复位"), this);
     m_resetCamera->setObjectName(QStringLiteral("zk.action.reset_camera"));
@@ -559,6 +569,8 @@ void ZKMainWindow::retranslateUi()
     if (m_snapToggle) m_snapToggle->setText(tr("对象捕捉 (F3)"));
     if (m_snapSettings) m_snapSettings->setText(tr("捕捉设置"));
     if (m_preview) m_preview->setText(tr("两点预览"));
+    if (m_line) m_line->setText(tr("直线"));
+    if (m_polyline) m_polyline->setText(tr("连续线"));
     if (m_fitSelection) m_fitSelection->setText(tr("定位选中对象"));
     if (m_fitScene) m_fitScene->setText(tr("全景显示"));
     if (m_actionSyncCamera) m_actionSyncCamera->setText(tr("同步视图"));
@@ -1229,6 +1241,8 @@ void ZKMainWindow::syncViewportUi()
     m_snapToggle->setEnabled(view != nullptr);
     m_snapSettings->setEnabled(view != nullptr);
     m_preview->setEnabled(view != nullptr);
+    m_line->setEnabled(view != nullptr);
+    m_polyline->setEnabled(view != nullptr);
     if (m_actionSyncCamera) m_actionSyncCamera->setEnabled(view && m_renderViewIds.size()>1);
     if (auto* views=findChild<QMenu*>("zk.menu.standard_views")) views->setEnabled(view!=nullptr);
     const auto preset = m_backgrounds.value(target, RenderBackgroundPreset::Black);
