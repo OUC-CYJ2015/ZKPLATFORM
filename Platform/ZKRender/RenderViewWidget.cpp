@@ -162,6 +162,7 @@ struct RenderViewWidget::Impl
     QElapsedTimer pressAge;
     Qt::KeyboardModifiers pressModifiers{};
     quint64 pressRevision = 0;
+    qreal pressDpr = 1;
     QJsonObject pressCamera;
     bool framing=false, drawing=false;
     QPointer<ZoomOutline> outline;
@@ -293,7 +294,7 @@ void RenderViewWidget::bindScene(ZKRender::SceneModel* scene)
         auto& d=*m_impl;
         if (!d.selecting || !d.input || !d.scene || !isReady() ||
             d.scene->revision()!=d.pressRevision || sceneRevision()!=d.pressRevision ||
-            d.pressCamera!=viewState()) { cancelPendingSelection(); return; }
+            d.pressDpr!=d.input->devicePixelRatio() || d.pressCamera!=viewState()) { cancelPendingSelection(); return; }
         const auto size=d.input->size();
         const auto area=QRectF(d.press,d.lastMouse).normalized().intersected(QRectF(QPointF(),size));
         if (area.width()<3 || area.height()<3) {
@@ -502,6 +503,7 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
             if (m_impl->clicking) {
                 m_impl->pressAge.start();
                 m_impl->pressModifiers=mouse->modifiers();
+                m_impl->pressDpr=m_impl->input->devicePixelRatio();
                 m_impl->pressRevision=sceneRevision();
                 m_impl->pressCamera=viewState();
             }
@@ -523,6 +525,7 @@ bool RenderViewWidget::eventFilter(QObject* watched, QEvent* event)
             m_impl->lastMouse=pos;
         } else if (event->type()==QEvent::MouseButtonRelease) {
             const bool valid=m_impl->clicking && !m_impl->focusLoss.isActive() && mouse->button()==Qt::LeftButton && synced &&
+                m_impl->pressDpr==m_impl->input->devicePixelRatio() &&
                 m_impl->pressRevision==sceneRevision() && isReady() && m_impl->pressCamera==viewState();
             const bool drag=m_impl->selecting ||
                 (pos-m_impl->press).manhattanLength()>=QApplication::startDragDistance();

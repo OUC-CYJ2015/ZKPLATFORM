@@ -1,0 +1,15 @@
+commit,platform,dpiPercent,scope,mode,objects,metric,statistic,ms
+20c0d23,Windows,175,HighlightAll,legacy,1000000,highlightAllMs,median3,986.21
+bf05b8f,Windows,175,HighlightAll,blocks,10000,highlightAllMs,median3,22.19
+bf05b8f,Windows,175,HighlightAll,blocks,100000,highlightAllMs,median3,26.48
+bf05b8f,Windows,175,HighlightAll,blocks,1000000,highlightAllMs,median3,65.47
+bf05b8f,Windows,175,HighlightAll,blocks,1000000,removeOneMs,median3,42.60
+bf05b8f,Windows,175,HighlightAll,blocks,1000000,addOneMs,median3,35.52
+bf05b8f,Windows,175,HighlightAll,blocks,1000000,restoreSingleMs,median3,35.61
+bf05b8f,Windows,175,HighlightAll,fallback,1000000,highlightAllMs,median3,1182.06
+cbec0ee,Windows,175,HostSelection,layers,100000,hostMs,first,901
+cbec0ee,Windows,175,HostSelection,layers,1000000,hostMs,first,9689
+cbec0ee,Windows,175,HostSelection,layers,1000000,hostMs,median3,416.798
+f9fcace,Windows,175,HostSelection,layers,1000000,hostMs,first,677.0
+f9fcace,Windows,175,HostSelection,layers,1000000,hostMs,appearanceRerun,698.7
+4735027,Windows,175,HostSelection,layers,1000000,hostMs,first,670.702
