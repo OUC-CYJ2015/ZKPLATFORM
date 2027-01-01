@@ -34,6 +34,8 @@
 #include <QScreen>
 #include <QPixmap>
 #include <cstdio>
+#include <QCursor>
+#include "../performance/HighlightProbe.h"
 
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "failed at %d: %s\n", __LINE__, #x); return 1; } } while (false)
 
@@ -117,7 +119,7 @@ int main(int argc, char** argv)
     area->setViewMode(QMdiArea::SubWindowView);
     area->tileSubWindows();
     pump();
-    if (app.arguments().contains("--snap") || app.arguments().contains("--cad-command")) {
+    if (app.arguments().contains("--snap") || (app.arguments().contains("--cad-command") || app.arguments().contains("--cad-desktop"))) {
         auto* a=qobject_cast<RenderViewWidget*>(first->widget());
         auto* b=qobject_cast<RenderViewWidget*>(second->widget());
         auto* toggle=frame.findChild<QAction*>("zk.action.snap_toggle");
@@ -153,7 +155,7 @@ int main(int argc, char** argv)
             marker(input)->property("snapPaintSerial").toInt()>0; }));
         QPointer<QWindow> mark=marker(input);
         CHECK(mark->property("snapId").toString()==obj.id);
-        if (app.arguments().contains("--cad-command")) {
+        if ((app.arguments().contains("--cad-command") || app.arguments().contains("--cad-desktop"))) {
             auto* action=frame.findChild<QAction*>("zk.action.cad_preview");
             CHECK(action && action->isEnabled());
             auto click=[&](QPointF p) {
@@ -161,6 +163,94 @@ int main(int argc, char** argv)
                 sendMouse(input,QEvent::MouseButtonRelease,p);
             };
             const QPointF center(input->width()*.5,input->height()*.5);
+            if (app.arguments().contains("--cad-desktop")) {
+                // Explicit opt-in only. Exercise native pointer transitions and
+                // require visible desktop pixels, not just a successful paint.
+                const QPoint saved=QCursor::pos();
+                const auto restore=qScopeGuard([saved]{QCursor::setPos(saved);});
+                frame.raise();
+                frame.activateWindow();
+                pump();
+                const QPoint c=center.toPoint();
+                CHECK(input->width()>190 && input->height()>150);
+                auto move=[&](QPoint p) {
+                    QCursor::setPos(input->mapToGlobal(p));
+                    pump();
+                    return (input->mapFromGlobal(QCursor::pos())-p).manhattanLength()<=2;
+                };
+                QRect bounds;
+                auto verify=[&](const char* name,QRect first,QRect second,bool shown,bool green=false) {
+                    int stable=0;
+                    for (int i=0;i<12;++i) {
+                        pump();
+                        const auto image=Benchmark::desktopSample(*input,bounds);
+                        auto count=[&](QRect box,bool snap=false) {
+                            const double sx=double(image.width())/input->width();
+                            const double sy=double(image.height())/input->height();
+                            const QRect pixels=QRectF(box.x()*sx,box.y()*sy,box.width()*sx,box.height()*sy)
+                                .toAlignedRect().intersected(image.rect());
+                            int hits=0;
+                            for (int y=pixels.top();y<=pixels.bottom();++y)
+                                for (int x=pixels.left();x<=pixels.right();++x) {
+                                    auto color=image.pixelColor(x,y);
+                                    if (snap ? color.green()>210 && color.red()<110 && color.blue()<180 :
+                                        color.red()>225 && color.green()>150 && color.green()<220 && color.blue()<100)
+                                        ++hits;
+                                }
+                            return hits;
+                        };
+                        const int body=count(first),tip=count(second);
+                        const int glyph=count(QRect(c-QPoint(10,10),QSize(21,21)),true);
+                        std::printf("desktop %s body=%d tip=%d green=%d\n",name,body,tip,glyph);
+                        const bool ok=shown ? body>=12 && tip>=6 && (!green || glyph>=8) : !body && !tip;
+                        stable=ok?stable+1:0;
+                        if (stable==3) return true;
+                    }
+                    return false;
+                };
+                auto cancel=[&] {
+                    QKeyEvent esc(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+                    QCoreApplication::sendEvent(input,&esc);
+                };
+                const QPoint end=c+QPoint(72,0);
+                const QRect body(c+QPoint(14,-4),QSize(44,9));
+                const QRect tip(end-QPoint(3,11),QSize(7,23));
+                try {
+                    CHECK(move(c));
+                    CHECK(verify("baseline",body,tip,false));
+                    for (bool snap:{true,false}) {
+                        if (toggle->isChecked()!=snap) toggle->trigger();
+                        action->trigger();
+                        CHECK(move(c));
+                        click(c);
+                        CHECK(move(c+QPoint(32,0)) && move(end));
+                        QEvent leave(QEvent::Leave);
+                        QCoreApplication::sendEvent(input,&leave);
+                        CHECK(verify(snap?"snap-free":"free",body,tip,true));
+                        cancel();
+                        CHECK(verify("cleared",body,tip,false));
+                    }
+                    auto* poly=frame.findChild<QAction*>("zk.action.cad_polyline");
+                    CHECK(poly);
+                    poly->trigger();
+                    CHECK(move(c));
+                    click(c);
+                    CHECK(move(end));
+                    click(end);
+                    CHECK(move(end+QPoint(0,54)));
+                    CHECK(verify("polyline",body,QRect(end+QPoint(-4,10),QSize(9,34)),true));
+                    toggle->trigger();
+                    CHECK(move(c));
+                    CHECK(verify("snap-point",body,QRect(c+QPoint(13,-4),QSize(28,9)),true,true));
+                    cancel();
+                    CHECK(verify("cancel",body,tip,false));
+                    CHECK(frame.renderScene()->revision()==revision && doc->historyBytes()==history);
+                } catch (const std::exception& ex) {
+                    std::fprintf(stderr,"desktop capture failed: %s\n",ex.what());
+                    return 1;
+                }
+                return 0;
+            }
             action->trigger();
             CHECK(action->isChecked());
             click(center+QPointF(2,0));

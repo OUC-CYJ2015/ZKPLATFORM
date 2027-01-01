@@ -36,6 +36,10 @@ private:
     QPointer<CadPreview> preview;
     QPointer<RenderViewWidget> owner;
     QTimer cameraWatch;
+    QPoint lastGlobal;
+    QPoint pointer;
+    bool checkLeave=false;
+    void hoverAt(RenderViewWidget*,QPointF);
     QJsonObject previewState;
     bool pressed=false;
     ZKMainWindow* host;

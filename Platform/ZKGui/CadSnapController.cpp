@@ -7,6 +7,7 @@
 #include "RenderViewWidget.h"
 #include "ZKMainWindow.h"
 #include <QAction>
+#include <QCursor>
 #include <QApplication>
 #include <QCheckBox>
 #include <QDialog>
@@ -32,11 +33,28 @@ CadSnapController::CadSnapController(ZKMainWindow* window) : QObject(window),hos
                       action==host->m_polyline?CadInput::Mode::Polyline:CadInput::Mode::Preview);
         owner->snapInput()->requestActivate();
         host->setStatusText(action->text()+tr(" · 指定起点，Esc 取消"));
-        cameraWatch.start(50);
+        lastGlobal=QCursor::pos();
+        cameraWatch.start(25);
     });
     connect(&cameraWatch,&QTimer::timeout,this,[this] {
         if (!owner || !owner->isVisible()) { cancelCommand(); return; }
-        if (preview && preview->isVisible() && previewState!=owner->viewState()) preview->hide();
+        auto* surface=owner->snapInput();
+        if (!surface) { cancelCommand(); return; }
+        const bool changed=preview && preview->isVisible() && previewState!=owner->viewState();
+        if (changed) preview->hide();
+        const QPoint global=QCursor::pos();
+        if (!checkLeave && !changed && lastGlobal==global) return;
+        lastGlobal=global;
+        checkLeave=false;
+        const QPoint local=surface->mapFromGlobal(global);
+        if (!QRect(QPoint(),surface->size()).contains(local) ||
+            QApplication::activeModalWidget() || QApplication::activePopupWidget() ||
+            QGuiApplication::applicationState()!=Qt::ApplicationActive) {
+            clear();
+            if (preview) preview->hide();
+            return;
+        }
+        if (!pressed && !QApplication::mouseButtons()) hoverAt(owner,local);
     });
     queued.setSingleShot(true);
     connect(&queued,&QTimer::timeout,this,&CadSnapController::refresh);
@@ -104,6 +122,12 @@ bool CadSnapController::eventFilter(QObject* obj,QEvent* event)
 {
     auto v=views.value(obj);
     if (!v) return false;
+    // Native child overlays can generate Leave while the pointer is still
+    // inside the viewport. Confirm against the client area on the next tick.
+    if (owner==v && event->type()==QEvent::Leave) {
+        checkLeave=true;
+        return false;
+    }
     if (owner==v && commandEvent(v,event)) return true;
     switch (event->type()) {
     case QEvent::ShortcutOverride:
@@ -119,14 +143,8 @@ bool CadSnapController::eventFilter(QObject* obj,QEvent* event)
     }
     case QEvent::MouseMove: {
         auto* mouse=static_cast<QMouseEvent*>(event);
-        if (!host->m_snapToggle->isChecked()) break;
-        if (input!=obj) clear();
-        view=v;
-        input=v->snapInput();
-        if (mouse->buttons() || !active()) { clear(); break; }
-        pos=mouse->position();
-        start.start();
-        if (!queued.isActive()) queued.start(0);
+        if (mouse->buttons()) { clear(); break; }
+        hoverAt(v,mouse->position());
         break;
     }
     case QEvent::MouseButtonPress:
@@ -143,6 +161,27 @@ bool CadSnapController::eventFilter(QObject* obj,QEvent* event)
     default: break;
     }
     return false;
+}
+
+void CadSnapController::hoverAt(RenderViewWidget* v,QPointF position)
+{
+    if (owner==v) {
+        checkLeave=false;
+        lastGlobal=QCursor::pos();
+        pointer=position.toPoint();
+    }
+    if (!host->m_snapToggle->isChecked()) {
+        if (owner==v) updateCommand(position,false);
+        return;
+    }
+    auto* surface=v->snapInput();
+    if (input!=surface) clear();
+    view=v;
+    input=surface;
+    if (!active()) { clear(); return; }
+    pos=position;
+    start.start();
+    if (!queued.isActive()) queued.start(0);
 }
 
 void CadSnapController::refresh()
@@ -166,7 +205,7 @@ void CadSnapController::refresh()
             marker=new CadSnapMarker(input.data());
         }
         state=view->viewState();
-        marker->display(hit,start);
+        marker->display(hit,start,pos.toPoint());
         if (!guard.isActive()) guard.start(50);
         return;
     }
@@ -238,6 +277,7 @@ void CadSnapController::cancelCommand()
 {
     clear();
     cameraWatch.stop();
+    checkLeave=false;
     pressed=false;
     if (preview) preview->hide();
     owner.clear();
@@ -285,6 +325,7 @@ bool CadSnapController::commandEvent(RenderViewWidget*,QEvent* e)
     case QEvent::MouseButtonRelease: {
         auto* m=static_cast<QMouseEvent*>(e);
         if (m->button()!=Qt::LeftButton) break;
+        pointer=m->position().toPoint();
         if (pressed) updateCommand(m->position(),true);
         pressed=false;
         return true;
@@ -293,14 +334,13 @@ bool CadSnapController::commandEvent(RenderViewWidget*,QEvent* e)
         auto* m=static_cast<QMouseEvent*>(e);
         if (pressed) return true;
         if (m->buttons()) { if (preview) preview->hide(); }
-        else if (!host->m_snapToggle->isChecked()) updateCommand(m->position(),false);
+
         break;
     }
     case QEvent::Hide:
     case QEvent::WindowDeactivate:
         cancelCommand();
         break;
-    case QEvent::Leave:
     case QEvent::FocusOut:
     case QEvent::Resize:
     case QEvent::Wheel:
@@ -414,5 +454,5 @@ void CadSnapController::drawPath(std::optional<QPointF> cursor)
         preview=new CadPreview(surface);
     }
     previewState=owner->viewState();
-    preview->display(fixed,moving);
+    preview->display(fixed,moving,pointer);
 }

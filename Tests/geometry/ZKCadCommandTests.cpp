@@ -42,6 +42,12 @@ int main(int argc,char** argv) {
     preview.display({QLineF(40,80,240,80)},QLineF(240,80,240,300));
     auto visible=[&](int x,int y){return preview.mask().contains(QPoint(x,y)-preview.position());};
     CHECK(visible(100,80) && visible(240,84) && !visible(240,92));
+    for (int offset:{0,5,-5}) {
+        const QPoint pointer(240+offset,300);
+        preview.display({QLineF(40,80,240,80)},QLineF(240,80,240,300),pointer);
+        CHECK(!visible(pointer.x(),pointer.y()) && visible(240,308));
+        CHECK(visible(100,80) && visible(240,84));
+    }
     preview.hide();
     CHECK(!preview.isVisible());
     return 0;

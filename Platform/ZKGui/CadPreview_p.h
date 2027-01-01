@@ -15,7 +15,8 @@ public:
         f.setAlphaBufferSize(0);
         setFormat(f);
     }
-    void display(const QVector<QLineF>& fixed,std::optional<QLineF> moving) {
+    void display(const QVector<QLineF>& fixed,std::optional<QLineF> moving,
+                 std::optional<QPoint> pointer={}) {
         const QRect viewport(QPoint(),parent()->size());
         QRegion mask;
         // Rasterize each stroke independently. Joining disconnected dashes
@@ -35,16 +36,19 @@ public:
             for (double i=0;i<length;i+=16)
                 stroke({moving->pointAt(i/length),moving->pointAt(qMin(1.,(i+8)/length))});
             const auto b=moving->p2().toPoint();
-            mask+=QRect(b-QPoint(5,1),QSize(11,3));
-            mask+=QRect(b-QPoint(1,5),QSize(3,11));
+            mask+=QRect(b-QPoint(10,1),QSize(21,3));
+            mask+=QRect(b-QPoint(1,10),QSize(3,21));
         }
+        // Keep the native child out of the pointer hotspot, even on snapped
+        // points where the crosshair is displaced from the actual mouse.
+        if (pointer) mask-=QRect(*pointer-QPoint(3,3),QSize(7,7));
         mask&=viewport;
         if (mask.isEmpty()) { hide(); return; }
         const auto bounds=mask.boundingRect();
         setGeometry(bounds);
         setMask(mask.translated(-bounds.topLeft()));
         if (!isVisible()) show();
-        raise();
+
         update();
     }
 private:
