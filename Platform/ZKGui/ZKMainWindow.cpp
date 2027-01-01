@@ -1084,7 +1084,7 @@ void ZKMainWindow::setupConnections()
 	});
 
 	connect(m_workspace, &QMdiArea::subWindowActivated, this, [this](QMdiSubWindow* active) {
-        if (m_snap) m_snap->cancelCommand();
+        if (m_snap) m_snap->viewportActivated(active ? active->widget() : nullptr);
 		if (m_isShuttingDown) return;
         for (auto* sub : m_workspace->subWindowList()) {
             if (sub==active) continue;

@@ -8,6 +8,7 @@
 #include <QElapsedTimer>
 #include <QJsonObject>
 
+class QWidget;
 class RenderViewWidget;
 class CadSnapMarker;
 class ZKMainWindow;
@@ -23,6 +24,7 @@ public:
     void clear();
     void invalidate();
     void cancelCommand();
+    void viewportActivated(QWidget* widget);
 private:
     bool eventFilter(QObject*,QEvent*) override;
     void configure();

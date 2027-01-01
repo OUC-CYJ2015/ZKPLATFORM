@@ -1,5 +1,6 @@
 #include "CadSnapController_p.h"
 #include "CadCoordinates_p.h"
+#include "CadEntryFocus_p.h"
 #include <QLineEdit>
 #include <QStatusBar>
 #include "CadSnapMarker_p.h"
@@ -31,6 +32,13 @@ CadSnapController::CadSnapController(ZKMainWindow* window) : QObject(window),hos
     host->statusBar()->addPermanentWidget(entry);
     entry->hide();
     entry->installEventFilter(this);
+    new CadInput::EntryFocus(entry);
+    // An embedded native window deactivates when the status bar takes
+    // keyboard focus. Track application loss separately, including while
+    // the coordinate editor already owns the keyboard.
+    connect(qApp,&QGuiApplication::applicationStateChanged,this,[this](Qt::ApplicationState state) {
+        if (state!=Qt::ApplicationActive && owner) cancelCommand();
+    });
     connect(entry,&QLineEdit::returnPressed,this,&CadSnapController::submitCoordinates);
     connect(host->m_ortho,&QAction::toggled,this,[this](bool on){
         host->setStatusText(on?tr("正交开启 · X / Y"):tr("正交关闭"));
@@ -223,7 +231,15 @@ void CadSnapController::refresh()
         return;
     }
     auto* camera=view->snapCamera();
-    if (!camera) { if (preview) preview->hide(); clear(); return; }
+    if (!camera) {
+        if (preview) preview->hide();
+        if (marker) marker->hide();
+        // A status-bar layout change or undo can temporarily leave the
+        // viewport one frame behind. Keep the latest hover, never a hit.
+        if (owner && owner==view && start.elapsed()<1000) queued.start(16);
+        else clear();
+        return;
+    }
     const auto picked=hitAt(view,pos);
     if (owner && owner==view) updateCommand(pos,false,picked);
     if (picked) {
@@ -301,6 +317,14 @@ std::optional<ZKCad::SnapCandidate> CadSnapController::hitAt(RenderViewWidget* t
     return {};
 }
 
+void CadSnapController::viewportActivated(QWidget* widget)
+{
+    // MDI may announce the same child again on focus handoff. A hidden
+    // viewport or a closed document cancels through Hide or invalidate().
+    if (owner && widget && widget!=owner.data()) cancelCommand();
+    else if (!owner || !widget) clear();
+}
+
 void CadSnapController::cancelCommand()
 {
     clear();
@@ -331,8 +355,8 @@ bool CadSnapController::commandEvent(RenderViewWidget*,QEvent* e)
         }
         if (key->text().size()==1 && QStringLiteral("0123456789@+-.eE,<").contains(key->text()) &&
             !(key->modifiers() & (Qt::ControlModifier|Qt::AltModifier))) {
-            entry->setFocus(Qt::ShortcutFocusReason);
-            entry->insert(key->text());
+            CadInput::focusEntry(entry,Qt::ShortcutFocusReason);
+            if (owner && entry->isVisible()) entry->insert(key->text());
             return true;
         }
         if (key->key()==Qt::Key_Backspace) {
@@ -382,9 +406,9 @@ bool CadSnapController::commandEvent(RenderViewWidget*,QEvent* e)
         break;
     }
     case QEvent::Hide:
-    case QEvent::WindowDeactivate:
         cancelCommand();
         break;
+    case QEvent::WindowDeactivate:
     case QEvent::FocusOut:
     case QEvent::Resize:
     case QEvent::Wheel:

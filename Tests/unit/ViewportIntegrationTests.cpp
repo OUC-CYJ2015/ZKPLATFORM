@@ -306,27 +306,47 @@ int main(int argc, char** argv)
             auto* field=frame.findChild<QLineEdit*>("zk.cad.coordinates");
             auto* ortho=frame.findChild<QAction*>("zk.action.cad_ortho");
             CHECK(field && ortho && !ortho->isChecked());
-            auto type=[&](QString text) {
-                field->setFocus();
-                field->setText(text);
-                QKeyEvent ev(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier);
-                QCoreApplication::sendEvent(field,&ev);
+            auto stroke=[&](int code,QString text=QString()) {
+                if (!field->hasFocus() || QApplication::focusObject()!=field) return false;
+                QKeyEvent press(QEvent::KeyPress,code,Qt::NoModifier,text);
+                QCoreApplication::sendEvent(QApplication::focusObject(),&press);
+                if (QApplication::focusObject()==field) {
+                    QKeyEvent release(QEvent::KeyRelease,code,Qt::NoModifier,text);
+                    QCoreApplication::sendEvent(field,&release);
+                }
+                return true;
+            };
+            auto type=[&](const QString& text) {
+                for (QChar ch:text)
+                    if (!stroke(ch.unicode(),QString(ch))) return false;
+                if (!stroke(Qt::Key_Return,"\r")) return false;
+                pump();
+                return true;
+            };
+            auto clickEntry=[&] {
+                const auto point=field->mapTo(&frame,field->rect().center());
+                sendMouse(frame.windowHandle(),QEvent::MouseButtonPress,point);
+                sendMouse(frame.windowHandle(),QEvent::MouseButtonRelease,point);
+                return waitFor([&]{return field->isVisible() && field->hasFocus() && QApplication::focusObject()==field;});
             };
             path->trigger();
+            pump();
             CHECK(field->isVisible());
             key(Qt::Key_F8);
             CHECK(ortho->isChecked());
             QKeyEvent digit(QEvent::KeyPress,Qt::Key_1,Qt::NoModifier,"1");
             QCoreApplication::sendEvent(input,&digit);
-            CHECK(field->text()=="1");
-            type("@1,2");
-            CHECK(!field->text().isEmpty() && doc->scene().objects.size()==1);
-            type("100,200,0");
-            type("@10,5,0");
-            type("@1,1");
-            key(Qt::Key_Backspace);
-            type("@10<90");
-            type("");
+            QEvent deactivate(QEvent::WindowDeactivate);
+            QCoreApplication::sendEvent(input,&deactivate);
+            pump();
+            CHECK(path->isChecked() && field->isVisible() && field->text()=="1");
+            CHECK(type("00,200,0"));
+            CHECK(field->text().isEmpty() && path->isChecked());
+            CHECK(type("@10,5,0"));
+            CHECK(type("@1,1"));
+            CHECK(stroke(Qt::Key_Backspace));
+            CHECK(type("@10<90"));
+            CHECK(type(""));
             CHECK(!path->isChecked() && !field->isVisible() && waitFor(synced));
             const auto exact=doc->scene().objects.value(frame.renderScene()->selectedId());
             CHECK(exact.vertices.size()==3);
@@ -344,10 +364,26 @@ int main(int argc, char** argv)
             CHECK(doc->undo() && waitFor(synced));
             toggle->trigger();
             path->trigger();
-            type("1,2,0");
+            pump();
+            CHECK(clickEntry());
+            QCoreApplication::sendEvent(input,&deactivate);
+            pump();
+            CHECK(path->isChecked() && field->isVisible());
+            CHECK(type("@1,2"));
+            CHECK(field->hasSelectedText() && doc->scene().objects.size()==1);
+            CHECK(type("1,2,0"));
+            CHECK(path->isChecked() && field->isVisible() && field->text().isEmpty());
+            CHECK(input->property("cadPoint").toList()==QVariantList({1.,2.,0.}));
+            CHECK(waitFor(synced));
             hover(input,1);
-            CHECK(waitFor([&]{return marker(input) && marker(input)->isVisible();}));
-            click(center+QPointF(1,0));
+            const bool snapped=waitFor([&]{return marker(input) && marker(input)->isVisible()
+                && marker(input)->property("snapId").toString()==obj.id;});
+            if (!snapped)
+                std::fprintf(stderr,"hover timeout: command=%d field=%d active=%d F3=%d builds=%d ready=%d synced=%d\n",
+                    path->isChecked(),field->isVisible(),area->currentSubWindow()==first,toggle->isChecked(),
+                    input->property("snapBuilds").toInt(),a->isReady(),synced());
+            CHECK(snapped);
+            click({input->width()*.5+1,input->height()*.5});
             CHECK(input->property("cadSource").toString()==obj.id);
             key(Qt::Key_Escape);
             toggle->trigger();
