@@ -724,13 +724,82 @@ int main(int argc, char** argv)
         CHECK(waitFor([&]{return synced() && tree->currentItem()==item && tree->selectedItems().size()==1;}));
         const auto beforeDrag=scene->revision();
         const QPoint lo=center-QPoint(20,20), hi=center+QPoint(20,20);
-        // Exercise the screen-change cancellation hook even on a single monitor.
-        sendMouse(input,QEvent::MouseButtonPress,hi);
-        sendMouse(input,QEvent::MouseMove,lo);
-        CHECK(QMetaObject::invokeMethod(input.data(),"screenChanged",Qt::DirectConnection,
-                                        Q_ARG(QScreen*,input->screen())));
-        sendMouse(input,QEvent::MouseButtonRelease,lo);
-        CHECK(scene->revision()==beforeDrag);
+        const auto initialIds=scene->selectedIds();
+        const auto percent=[&] { return qRound(input->devicePixelRatio()*100); };
+        std::printf("selection-screen dprPercent=%d logical=%dx%d\n",percent(),input->width(),input->height());
+        if (app.arguments().contains("--expect-dpi")) {
+            const int expected=app.arguments().value(app.arguments().indexOf("--expect-dpi")+1).toInt();
+            CHECK(expected>0 && percent()==expected);
+        }
+        auto preview=[&]() -> QWindow* { return input->findChild<QWindow*>("zk.selection.outline"); };
+        auto showing=[&] { return preview() && preview()->isVisible(); };
+        if (app.arguments().contains("--cross-screen")) {
+            // Move a real top-level window without recreating its input surface.
+            QPointer<QScreen> origin=input->screen(), target;
+            CHECK(origin);
+            for (auto* candidate:origin->virtualSiblings())
+                if (candidate!=origin && candidate->devicePixelRatio()!=origin->devicePixelRatio()) {
+                    target=candidate;
+                    break;
+                }
+            if (!target) {
+                std::puts("SKIP: two extended screens with different device pixel ratios required");
+                return 77;
+            }
+            frame.showNormal();
+            frame.resize(origin->availableGeometry().size().boundedTo(target->availableGeometry().size())*0.8);
+            frame.move(origin->availableGeometry().center()-frame.rect().center());
+            pump();
+            area->tileSubWindows();
+            pump();
+            CHECK(input->screen()==origin && synced());
+            for (auto destination:{target,origin}) {
+                CHECK(destination);
+                const int oldDpr=percent();
+                const auto mid=QRect(QPoint(),input->size()).center();
+                const auto end=mid-QPoint(24,24);
+                const auto rev=scene->revision();
+                const auto ids=scene->selectedIds();
+                sendMouse(input,QEvent::MouseButtonPress,mid+QPoint(24,24));
+                sendMouse(input,QEvent::MouseMove,end);
+                CHECK(waitFor(showing));
+                frame.move(destination->availableGeometry().center()-frame.rect().center());
+                CHECK(waitFor([&] { return input && destination && input->screen()==destination &&
+                    percent()!=oldDpr && percent()==qRound(destination->devicePixelRatio()*100) && !showing(); }));
+                sendMouse(input,QEvent::MouseButtonRelease,end);
+                pump();
+                CHECK(scene->revision()==rev && scene->selectedIds()==ids && !showing());
+                CHECK(scene->select("demo.tank") && waitFor(synced));
+                clickCenter(input,Qt::NoModifier);
+                CHECK(waitFor([&]{return synced() && scene->selectedId()=="demo.building" &&
+                    tree->currentItem()==item && item->isSelected();}));
+                std::printf("cross-screen %d -> %d cancelled, center picked\n",oldDpr,percent());
+            }
+            CHECK(doc->historyBytes()==bytes && doc->isDirty()==dirty);
+            return 0;
+        }
+        // Inject only after an actual preview exists. A missed press cannot pass.
+        for (auto type:{QEvent::ScreenChangeInternal,QEvent::UngrabMouse,QEvent::Leave,
+                       QEvent::MouseButtonPress,QEvent::KeyPress}) {
+            sendMouse(input,QEvent::MouseButtonPress,hi);
+            sendMouse(input,QEvent::MouseMove,lo);
+            CHECK(waitFor(showing));
+            if (type==QEvent::ScreenChangeInternal) {
+                CHECK(QMetaObject::invokeMethod(input.data(),"screenChanged",Qt::DirectConnection,
+                                                Q_ARG(QScreen*,input->screen())));
+            } else if (type==QEvent::MouseButtonPress) {
+                sendMouse(input,QEvent::MouseButtonPress,lo,Qt::RightButton);
+                sendMouse(input,QEvent::MouseButtonRelease,lo,Qt::RightButton);
+            } else if (type==QEvent::KeyPress) {
+                QCoreApplication::sendEvent(input,&escape);
+            } else {
+                QEvent cancel(type);
+                QCoreApplication::sendEvent(input,&cancel);
+            }
+            CHECK(!showing());
+            sendMouse(input,QEvent::MouseButtonRelease,lo);
+            CHECK(scene->revision()==beforeDrag && scene->selectedIds()==initialIds && item->isSelected());
+        }
         sendMouse(input,QEvent::MouseButtonPress,lo);
         sendMouse(input,QEvent::MouseMove,hi);
         QCoreApplication::sendEvent(input,&escape);

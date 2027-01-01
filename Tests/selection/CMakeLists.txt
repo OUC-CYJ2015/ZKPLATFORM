@@ -26,3 +26,11 @@ endforeach()
 if(UNIX AND NOT APPLE)
     set_tests_properties(ZKSelectionTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
+
+# Isolated Qt virtual screen. Never multiply a real monitor's native scale.
+foreach(percent IN ITEMS 100 150 175)
+    math(EXPR fraction "${percent} - 100")
+    add_test(NAME ZKSelectionDpi${percent} COMMAND ZKSelectionTests)
+    set_tests_properties(ZKSelectionDpi${percent} PROPERTIES TIMEOUT 60
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1.${fraction};QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough;ZK_EXPECT_DPR_PERCENT=${percent}")
+endforeach()

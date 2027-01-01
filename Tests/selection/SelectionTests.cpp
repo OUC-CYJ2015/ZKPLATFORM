@@ -35,6 +35,11 @@ int main(int argc,char** argv)
     {
         QWindow host;
         host.resize(800,600);
+        host.show();
+        app.processEvents();
+        const auto expected=qEnvironmentVariableIntValue("ZK_EXPECT_DPR_PERCENT");
+        std::printf("selection logical=800x600 dpr=%.3f\n",double(host.devicePixelRatio()));
+        if (expected) CHECK(qRound(host.devicePixelRatio()*100)==expected);
         DragOutline outline(&host);
         const QRect box(90,90,220,80);
         for (bool crossing:{false,true}) {
