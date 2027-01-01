@@ -8,7 +8,7 @@ $PSNativeCommandUseErrorActionPreference=$false
 $Build=(Resolve-Path -LiteralPath $Build).Path
 $dir=Join-Path $Build ("Testing/CadLifecycle/{0}-{1}" -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'),$PID)
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
-$cad='ZKCadEntryFocusTests','ZKCadCommandTests','ZKCadDrawingTests','ZKCadSnapIntegrationTests',
+$cad='ZKCadShortcutTests','ZKCadEntryFocusTests','ZKCadCommandTests','ZKCadDrawingTests','ZKCadSnapIntegrationTests',
      'ZKCadCommandIntegrationTests','ZKCadLifecycleTests'
 $platform='ZKProjectIntegrationTests','ZKProjectConflictTests','ZKProjectStorageTests',
     'ZKProjectStorageScaleTests','ZKProjectEditTests','ZKProjectHistoryTests','ZKProjectSceneTests',
@@ -35,4 +35,4 @@ if (!(Select-String -LiteralPath (Join-Path $dir 'commands.log') -SimpleMatch 'c
 Invoke-CadChecks 'platform' $platform
 & "$PSScriptRoot/RunCadSnap.ps1" -Build $Build -Config $Config
 if ($Desktop) { & "$PSScriptRoot/RunCadPreview.ps1" -Build $Build -Config $Config }
-Write-Host "PASS commands=6 platform=14 snap=8 desktop=$($Desktop.IsPresent) results=$dir"
+Write-Host "PASS commands=7 platform=14 snap=8 desktop=$($Desktop.IsPresent) results=$dir"

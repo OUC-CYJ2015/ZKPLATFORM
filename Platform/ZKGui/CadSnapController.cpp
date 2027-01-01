@@ -1,6 +1,8 @@
 #include "CadSnapController_p.h"
 #include "CadCoordinates_p.h"
 #include "CadEntryFocus_p.h"
+#include "CadShortcut_p.h"
+#include "ZKApp.h"
 #include <QLineEdit>
 #include <QLabel>
 #include <QToolButton>
@@ -27,6 +29,14 @@
 
 CadSnapController::CadSnapController(ZKMainWindow* window) : QObject(window),host(window)
 {
+    auto* shortcut=new CadSnapShortcut(host,host->m_snapToggle,this);
+    if (qEnvironmentVariableIntValue("ZK_CAD_KEY_TRACE")==1) {
+        shortcut->trace=[](const QString& message) { ZKApp::zkLog(message,"CadKey"); };
+        shortcut->trace(QStringLiteral("F3 trace enabled"));
+        connect(host->m_snapToggle,&QAction::toggled,this,[](bool on){
+            ZKApp::zkLog(QStringLiteral("snap=%1").arg(on),"CadKey");
+        });
+    }
     readout=new QLabel(host);
     readout->setObjectName("zk.cad.position");
     readout->setTextFormat(Qt::PlainText);
@@ -217,10 +227,10 @@ bool CadSnapController::eventFilter(QObject* obj,QEvent* event)
     case QEvent::ShortcutOverride:
     case QEvent::KeyPress: {
         auto* key=static_cast<QKeyEvent*>(event);
-        if ((key->key()==Qt::Key_F3 || key->key()==Qt::Key_F8) && key->modifiers()==Qt::NoModifier) {
+        if (key->key()==Qt::Key_F8 && key->modifiers()==Qt::NoModifier) {
             key->accept();
             if (event->type()==QEvent::KeyPress && !key->isAutoRepeat())
-                (key->key()==Qt::Key_F8?host->m_ortho:host->m_snapToggle)->trigger();
+                host->m_ortho->trigger();
             return true;
         }
         if (event->type()==QEvent::KeyPress) clear();

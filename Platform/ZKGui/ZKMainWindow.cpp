@@ -291,7 +291,6 @@ void ZKMainWindow::setupRibbonViewPage()
     m_snapToggle=new QAction(tr("对象捕捉 (F3)"),this);
     m_snapToggle->setObjectName("zk.action.snap_toggle");
     m_snapToggle->setCheckable(true);
-    m_snapToggle->setShortcut(QKeySequence(Qt::Key_F3));
     m_snapToggle->setAutoRepeat(false);
     addAction(m_snapToggle);
     m_snapSettings=new QAction(tr("捕捉设置"),this);

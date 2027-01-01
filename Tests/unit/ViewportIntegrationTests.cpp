@@ -412,12 +412,31 @@ int main(int argc, char** argv)
             CHECK(field->isVisible());
             key(Qt::Key_F8);
             CHECK(ortho->isChecked());
+            auto pressF3=[&](QObject* target,bool repeat=false) {
+                for (auto phase:{QEvent::ShortcutOverride,QEvent::KeyPress,QEvent::KeyRelease}) {
+                    QKeyEvent event(phase,Qt::Key_F3,Qt::NoModifier,QString(),repeat);
+                    QCoreApplication::sendEvent(target,&event);
+                }
+            };
+            CHECK(!toggle->isChecked());
+            pressF3(input);
+            CHECK(toggle->isChecked() && path->isChecked());
+            pressF3(input,true);
+            CHECK(toggle->isChecked() && path->isChecked());
+            pressF3(input);
+            CHECK(!toggle->isChecked() && path->isChecked());
             QKeyEvent digit(QEvent::KeyPress,Qt::Key_1,Qt::NoModifier,"1");
             QCoreApplication::sendEvent(input,&digit);
             QEvent deactivate(QEvent::WindowDeactivate);
             QCoreApplication::sendEvent(input,&deactivate);
             pump();
             CHECK(path->isChecked() && field->isVisible() && field->text()=="1");
+            CHECK(QApplication::focusObject()==field);
+            const auto cursor=field->cursorPosition();
+            pressF3(field);
+            CHECK(toggle->isChecked() && field->text()=="1" && field->cursorPosition()==cursor);
+            pressF3(field);
+            CHECK(!toggle->isChecked() && ortho->isChecked() && path->isChecked() && field->hasFocus());
             CHECK(type("00,200,0"));
             CHECK(field->text().isEmpty() && path->isChecked());
             CHECK(type("@10,5,0"));
