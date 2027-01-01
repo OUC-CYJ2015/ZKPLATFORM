@@ -28,7 +28,7 @@ public:
     bool replace(SceneLayer layer, vsg::Node* node);
     bool setVisible(SceneLayer layer, bool visible);
     const SceneLayers& layers() const { return m_layers; }
-    bool syncScene(const SceneModel& model);
+    bool syncScene(const SceneModel& model,bool detailOnly=false);
     QString pick(QPointF pos, QSize logical) const;
     QStringList selectionHits(const SceneModel& scene,const SelectionFilter& filter,
                               QRectF area,QSize logical,bool crossing,bool point,qsizetype* count = nullptr) const;

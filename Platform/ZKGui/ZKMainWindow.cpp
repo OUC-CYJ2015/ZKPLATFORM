@@ -335,10 +335,14 @@ void ZKMainWindow::setupRibbonViewPage()
     m_circle->setObjectName("zk.action.cad_circle");
     m_threePoint=new QAction(tr("三点圆"),this);
     m_threePoint->setObjectName("zk.action.cad_threepoint");
+    m_arcThrough=new QAction(tr("三点圆弧"),this);
+    m_arcThrough->setObjectName("zk.action.cad_arcthrough");
+    m_arcCenter=new QAction(tr("圆心起终点弧"),this);
+    m_arcCenter->setObjectName("zk.action.cad_arccenter");
     m_polyline=new QAction(tr("连续线"),this);
     m_line->setObjectName("zk.action.cad_line");
     m_polyline->setObjectName("zk.action.cad_polyline");
-    for (auto* action:{m_line,m_polyline,m_rectangle,m_circle,m_threePoint}) {
+    for (auto* action:{m_line,m_polyline,m_rectangle,m_circle,m_threePoint,m_arcThrough,m_arcCenter}) {
         action->setCheckable(true);
         drawing->addLargeAction(action);
     }
@@ -614,6 +618,8 @@ void ZKMainWindow::retranslateUi()
     if (m_rectangle) m_rectangle->setText(tr("矩形"));
     if (m_circle) m_circle->setText(tr("圆心半径圆"));
     if (m_threePoint) m_threePoint->setText(tr("三点圆"));
+    if (m_arcThrough) m_arcThrough->setText(tr("三点圆弧"));
+    if (m_arcCenter) m_arcCenter->setText(tr("圆心起终点弧"));
     if (m_polyline) m_polyline->setText(tr("连续线"));
     if (m_ortho) m_ortho->setText(tr("正交 (F8)"));
     if (m_fitSelection) m_fitSelection->setText(tr("定位选中对象"));
@@ -800,6 +806,8 @@ void ZKMainWindow::applyFrameTheme(bool darkMode)
     if (m_rectangle) m_rectangle->setIcon(CadIcons::make(CadIcons::RectangleShape,darkMode));
     if (m_circle) m_circle->setIcon(CadIcons::make(CadIcons::Circle,darkMode));
     if (m_threePoint) m_threePoint->setIcon(CadIcons::make(CadIcons::ThreePoint,darkMode));
+    if (m_arcThrough) m_arcThrough->setIcon(CadIcons::make(CadIcons::ArcThrough,darkMode));
+    if (m_arcCenter) m_arcCenter->setIcon(CadIcons::make(CadIcons::ArcCenter,darkMode));
     if (m_polyline) m_polyline->setIcon(CadIcons::make(CadIcons::Polyline,darkMode));
     if (m_snapToggle) m_snapToggle->setIcon(CadIcons::make(CadIcons::Snap,darkMode));
     if (m_snapSettings) m_snapSettings->setIcon(CadIcons::make(CadIcons::Settings,darkMode));
@@ -1303,6 +1311,8 @@ void ZKMainWindow::syncViewportUi()
     m_rectangle->setEnabled(view != nullptr);
     m_circle->setEnabled(view != nullptr);
     m_threePoint->setEnabled(view != nullptr);
+    m_arcThrough->setEnabled(view != nullptr);
+    m_arcCenter->setEnabled(view != nullptr);
     m_polyline->setEnabled(view != nullptr);
     m_ortho->setEnabled(view != nullptr);
     if (m_snap) m_snap->syncControls();

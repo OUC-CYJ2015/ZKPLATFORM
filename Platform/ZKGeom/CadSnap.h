@@ -8,7 +8,7 @@
 
 namespace ZKCad
 {
-enum class SnapKind : unsigned { Point=1, Endpoint=2, Midpoint=4, Intersection=8 };
+enum class SnapKind : unsigned { Point=1, Endpoint=2, Midpoint=4, Intersection=8, Center=16, Quadrant=32 };
 struct SnapPrimitive {
     QString id;
     int layer=0;
@@ -16,13 +16,14 @@ struct SnapPrimitive {
     Point3 a,b;     // project-local metres
     bool closes=false; // final segment of a closed polyline
     bool emitEnd=true; // false when the next segment owns this vertex
+    SnapKind anchor{}; // Nonzero for analytic points, segment stores the stable feature number.
 };
 
 struct SnapQuery {
     quint64 revision=0;
     int width=0, height=0; // logical pixels
     double x=0, y=0, radius=10;
-    unsigned kinds=15;
+    unsigned kinds=63;
     bool reverseDepth=false;
     // Row-major local-to-clip matrix. Vulkan depth [0,w], y down.
     std::array<double,16> clip{};

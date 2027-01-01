@@ -30,6 +30,15 @@ public:
         const QPoint point(qRound(hit.x),qRound(hit.y));
         QPainterPath glyph;
         switch (hit.kind) {
+        case SnapKind::Center:
+            glyph.addEllipse(QPointF(),7,7);
+            glyph.moveTo(-4,0); glyph.lineTo(4,0); glyph.moveTo(0,-4); glyph.lineTo(0,4);
+            label=tr("圆心");
+            break;
+        case SnapKind::Quadrant:
+            glyph.moveTo(0,-8); glyph.lineTo(8,0); glyph.lineTo(0,8); glyph.lineTo(-8,0); glyph.closeSubpath();
+            label=tr("象限点");
+            break;
         case SnapKind::Endpoint:
             glyph.addRect(-6,-6,12,12);
             label=tr("端点");

@@ -303,6 +303,29 @@ int main(int argc,char** argv)
     }
     if (argc==2 && QByteArray(argv[1])=="--million") return compare(1000000,true,true);
     CHECK(argc==1);
+    {
+        SceneModel model;
+        SceneLayers layers;
+        SceneObject o;
+        o.id="arc";
+        o.primitive=Primitive::Polyline;
+        o.vertices={{1,0,0},{0,1,0}};
+        o.attributes.insert("_zkCurve",QVariantList{0.,0.,0.,1.,0.,1.5707963267948966});
+        CHECK(model.insertBatch({o}) && model.select(o.id));
+        const auto revision=model.revision();
+        ChunkScene a,b;
+        ChunkScene::CurveLevels detail;
+        const auto key=model.grid().locations.value(o.id);
+        detail[key][o.id]=32;
+        CHECK(a.sync(model,layers,{},detail));
+        CHECK(a.blocks.first().batch->curveGeometry.value(o.id).vertices.size()==9);
+        CHECK(a.sync(model,layers,{},detail) && !a.rebuilt);
+        detail[key][o.id]=256;
+        CHECK(b.sync(model,layers,{},detail));
+        CHECK(b.blocks.first().batch->curveGeometry.value(o.id).vertices.size()==65);
+        CHECK(a.sync(model,layers,{},detail) && a.rebuilt==1 && a.highlightCount==1);
+        CHECK(model.revision()==revision && model.objects().first().vertices.size()==2);
+    }
     CHECK(!oblique());
     CHECK(!changes(false) && !changes(true));
     CHECK(!compare(10000,true,false));

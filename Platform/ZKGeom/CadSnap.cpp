@@ -135,7 +135,7 @@ bool SnapIndex::rebuild(QVector<SnapPrimitive> primitives,quint64 revision,Point
     if (!finitePoint(origin)) return false;
     for (auto& p:primitives) {
         if (p.id.isEmpty() || p.segment< -1 || !finitePoint(p.a)) return false;
-        if (p.segment<0) p.b=p.a;
+        if (p.segment<0 || p.anchor!=SnapKind{}) p.b=p.a;
         else {
             const auto d=p.b-p.a;
             const double len=std::hypot(d.x,d.y,d.z);
@@ -159,7 +159,7 @@ SnapResult SnapIndex::query(const SnapQuery& q,bool useBvh) const
 {
     SnapResult result;
     if (!data || q.width<=0 || q.height<=0 || !(q.x>=0 && q.x<q.width && q.y>=0 && q.y<q.height) ||
-        !std::isfinite(q.radius) || q.radius<0 || q.kinds>15 ||
+        !std::isfinite(q.radius) || q.radius<0 || q.kinds>63 ||
         !std::isfinite(q.tolerance.distance) || q.tolerance.distance<0 ||
         !(q.tolerance.sine>0 && q.tolerance.sine<1) ||
         std::all_of(q.clip.begin()+12,q.clip.end(),[](double a){return a==0;}) ||
@@ -191,6 +191,10 @@ SnapResult SnapIndex::query(const SnapQuery& q,bool useBvh) const
     auto visit=[&](const SnapPrimitive& p) {
         ++result.tested;
         if (q.hiddenLayers.contains(p.layer) || q.excludedIds.contains(p.id)) return;
+        if (p.anchor!=SnapKind{}) {
+            if (enabled(p.anchor)) offer(p,p.anchor,p.a);
+            return;
+        }
         if (p.segment<0) {
             if (enabled(SnapKind::Point)) offer(p,SnapKind::Point,p.a);
             return;

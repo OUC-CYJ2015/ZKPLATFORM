@@ -1,4 +1,5 @@
 #include "RenderPipeline_p.h"
+#include "CurveDetail_p.h"
 #include "Navigation_p.h"
 #include "QualityPolicy_p.h"
 #include "QualityEffects_p.h"
@@ -92,10 +93,27 @@ bool RenderPipeline::replace(SceneLayer layer, vsg::Node* node)
     }
 }
 
-bool RenderPipeline::syncScene(const SceneModel& model)
+bool RenderPipeline::syncScene(const SceneModel& model,bool detailOnly)
 {
     if (!ready()) return false;
     try {
+        ChunkScene::CurveLevels detail;
+        const auto& grid=model.grid();
+        if (!grid.curves.isEmpty()) {
+            const auto m=m_camera->projectionMatrix->transform()*m_camera->viewMatrix->transform();
+            const auto viewport=m_camera->getViewport();
+            for (const auto& id:grid.curves) {
+                const auto& o=*model.objects().constFind(id);
+                const auto v=o.attributes.value("_zkCurve").toList();
+                if (v.size()!=6 || !o.visible || !model.layerVisible(o.layer) || !m_layers.visible(o.layer)) continue;
+                const auto key=grid.locations.value(id);
+                const auto n=curveResolution(m,viewport.width,viewport.height,
+                    {v[0].toDouble(),v[1].toDouble(),v[2].toDouble()},v[3].toDouble(),
+                    m_batch.levels.value(key).value(id));
+                detail[key].insert(id,n);
+            }
+        }
+        if (detailOnly && detail==m_batch.levels) return true;
         QElapsedTimer sync;
         sync.start();
         compileMs = fenceWaitMs = 0;
@@ -131,7 +149,7 @@ bool RenderPipeline::syncScene(const SceneModel& model)
             }
             return true;
         };
-        if (!m_batch.sync(model,m_layers,prepare)) return false;
+        if (!m_batch.sync(model,m_layers,prepare,detail)) return false;
         compileMs += m_batch.transferMs;
 
         if (attached) m_root->children.pop_back();

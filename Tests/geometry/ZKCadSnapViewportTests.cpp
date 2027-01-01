@@ -1,4 +1,5 @@
 #include "ProjectSnap_p.h"
+#include "CurveDetail_p.h"
 #include <cstdio>
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#x); return 1; } } while(false)
 
@@ -94,5 +95,45 @@ int main()
     const auto& c=exact.candidates.front();
     CHECK(std::abs(c.uvw.x-.002)<1e-8 && std::abs(c.uvw.y+.001)<1e-8);
     CHECK(c.world.x==point.vertices.front().x && c.world.y==point.vertices.front().y);
+    using CadInput::Mode;
+    const auto o=scene.origin;
+    const auto east=scene.world({1,0,0}), north=scene.world({0,1,0}), south=scene.world({0,-1,0});
+    auto arc=CadInput::Primitive::solve(Mode::ArcThrough,{{east},{south},{north}});
+    CHECK(arc && std::abs(arc->sweep+.75*CadInput::turn)<1e-10);
+    auto cross=CadInput::Primitive::solve(Mode::ArcCenter,{{o},{south},{north}});
+    CHECK(cross && cross->contains(0) && !cross->contains(CadInput::turn/2));
+    CHECK(!CadInput::Primitive::solve(Mode::ArcCenter,{{o},{east},{scene.world({2,0,0})}}));
+    ProjectObject curve;
+    curve.geometry=GeometryKind::Polyline;
+    cross->write(curve);
+    scene.objects.clear();
+    scene.objects.insert(curve.id,curve);
+    CHECK(ProjectSnap::build(scene,11,index));
+    q.revision=11;
+    q.clip[5]=.25;
+    auto count=[&](SnapKind kind,int x,int y) {
+        q.x=x; q.y=y; q.kinds=unsigned(kind);
+        return index.query(q).candidates.size();
+    };
+    CHECK(count(SnapKind::Center,400,300)==1);
+    CHECK(count(SnapKind::Endpoint,400,225)==1 && count(SnapKind::Endpoint,400,375)==1);
+    CHECK(count(SnapKind::Midpoint,500,300)==1 && count(SnapKind::Quadrant,500,300)==1);
+    CHECK(count(SnapKind::Quadrant,300,300)==0 && count(SnapKind::Endpoint,500,300)==0);
+    auto circle=CadInput::Primitive::solve(Mode::Circle,{{o},{east}});
+    CHECK(circle);
+    circle->write(curve);
+    scene.objects[curve.id]=curve;
+    CHECK(ProjectSnap::build(scene,12,index));
+    q.revision=12;
+    CHECK(count(SnapKind::Quadrant,300,300)==1 && count(SnapKind::Endpoint,300,300)==0);
+    CHECK(count(SnapKind::Center,400,300)==1);
+    q.hiddenLayers.insert(int(curve.layer));
+    CHECK(count(SnapKind::Center,400,300)==0);
+    const vsg::dmat4 identity;
+    const int low=ZKRender::curveResolution(identity,800,600,{0,0,0},.01);
+    const int high=ZKRender::curveResolution(identity,800,600,{0,0,0},1);
+    CHECK(low==32 && high>low && high<=4096);
+    CHECK(circle->outline(high).size()==high+1);
+    CHECK(ZKRender::curveResolution(identity,800,600,{0,0,0},1,high)==high);
     return 0;
 }
