@@ -44,4 +44,5 @@ install(
         PATTERN "*.hpp"
         PATTERN "stdafx.h" EXCLUDE
         PATTERN "*WorkPlane_p.h" EXCLUDE
+        PATTERN "ProjectSnap_p.h" EXCLUDE
 )
