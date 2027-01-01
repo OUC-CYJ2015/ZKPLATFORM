@@ -134,6 +134,9 @@ private:
     CadSnapController* m_snap=nullptr;
     QAction* m_snapToggle=nullptr;
     QAction* m_line=nullptr;
+    QAction* m_cadFinish=nullptr;
+    QAction* m_cadBack=nullptr;
+    QAction* m_cadCancel=nullptr;
     QAction* m_ortho=nullptr;
     QAction* m_polyline=nullptr;
     QAction* m_preview=nullptr;

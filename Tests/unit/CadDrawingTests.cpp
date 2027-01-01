@@ -45,6 +45,24 @@ int main(int argc,char** argv)
     exactEdit.add(exact);
     CHECK(doc->commit(exactEdit) && doc->undo() && !doc->scene().objects.contains(exact.id));
     CHECK(doc->redo() && doc->scene().objects.value(exact.id)==exact);
+    const auto baseline=doc->scene().objects;
+    for (int i=0;i<100;++i) {
+        cmd.begin(CadInput::Mode::Polyline);
+        CHECK(cmd.accept({{1,2,0},{},{}}) && cmd.accept({{2,3,0},{},{}}));
+        cmd.cancel();
+        CHECK(!cmd.object() && doc->scene().objects==baseline);
+        cmd.begin(i%2 ? CadInput::Mode::Line : CadInput::Mode::Polyline);
+        CHECK(cmd.accept({{1,2,0},{},{}}) && cmd.accept({{2,3,0},{},{}}));
+        if (!(i%2)) CHECK(cmd.accept({{3,4,0},{},{}}));
+        auto object=cmd.object();
+        CHECK(object);
+        ZKApp::ProjectEdit edit;
+        edit.add(*object);
+        CHECK(doc->commit(edit) && doc->undo() && doc->scene().objects==baseline);
+        CHECK(doc->redo() && doc->scene().objects.value(object->id)==*object);
+        CHECK(doc->undo() && doc->scene().objects==baseline);
+    }
+    std::puts("CAD backend completed=100 cancelled=100 undo/redo=100");
     const auto expected=doc->scene().objects;
     CHECK(expected.size()==3);
     for (auto format:{ZKApp::ProjectFormat::JsonV1,ZKApp::ProjectFormat::IndexedV2}) {

@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "CadSnapController_p.h"
+#include "CadIcons_p.h"
 #include "ZKMainWindow.h"
 #include "ZKViewportInput_p.h"
 #include <QSignalBlocker>
@@ -112,6 +113,7 @@ ZKMainWindow::ZKMainWindow(QWidget* parent)
 	m_viewportLabel->setObjectName(QStringLiteral("zk.status.viewport"));
 	statusBar()->addWidget(m_viewportLabel);
     m_statusLabel->setObjectName("zk.status.message");
+    m_statusLabel->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
 	statusBar()->addPermanentWidget(m_statusLabel, 1);
 
 	setupRibbonUi();
@@ -122,7 +124,7 @@ ZKMainWindow::ZKMainWindow(QWidget* parent)
 		setRibbonTheme(ZKRibbonTheme::RibbonThemeDark2);
 		applyFrameTheme(true);
 		setStatusText(tr("暗黑主题已启用"));
-	}
+	} else applyFrameTheme(false);
 	refreshCommandState();
 }
 
@@ -289,32 +291,50 @@ void ZKMainWindow::setupRibbonViewPage()
     m_snapToggle=new QAction(tr("对象捕捉 (F3)"),this);
     m_snapToggle->setObjectName("zk.action.snap_toggle");
     m_snapToggle->setCheckable(true);
-    m_snapToggle->setShortcut(QKeySequence(Qt::Key_F3));
     m_snapToggle->setAutoRepeat(false);
     addAction(m_snapToggle);
-    navigation->addSmallAction(m_snapToggle);
     m_snapSettings=new QAction(tr("捕捉设置"),this);
     m_snapSettings->setObjectName("zk.action.snap_settings");
-    navigation->addSmallAction(m_snapSettings);
     m_preview=new QAction(tr("两点预览"),this);
     m_preview->setObjectName("zk.action.cad_preview");
     m_preview->setCheckable(true);
-    navigation->addSmallAction(m_preview);
-    auto* drawing=pageView->addPanel(tr("绘图"));
+    auto* cad=ribbonBar()->addCategoryPage(tr("绘图"));
+    cad->setObjectName("zk.ribbon.cad");
+    auto* drawing=cad->addPanel(tr("基本绘图"));
+    auto* aids=cad->addPanel(tr("绘图辅助"));
+    auto* controls=cad->addPanel(tr("命令控制"));
+    auto* measure=cad->addPanel(tr("测量预览"));
+    drawing->setObjectName("zk.cad.basic");
+    aids->setObjectName("zk.cad.aids");
+    controls->setObjectName("zk.cad.controls");
+    measure->setObjectName("zk.cad.measure");
+    aids->addLargeAction(m_snapToggle);
+    aids->addLargeAction(m_snapSettings);
+    measure->addLargeAction(m_preview);
+    m_cadFinish=new QAction(tr("完成"),this);
+    m_cadBack=new QAction(tr("回退"),this);
+    m_cadCancel=new QAction(tr("取消"),this);
+    m_cadFinish->setObjectName("zk.action.cad_finish");
+    m_cadBack->setObjectName("zk.action.cad_back");
+    m_cadCancel->setObjectName("zk.action.cad_cancel");
+    for (auto* control:{m_cadFinish,m_cadBack,m_cadCancel}) {
+        control->setEnabled(false);
+        controls->addLargeAction(control);
+    }
     m_ortho=new QAction(tr("正交 (F8)"),this);
     m_ortho->setObjectName("zk.action.cad_ortho");
     m_ortho->setCheckable(true);
     m_ortho->setShortcut(QKeySequence(Qt::Key_F8));
     m_ortho->setAutoRepeat(false);
     addAction(m_ortho);
-    drawing->addSmallAction(m_ortho);
+    aids->addLargeAction(m_ortho);
     m_line=new QAction(tr("直线"),this);
     m_polyline=new QAction(tr("连续线"),this);
     m_line->setObjectName("zk.action.cad_line");
     m_polyline->setObjectName("zk.action.cad_polyline");
     for (auto* action:{m_line,m_polyline}) {
         action->setCheckable(true);
-        drawing->addSmallAction(action);
+        drawing->addLargeAction(action);
     }
 
     m_resetCamera = new QAction(tr("视图复位"), this);
@@ -576,6 +596,14 @@ void ZKMainWindow::retranslateUi()
     if (m_snapToggle) m_snapToggle->setText(tr("对象捕捉 (F3)"));
     if (m_snapSettings) m_snapSettings->setText(tr("捕捉设置"));
     if (m_preview) m_preview->setText(tr("两点预览"));
+    if (auto* cad=findChild<ZKRibbonCategory*>("zk.ribbon.cad")) cad->setCategoryName(tr("绘图"));
+    if (auto* panel=findChild<ZKRibbonPanel*>("zk.cad.basic")) panel->setPanelName(tr("基本绘图"));
+    if (auto* panel=findChild<ZKRibbonPanel*>("zk.cad.aids")) panel->setPanelName(tr("绘图辅助"));
+    if (auto* panel=findChild<ZKRibbonPanel*>("zk.cad.controls")) panel->setPanelName(tr("命令控制"));
+    if (auto* panel=findChild<ZKRibbonPanel*>("zk.cad.measure")) panel->setPanelName(tr("测量预览"));
+    if (m_cadFinish) m_cadFinish->setText(tr("完成"));
+    if (m_cadBack) m_cadBack->setText(tr("回退"));
+    if (m_cadCancel) m_cadCancel->setText(tr("取消"));
     if (m_line) m_line->setText(tr("直线"));
     if (m_polyline) m_polyline->setText(tr("连续线"));
     if (m_ortho) m_ortho->setText(tr("正交 (F8)"));
@@ -759,6 +787,16 @@ void ZKMainWindow::persistLayoutState() const
 
 void ZKMainWindow::applyFrameTheme(bool darkMode)
 {
+    if (m_line) m_line->setIcon(CadIcons::make(CadIcons::Line,darkMode));
+    if (m_polyline) m_polyline->setIcon(CadIcons::make(CadIcons::Polyline,darkMode));
+    if (m_snapToggle) m_snapToggle->setIcon(CadIcons::make(CadIcons::Snap,darkMode));
+    if (m_snapSettings) m_snapSettings->setIcon(CadIcons::make(CadIcons::Settings,darkMode));
+    if (m_ortho) m_ortho->setIcon(CadIcons::make(CadIcons::Ortho,darkMode));
+    if (m_cadFinish) m_cadFinish->setIcon(CadIcons::make(CadIcons::Finish,darkMode));
+    if (m_cadBack) m_cadBack->setIcon(CadIcons::make(CadIcons::Back,darkMode));
+    if (m_cadCancel) m_cadCancel->setIcon(CadIcons::make(CadIcons::Cancel,darkMode));
+    if (m_preview) m_preview->setIcon(CadIcons::make(CadIcons::Measure,darkMode));
+
 	if (!ribbonBar()) 
 	{
 		return;
@@ -1252,6 +1290,7 @@ void ZKMainWindow::syncViewportUi()
     m_line->setEnabled(view != nullptr);
     m_polyline->setEnabled(view != nullptr);
     m_ortho->setEnabled(view != nullptr);
+    if (m_snap) m_snap->syncControls();
     if (m_actionSyncCamera) m_actionSyncCamera->setEnabled(view && m_renderViewIds.size()>1);
     if (auto* views=findChild<QMenu*>("zk.menu.standard_views")) views->setEnabled(view!=nullptr);
     const auto preset = m_backgrounds.value(target, RenderBackgroundPreset::Black);

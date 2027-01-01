@@ -16,6 +16,8 @@
 #include <QEventLoop>
 #include <QElapsedTimer>
 #include <QLabel>
+#include <QMenu>
+#include <QToolButton>
 #include <QLineEdit>
 #include <QKeyEvent>
 #include <QJsonArray>
@@ -97,6 +99,14 @@ int main(int argc, char** argv)
     auto* black = frame.findChild<QAction*>("zk.action.viewport_bg_black");
     CHECK(area && label && table && tree && add && plan && white && black);
     CHECK(!white->isEnabled());
+    if (app.arguments().contains("--cad-lifecycle")) {
+        CHECK(frame.findChild<QObject*>("zk.ribbon.cad"));
+        for (auto name:{"cad_line","cad_polyline","cad_preview","snap_toggle","snap_settings",
+                       "cad_ortho","cad_cancel","cad_back","cad_finish"}) {
+            auto* action=frame.findChild<QAction*>(QStringLiteral("zk.action.")+name);
+            CHECK(action && !action->isEnabled() && !action->icon().isNull());
+        }
+    }
     frame.projectDocumentService()->newProject("Viewport regression");
     pump();
     CHECK(area->subWindowList().size() == 1);
@@ -306,6 +316,74 @@ int main(int argc, char** argv)
             auto* field=frame.findChild<QLineEdit*>("zk.cad.coordinates");
             auto* ortho=frame.findChild<QAction*>("zk.action.cad_ortho");
             CHECK(field && ortho && !ortho->isChecked());
+            if (app.arguments().contains("--cad-lifecycle")) {
+                auto* finish=frame.findChild<QAction*>("zk.action.cad_finish");
+                auto* back=frame.findChild<QAction*>("zk.action.cad_back");
+                auto* cancelAction=frame.findChild<QAction*>("zk.action.cad_cancel");
+                auto* info=frame.findChild<QLabel*>("zk.cad.position");
+                auto* menu=frame.findChild<QMenu*>("zk.cad.menu");
+                auto* f3=frame.findChild<QToolButton*>("zk.status.snap");
+                auto* f8=frame.findChild<QToolButton*>("zk.status.ortho");
+                CHECK(finish && back && cancelAction && info && menu && f3 && f8);
+                CHECK(f3->defaultAction()==toggle && f8->defaultAction()==ortho);
+                CHECK(!finish->isEnabled() && !back->isEnabled() && !cancelAction->isEnabled());
+                f3->click(); f8->click();
+                CHECK(toggle->isChecked() && ortho->isChecked());
+                f3->click(); f8->click();
+                CHECK(!toggle->isChecked() && !ortho->isChecked());
+                const auto initial=doc->scene().objects;
+                path->trigger();
+                CHECK(cancelAction->isEnabled() && !finish->isEnabled());
+                hover(input,20);
+                CHECK(info->isVisible() && info->text().contains("X "));
+                sendMouse(input,QEvent::MouseButtonPress,center,Qt::RightButton,Qt::ShiftModifier);
+                sendMouse(input,QEvent::MouseButtonRelease,center,Qt::RightButton,Qt::ShiftModifier);
+                CHECK(waitFor([&]{return menu->isVisible();}));
+                menu->hide();
+                pump();
+                CHECK(path->isChecked());
+                cancelAction->trigger();
+                for (int cycle=0;cycle<100;++cycle) {
+                    if (cycle==0) path->trigger();
+                    else key(Qt::Key_Return);
+                    CHECK(path->isChecked() && field->isVisible());
+                    click(center);
+                    CHECK(back->isEnabled() && !finish->isEnabled());
+                    click(center+QPointF(36,0));
+                    CHECK(finish->isEnabled());
+                    back->trigger();
+                    CHECK(!finish->isEnabled());
+                    click(center+QPointF(42,14));
+                    finish->trigger();
+                    CHECK(!path->isChecked() && !info->isVisible() && !field->isVisible());
+                    CHECK(doc->scene().objects.size()==initial.size()+1);
+                    CHECK(doc->undo() && doc->scene().objects==initial && waitFor(synced));
+                    segment->trigger();
+                    click(center);
+                    hover(input,32);
+                    cancelAction->trigger();
+                    CHECK(doc->scene().objects==initial && !cancelAction->isEnabled());
+                    CHECK(!line() || !line()->isVisible());
+                    CHECK(input->findChildren<QWindow*>("zk.cad.preview").size()<=1);
+                }
+                std::puts("cad lifecycle completed=100 cancelled=100 undo=100");
+                path->trigger();
+                click(center);
+                area->setActiveSubWindow(second);
+                pump();
+                CHECK(!path->isChecked() && !field->isVisible());
+                plan->trigger();
+                pump();
+                CHECK(!segment->isEnabled() && !toggle->isEnabled() && !ortho->isEnabled());
+                area->setActiveSubWindow(first);
+                pump();
+                path->trigger();
+                CHECK(path->isChecked());
+                CHECK(frame.projectDocumentService()->closeCurrentProject());
+                pump();
+                CHECK(!field->isVisible() && !cancelAction->isEnabled() && !segment->isEnabled());
+                return 0;
+            }
             auto stroke=[&](int code,QString text=QString()) {
                 if (!field->hasFocus() || QApplication::focusObject()!=field) return false;
                 QKeyEvent press(QEvent::KeyPress,code,Qt::NoModifier,text);
@@ -334,12 +412,31 @@ int main(int argc, char** argv)
             CHECK(field->isVisible());
             key(Qt::Key_F8);
             CHECK(ortho->isChecked());
+            auto pressF3=[&](QObject* target,bool repeat=false) {
+                for (auto phase:{QEvent::ShortcutOverride,QEvent::KeyPress,QEvent::KeyRelease}) {
+                    QKeyEvent event(phase,Qt::Key_F3,Qt::NoModifier,QString(),repeat);
+                    QCoreApplication::sendEvent(target,&event);
+                }
+            };
+            CHECK(!toggle->isChecked());
+            pressF3(input);
+            CHECK(toggle->isChecked() && path->isChecked());
+            pressF3(input,true);
+            CHECK(toggle->isChecked() && path->isChecked());
+            pressF3(input);
+            CHECK(!toggle->isChecked() && path->isChecked());
             QKeyEvent digit(QEvent::KeyPress,Qt::Key_1,Qt::NoModifier,"1");
             QCoreApplication::sendEvent(input,&digit);
             QEvent deactivate(QEvent::WindowDeactivate);
             QCoreApplication::sendEvent(input,&deactivate);
             pump();
             CHECK(path->isChecked() && field->isVisible() && field->text()=="1");
+            CHECK(QApplication::focusObject()==field);
+            const auto cursor=field->cursorPosition();
+            pressF3(field);
+            CHECK(toggle->isChecked() && field->text()=="1" && field->cursorPosition()==cursor);
+            pressF3(field);
+            CHECK(!toggle->isChecked() && ortho->isChecked() && path->isChecked() && field->hasFocus());
             CHECK(type("00,200,0"));
             CHECK(field->text().isEmpty() && path->isChecked());
             CHECK(type("@10,5,0"));
