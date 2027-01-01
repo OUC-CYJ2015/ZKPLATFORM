@@ -96,7 +96,8 @@ CadSnapController::CadSnapController(ZKMainWindow* window) : QObject(window),hos
         }
     });
     connect(host->m_windowZoom,&QAction::triggered,this,&CadSnapController::cancelCommand);
-    for (auto* action:{host->m_preview,host->m_line,host->m_polyline})
+    for (auto* action:{host->m_preview,host->m_line,host->m_polyline,
+                       host->m_rectangle,host->m_circle,host->m_threePoint})
     connect(action,&QAction::triggered,this,[this,action](bool on) {
         cancelCommand();
         if (!on) return;
@@ -104,13 +105,17 @@ CadSnapController::CadSnapController(ZKMainWindow* window) : QObject(window),hos
         owner=sub?qobject_cast<RenderViewWidget*>(sub->widget()):nullptr;
         if (!owner || !owner->snapInput() || !owner->snapCamera()) { owner.clear(); return; }
         action->setChecked(true);
-        command.begin(action==host->m_line?CadInput::Mode::Line:
+        currentAction=action;
+        command.begin(action==host->m_rectangle?CadInput::Mode::Rectangle:
+                      action==host->m_circle?CadInput::Mode::Circle:
+                      action==host->m_threePoint?CadInput::Mode::ThreePoint:
+                      action==host->m_line?CadInput::Mode::Line:
                       action==host->m_polyline?CadInput::Mode::Polyline:CadInput::Mode::Preview);
         entry->show();
         readout->show();
         syncControls();
         owner->snapInput()->requestActivate();
-        host->setStatusText(action->text()+tr(" · 指定起点，Esc 取消"));
+        host->setStatusText(action->text()+(action==host->m_circle?tr(" · 指定圆心"):tr(" · 指定起点，Esc 取消")));
         lastGlobal=QCursor::pos();
         cameraWatch.start(25);
     });
@@ -399,6 +404,8 @@ void CadSnapController::cancelCommand()
     entry->hide();
     command.cancel();
     syncControls();
+    if (currentAction) currentAction->setChecked(false);
+    currentAction=nullptr;
     host->m_line->setChecked(false);
     host->m_polyline->setChecked(false);
     host->m_preview->setChecked(false);
@@ -506,9 +513,9 @@ void CadSnapController::updateCommand(QPointF position,bool commit,std::optional
         return;
     }
     if (commit && host->m_snapToggle->isChecked()) hit=hitAt(owner,position);
-    const bool constrain=host->m_ortho->isChecked() && !command.vertices().isEmpty() && !hit;
+    const bool constrain=command.mode()!=CadInput::Mode::Rectangle && host->m_ortho->isChecked() && !command.vertices().isEmpty() && !hit;
     ZKCad::WorkPlane plane;
-    if (constrain) {
+    if (constrain || (command.primitive() && !command.vertices().isEmpty())) {
         const double z=command.vertices().last().world.z-scene.origin.z;
         if (ZKCad::WorkPlane::create({0,0,z},{1,0,0},{0,1,0},plane)!=ZKCad::Status::Ok) return;
     }
@@ -540,7 +547,7 @@ void CadSnapController::updateCommand(QPointF position,bool commit,std::optional
         host->setStatusText(tr("对象捕捉优先"));
     showPosition(p);
     if (commit) acceptPoint(p);
-    else drawPath(position);
+    else drawPath(position,&p);
 }
 
 void CadSnapController::submitCoordinates()
@@ -554,7 +561,21 @@ void CadSnapController::submitCoordinates()
     }
     std::optional<CadInput::Position> base;
     if (!command.vertices().isEmpty()) base=command.vertices().last().world;
-    const auto point=CadInput::parseCoordinates(entry->text(),doc->scene().origin,base);
+    if (base && command.mode()==CadInput::Mode::Circle && !entry->text().contains(',')
+        && !entry->text().startsWith('@')) {
+        bool ok=false;
+        const double r=entry->text().trimmed().toDouble(&ok);
+        if (!ok || !(r>1e-9 && r<=1e12)) {
+            entry->selectAll();
+            host->setStatusText(tr("请输入有效的正半径"));
+            return;
+        }
+        acceptPoint({{base->x+r,base->y,base->z},{},{},r});
+        return;
+    }
+    auto origin=doc->scene().origin;
+    if (command.primitive() && base) origin.z=base->z;
+    const auto point=CadInput::parseCoordinates(entry->text(),origin,base);
     if (!point) {
         host->setStatusText(tr("坐标无效 · 相对输入需先指定起点"));
         entry->selectAll();
@@ -571,7 +592,7 @@ void CadSnapController::acceptPoint(const CadInput::Point& p)
     if (!surface) return;
     if (!command.accept(p)) {
         entry->selectAll();
-        host->setStatusText(tr("请指定不同的终点"));
+        host->setStatusText(command.primitive()?tr("请在同一高度指定有效点，矩形宽高须非零，三点圆不能共线"):tr("请指定不同的终点"));
         return;
     }
     entry->clear();
@@ -579,10 +600,15 @@ void CadSnapController::acceptPoint(const CadInput::Point& p)
     surface->setProperty("cadPoint",QVariantList{p.world.x,p.world.y,p.world.z});
     surface->setProperty("cadSource",p.source);
     if (command.phase()==CadInput::Phase::Complete) {
-        if (command.mode()==CadInput::Mode::Line) { finishPath(); return; }
+        if (command.mode()!=CadInput::Mode::Preview) { finishPath(); return; }
         const auto d=p.world-command.vertices().first().world;
         cancelCommand();
         host->setStatusText(tr("预览完成 · 长度 %1 m（未写入工程）").arg(std::hypot(d.x,d.y,d.z),0,'g',12));
+    } else if (command.primitive()) {
+        drawPath({});
+        host->setStatusText(command.mode()==CadInput::Mode::Rectangle?tr("指定对角点或输入 @宽,高"):
+            command.mode()==CadInput::Mode::Circle?tr("指定圆周点或输入半径"):
+            command.vertices().size()==1?tr("指定第二点"):tr("指定第三点"));
     } else if (command.mode()==CadInput::Mode::Polyline) {
         drawPath({});
         host->setStatusText(tr("连续线 · 已取 %1 点，Enter 或右键完成，退格回退").arg(command.vertices().size()));
@@ -598,9 +624,10 @@ void CadSnapController::syncControls()
     host->m_cadCancel->setEnabled(active);
     host->m_cadBack->setEnabled(available && !points.isEmpty());
     host->m_cadFinish->setEnabled(available && command.mode()==CadInput::Mode::Polyline && points.size()>=2);
-    if (active) {
-        if (points.isEmpty()) readout->setText(command.mode()==CadInput::Mode::Preview?host->m_preview->text():
-            command.mode()==CadInput::Mode::Line?host->m_line->text():host->m_polyline->text());
+    if (active && currentAction) {
+        entry->setPlaceholderText(command.mode()==CadInput::Mode::Circle && !points.isEmpty()
+                                  ?tr("半径或圆周点 X,Y"):tr("X,Y[,Z]   @ΔX,ΔY[,ΔZ]   @距离<角度"));
+        if (points.isEmpty()) readout->setText(currentAction->text());
         else showPosition(points.last());
     }
 }
@@ -608,8 +635,7 @@ void CadSnapController::syncControls()
 void CadSnapController::showPosition(const CadInput::Point& p)
 {
     const auto& w=p.world;
-    const auto label=command.mode()==CadInput::Mode::Preview?host->m_preview->text():
-        command.mode()==CadInput::Mode::Line?host->m_line->text():host->m_polyline->text();
+    const auto label=currentAction->text();
     readout->setText(QStringLiteral("%1 · X %2  Y %3  Z %4").arg(label)
                      .arg(w.x,0,'f',3).arg(w.y,0,'f',3).arg(w.z,0,'f',3));
 }
@@ -635,6 +661,7 @@ void CadSnapController::finishPath()
         return;
     }
     // commit emits sceneChanged synchronously, which invalidates the command.
+    auto* committed=currentAction;
     QPointer<QWindow> surface=owner->snapInput();
     ZKApp::ProjectEdit edit;
     edit.add(*object);
@@ -644,15 +671,15 @@ void CadSnapController::finishPath()
         host->setStatusText(tr("绘图失败 · %1").arg(error));
         return;
     }
-    repeat=polyline?host->m_polyline:host->m_line;
+    repeat=committed;
     cancelCommand();
     host->renderScene()->select(object->id);
     if (surface && surface->isVisible() && !QApplication::activeModalWidget())
         surface->requestActivate();
-    host->setStatusText(tr("已创建 %1 · %2 个顶点").arg(object->name).arg(object->vertices.size()));
+    host->setStatusText(object->attributes.contains("cad")?tr("已创建 %1").arg(object->name):tr("已创建 %1 · %2 个顶点").arg(object->name).arg(object->vertices.size()));
 }
 
-void CadSnapController::drawPath(std::optional<QPointF> cursor)
+void CadSnapController::drawPath(std::optional<QPointF> cursor,const CadInput::Point* candidate)
 {
     auto* doc=host->projectDocumentService()->currentProject();
     auto* camera=owner->snapCamera();
@@ -675,6 +702,19 @@ void CadSnapController::drawPath(std::optional<QPointF> cursor)
         const auto next=project(vertices[i]);
         if (last && next) fixed.append(QLineF(*last,*next));
         last=next;
+    }
+    if (candidate && command.primitive()) {
+        auto points=vertices;
+        points.append(*candidate);
+        if (auto shape=CadInput::Primitive::solve(command.mode(),points)) {
+            fixed.clear();
+            std::optional<QPointF> previous;
+            for (auto vertex:shape->outline()) {
+                const auto next=project({vertex,{},{}});
+                if (previous && next) fixed.append(QLineF(*previous,*next));
+                previous=next;
+            }
+        }
     }
     std::optional<QLineF> moving;
     if (last && cursor) moving=QLineF(*last,*cursor);

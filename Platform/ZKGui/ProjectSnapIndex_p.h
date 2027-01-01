@@ -19,6 +19,8 @@ namespace ProjectSnap
             if (o.vertices.size()!=1) return false;
             parts.append({o.id,int(o.layer),-1,ProjectWorkPlane::local(scene,o.vertices.front()),{}});
         } else if (o.geometry==GeometryKind::Polyline) {
+            // Circle chords are display samples, never snap references.
+            if (o.type=="cad.circle") continue;
             if (o.vertices.size()<2 || o.vertices.size()>(std::numeric_limits<int>::max)()) return false;
             const bool closed=o.vertices.front()==o.vertices.back();
             for (int i=1;i<o.vertices.size();++i) {

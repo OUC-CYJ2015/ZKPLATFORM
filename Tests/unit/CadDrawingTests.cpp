@@ -63,13 +63,33 @@ int main(int argc,char** argv)
         CHECK(doc->undo() && doc->scene().objects==baseline);
     }
     std::puts("CAD backend completed=100 cancelled=100 undo/redo=100");
+    using CadInput::Mode;
+    for (auto kind:{Mode::Rectangle,Mode::Circle,Mode::ThreePoint}) {
+        cmd.begin(kind);
+        CHECK(cmd.accept({{0,0,3}}));
+        CHECK(cmd.accept({{4,3,3}}));
+        if (kind==Mode::ThreePoint) CHECK(cmd.accept({{4,0,3}}));
+        const auto shape=cmd.object();
+        CHECK(shape && shape->attributes.contains("cad"));
+        ZKApp::ProjectEdit edit;
+        edit.add(*shape);
+        CHECK(doc->commit(edit) && doc->undo() && doc->redo());
+        CHECK(doc->scene().objects.value(shape->id)==*shape);
+    }
     const auto expected=doc->scene().objects;
-    CHECK(expected.size()==3);
+    CHECK(expected.size()==6);
     for (auto format:{ZKApp::ProjectFormat::JsonV1,ZKApp::ProjectFormat::IndexedV2}) {
         auto file=dir.filePath(QString::number(int(format))+".zkproj");
         CHECK(service.saveProjectAs(file,format));
         CHECK(service.closeCurrentProject() && service.openProject(file));
         CHECK(service.currentProject()->scene().objects==expected);
+        for (auto object:service.currentProject()->scene().objects) {
+            if (!object.attributes.contains("cad")) continue;
+            const auto proxy=object.vertices;
+            object.vertices.clear();
+            const auto restored=CadInput::Primitive::read(object);
+            CHECK(restored && restored->outline()==proxy);
+        }
     }
     return 0;
 }
