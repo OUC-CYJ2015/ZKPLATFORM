@@ -1,6 +1,7 @@
 #pragma once
 #include "CadSnap.h"
 #include <QVariant>
+#include <optional>
 #include <QFontMetrics>
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -22,7 +23,7 @@ public:
         f.setAlphaBufferSize(0);
         setFormat(f);
     }
-    void display(const ZKCad::SnapCandidate& hit,QElapsedTimer start)
+    void display(const ZKCad::SnapCandidate& hit,QElapsedTimer start,std::optional<QPoint> pointer={})
     {
         using ZKCad::SnapKind;
         const QRect viewport(QPoint(),parent()->size());
@@ -60,6 +61,7 @@ public:
         const int y=point.y()-h-10>=0 ? point.y()-h-10 : point.y()+10;
         tag=QRect(qBound(0,x,viewport.width()-w),qBound(0,y,viewport.height()-h),w,h);
         mask=(mask+tag).intersected(viewport);
+        if (pointer) mask-=QRect(*pointer-QPoint(1,1),QSize(3,3));
         const auto bounds=mask.boundingRect();
         tag.translate(-bounds.topLeft());
         started=start;

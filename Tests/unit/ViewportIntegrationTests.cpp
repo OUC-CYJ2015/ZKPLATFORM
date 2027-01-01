@@ -34,6 +34,8 @@
 #include <QScreen>
 #include <QPixmap>
 #include <cstdio>
+#include <QCursor>
+#include "../performance/HighlightProbe.h"
 
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "failed at %d: %s\n", __LINE__, #x); return 1; } } while (false)
 
@@ -117,7 +119,7 @@ int main(int argc, char** argv)
     area->setViewMode(QMdiArea::SubWindowView);
     area->tileSubWindows();
     pump();
-    if (app.arguments().contains("--snap")) {
+    if (app.arguments().contains("--snap") || (app.arguments().contains("--cad-command") || app.arguments().contains("--cad-desktop"))) {
         auto* a=qobject_cast<RenderViewWidget*>(first->widget());
         auto* b=qobject_cast<RenderViewWidget*>(second->widget());
         auto* toggle=frame.findChild<QAction*>("zk.action.snap_toggle");
@@ -153,6 +155,183 @@ int main(int argc, char** argv)
             marker(input)->property("snapPaintSerial").toInt()>0; }));
         QPointer<QWindow> mark=marker(input);
         CHECK(mark->property("snapId").toString()==obj.id);
+        if ((app.arguments().contains("--cad-command") || app.arguments().contains("--cad-desktop"))) {
+            auto* action=frame.findChild<QAction*>("zk.action.cad_preview");
+            CHECK(action && action->isEnabled());
+            auto click=[&](QPointF p) {
+                sendMouse(input,QEvent::MouseButtonPress,p);
+                sendMouse(input,QEvent::MouseButtonRelease,p);
+            };
+            const QPointF center(input->width()*.5,input->height()*.5);
+            if (app.arguments().contains("--cad-desktop")) {
+                // Explicit opt-in only. Exercise native pointer transitions and
+                // require visible desktop pixels, not just a successful paint.
+                const QPoint saved=QCursor::pos();
+                const auto restore=qScopeGuard([saved]{QCursor::setPos(saved);});
+                frame.raise();
+                frame.activateWindow();
+                pump();
+                const QPoint c=center.toPoint();
+                CHECK(input->width()>190 && input->height()>150);
+                auto move=[&](QPoint p) {
+                    QCursor::setPos(input->mapToGlobal(p));
+                    pump();
+                    return (input->mapFromGlobal(QCursor::pos())-p).manhattanLength()<=2;
+                };
+                QRect bounds;
+                auto verify=[&](const char* name,QRect first,QRect second,bool shown,bool green=false) {
+                    int stable=0;
+                    for (int i=0;i<12;++i) {
+                        pump();
+                        const auto image=Benchmark::desktopSample(*input,bounds);
+                        auto count=[&](QRect box,bool snap=false) {
+                            const double sx=double(image.width())/input->width();
+                            const double sy=double(image.height())/input->height();
+                            const QRect pixels=QRectF(box.x()*sx,box.y()*sy,box.width()*sx,box.height()*sy)
+                                .toAlignedRect().intersected(image.rect());
+                            int hits=0;
+                            for (int y=pixels.top();y<=pixels.bottom();++y)
+                                for (int x=pixels.left();x<=pixels.right();++x) {
+                                    auto color=image.pixelColor(x,y);
+                                    if (snap ? color.green()>210 && color.red()<110 && color.blue()<180 :
+                                        color.red()>225 && color.green()>150 && color.green()<220 && color.blue()<100)
+                                        ++hits;
+                                }
+                            return hits;
+                        };
+                        const int body=count(first),tip=count(second);
+                        const int glyph=count(QRect(c-QPoint(10,10),QSize(21,21)),true);
+                        std::printf("desktop %s body=%d tip=%d green=%d\n",name,body,tip,glyph);
+                        const bool ok=shown ? body>=12 && tip>=6 && (!green || glyph>=8) : !body && !tip;
+                        stable=ok?stable+1:0;
+                        if (stable==3) return true;
+                    }
+                    return false;
+                };
+                auto cancel=[&] {
+                    QKeyEvent esc(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+                    QCoreApplication::sendEvent(input,&esc);
+                };
+                const QPoint end=c+QPoint(72,0);
+                const QRect body(c+QPoint(14,-4),QSize(44,9));
+                const QRect tip(end-QPoint(3,11),QSize(7,23));
+                try {
+                    CHECK(move(c));
+                    CHECK(verify("baseline",body,tip,false));
+                    for (bool snap:{true,false}) {
+                        if (toggle->isChecked()!=snap) toggle->trigger();
+                        action->trigger();
+                        CHECK(move(c));
+                        click(c);
+                        CHECK(move(c+QPoint(32,0)) && move(end));
+                        QEvent leave(QEvent::Leave);
+                        QCoreApplication::sendEvent(input,&leave);
+                        CHECK(verify(snap?"snap-free":"free",body,tip,true));
+                        cancel();
+                        CHECK(verify("cleared",body,tip,false));
+                    }
+                    auto* poly=frame.findChild<QAction*>("zk.action.cad_polyline");
+                    CHECK(poly);
+                    poly->trigger();
+                    CHECK(move(c));
+                    click(c);
+                    CHECK(move(end));
+                    click(end);
+                    CHECK(move(end+QPoint(0,54)));
+                    CHECK(verify("polyline",body,QRect(end+QPoint(-4,10),QSize(9,34)),true));
+                    toggle->trigger();
+                    CHECK(move(c));
+                    CHECK(verify("snap-point",body,QRect(c+QPoint(13,-4),QSize(28,9)),true,true));
+                    cancel();
+                    CHECK(verify("cancel",body,tip,false));
+                    CHECK(frame.renderScene()->revision()==revision && doc->historyBytes()==history);
+                } catch (const std::exception& ex) {
+                    std::fprintf(stderr,"desktop capture failed: %s\n",ex.what());
+                    return 1;
+                }
+                return 0;
+            }
+            action->trigger();
+            CHECK(action->isChecked());
+            click(center+QPointF(2,0));
+            CHECK(input->property("cadSource").toString()==obj.id);
+            CHECK(input->property("cadPoint").toList().at(0).toDouble()==0.);
+            hover(input,32);
+            auto line=[&]{ return input->findChild<QWindow*>("zk.cad.preview"); };
+            CHECK(waitFor([&]{return line() && line()->isVisible();}));
+            click(center+QPointF(32,0));
+            CHECK(!action->isChecked() && !line()->isVisible());
+            CHECK(input->property("cadSource").toString().isEmpty());
+            const auto xyz=input->property("cadPoint").toList();
+            CHECK(xyz.size()==3 && std::abs(xyz[2].toDouble())<1e-8);
+            action->trigger();
+            click(center);
+            hover(input,40);
+            CHECK(waitFor([&]{return line()->isVisible();}));
+            QKeyEvent cancel(QEvent::KeyPress,Qt::Key_Escape,Qt::NoModifier);
+            QCoreApplication::sendEvent(input,&cancel);
+            CHECK(!line()->isVisible() && !action->isChecked());
+            toggle->trigger();
+            CHECK(!toggle->isChecked());
+            const auto painted=line()->property("paintCount").toInt();
+            action->trigger();
+            click(center);
+            hover(input,80);
+            CHECK(waitFor([&]{return line()->isVisible() && line()->property("paintCount").toInt()>painted;}));
+            CHECK(line()->mask().contains(center.toPoint()+QPoint(20,0)-line()->position()));
+            auto right=[&] {
+                sendMouse(input,QEvent::MouseButtonPress,center,Qt::RightButton);
+                sendMouse(input,QEvent::MouseButtonRelease,center,Qt::RightButton);
+            };
+            right();
+            auto* status=frame.findChild<QLabel*>("zk.status.message");
+            CHECK(!action->isChecked() && !line()->isVisible() && status && !status->text().contains("指定终点"));
+            action->trigger();
+            area->setActiveSubWindow(second);
+            pump();
+            CHECK(!action->isChecked());
+            CHECK(frame.renderScene()->revision()==revision && doc->historyBytes()==history);
+            area->setActiveSubWindow(first);
+            pump();
+            auto* segment=frame.findChild<QAction*>("zk.action.cad_line");
+            auto* path=frame.findChild<QAction*>("zk.action.cad_polyline");
+            CHECK(segment && path);
+            auto synced=[&] { return a->sceneRevision()==frame.renderScene()->revision() &&
+                                      b->sceneRevision()==frame.renderScene()->revision(); };
+            auto key=[&](int value) {
+                QKeyEvent ev(QEvent::KeyPress,value,Qt::NoModifier);
+                QCoreApplication::sendEvent(input,&ev);
+            };
+            segment->trigger();
+            click(center);
+            click(center+QPointF(40,0));
+            CHECK(!segment->isChecked() && doc->scene().objects.size()==2 && waitFor(synced));
+            const auto id=frame.renderScene()->selectedId();
+            CHECK(doc->scene().objects.value(id).type=="cad.line");
+            CHECK(doc->undo() && doc->scene().objects.size()==1 && waitFor(synced));
+            CHECK(doc->redo() && doc->scene().objects.contains(id) && waitFor(synced));
+            for (int mode=0;mode<3;++mode) {
+                const auto before=doc->scene().objects;
+                path->trigger();
+                click(center);
+                click(center+QPointF(50,0));
+                click(center+QPointF(50,30));
+                key(Qt::Key_Backspace);
+                click(center+QPointF(60,40));
+                CHECK(path->isChecked() && doc->scene().objects==before);
+                if (!mode) key(Qt::Key_Escape);
+                else if (mode==1) key(Qt::Key_Return);
+                else right();
+                CHECK(!path->isChecked() && !line()->isVisible());
+                if (mode) {
+                    const auto item=doc->scene().objects.value(frame.renderScene()->selectedId());
+                    CHECK(item.type=="cad.polyline" && item.vertices.size()==3 && waitFor(synced));
+                    CHECK(doc->undo() && waitFor(synced));
+                }
+                CHECK(doc->scene().objects==before);
+            }
+            return 0;
+        }
         const double cold=mark->property("snapPaintMs").toDouble();
         QVector<double> paints;
         for (int i=0;i<40;++i) {

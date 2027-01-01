@@ -1,4 +1,6 @@
 #pragma once
+#include "CadCommand_p.h"
+#include "CadPreview_p.h"
 #include <QPointF>
 #include "CadSnapCache_p.h"
 #include <QPointer>
@@ -19,11 +21,27 @@ public:
     void attach(RenderViewWidget*);
     void clear();
     void invalidate();
+    void cancelCommand();
 private:
     bool eventFilter(QObject*,QEvent*) override;
     void configure();
     void refresh();
     bool active() const;
+    bool commandEvent(RenderViewWidget*,QEvent*);
+    void updateCommand(QPointF,bool,std::optional<ZKCad::SnapCandidate> hit={});
+    std::optional<ZKCad::SnapCandidate> hitAt(RenderViewWidget*,QPointF);
+    CadInput::Path command;
+    void finishPath();
+    void drawPath(std::optional<QPointF> cursor);
+    QPointer<CadPreview> preview;
+    QPointer<RenderViewWidget> owner;
+    QTimer cameraWatch;
+    QPoint lastGlobal;
+    QPoint pointer;
+    bool checkLeave=false;
+    void hoverAt(RenderViewWidget*,QPointF);
+    QJsonObject previewState;
+    bool pressed=false;
     ZKMainWindow* host;
     CadSnapCache cache;
     QHash<QObject*,QPointer<RenderViewWidget>> views;
