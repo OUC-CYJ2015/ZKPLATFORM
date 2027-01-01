@@ -46,6 +46,35 @@ int main(int argc,char** argv) {
     ZKApp::ProjectScene scene;
     scene.origin={4200000,31000000,1200};
     auto line=*cmd.object(); scene.objects.insert(line.id,line); CHECK(scene.valid());
+    {
+        using CadInput::Mode;
+        CadInput::Path shape;
+        shape.begin(Mode::Rectangle);
+        CHECK(shape.accept({{4,3,7}}));
+        CHECK(!shape.accept({{4,2,7}}) && !shape.accept({{2,2,8}}));
+        CHECK(shape.accept({{0,0,7}}));
+        auto rect=*shape.object();
+        CHECK(rect.vertices.size()==5 && rect.vertices.first()==rect.vertices.last());
+        CHECK(rect.type=="cad.rectangle" && rect.vertices[1].x==0 && rect.vertices[1].y==3);
+        shape.begin(Mode::Circle);
+        CHECK(shape.accept({{1,1,0}}) && !shape.accept({{1,1,0}}));
+        CHECK(shape.accept({{4,5,0}}));
+        CHECK(shape.object()->attributes.value("cad").toObject().value("radius").toDouble()==5);
+        shape.begin(Mode::ThreePoint);
+        auto a=scene.origin;
+        CHECK(shape.accept({a}) && shape.accept({a+ZKApp::ProjectPoint{6,0,0}}));
+        CHECK(!shape.object() && !shape.accept({a+ZKApp::ProjectPoint{7,0,0}}));
+        CHECK(!shape.accept({a}) && shape.vertices().size()==2);
+        shape.back();
+        CHECK(shape.accept({a+ZKApp::ProjectPoint{6,0,0}}));
+        CHECK(shape.accept({a+ZKApp::ProjectPoint{3,3,0}}));
+        const auto circle=*shape.object();
+        const auto data=circle.attributes.value("cad").toObject();
+        CHECK(data.value("radius").toDouble()==3 && data.value("center").toArray()[0].toDouble()==a.x+3);
+        CHECK(circle.vertices.size()==129 && circle.vertices.first()==circle.vertices.last());
+        scene.objects.insert(circle.id,circle);
+        CHECK(scene.valid());
+    }
     QWindow host;
     host.resize(500,400);
     host.show();

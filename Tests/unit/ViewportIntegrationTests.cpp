@@ -101,7 +101,7 @@ int main(int argc, char** argv)
     CHECK(!white->isEnabled());
     if (app.arguments().contains("--cad-lifecycle")) {
         CHECK(frame.findChild<QObject*>("zk.ribbon.cad"));
-        for (auto name:{"cad_line","cad_polyline","cad_preview","snap_toggle","snap_settings",
+        for (auto name:{"cad_line","cad_polyline","cad_rectangle","cad_circle","cad_threepoint","cad_preview","snap_toggle","snap_settings",
                        "cad_ortho","cad_cancel","cad_back","cad_finish"}) {
             auto* action=frame.findChild<QAction*>(QStringLiteral("zk.action.")+name);
             CHECK(action && !action->isEnabled() && !action->icon().isNull());
@@ -365,6 +365,29 @@ int main(int argc, char** argv)
                     CHECK(doc->scene().objects==initial && !cancelAction->isEnabled());
                     CHECK(!line() || !line()->isVisible());
                     CHECK(input->findChildren<QWindow*>("zk.cad.preview").size()<=1);
+                }
+                auto submit=[&](QString text) {
+                    field->setText(text);
+                    field->returnPressed();
+                };
+                for (auto name:{"cad_rectangle","cad_circle","cad_threepoint"}) {
+                    auto* tool=frame.findChild<QAction*>(QStringLiteral("zk.action.")+name);
+                    CHECK(tool && tool->isEnabled());
+                    tool->trigger();
+                    submit("0,0,0");
+                    CHECK(tool->isChecked());
+                    if (tool->objectName().endsWith("threepoint")) {
+                        submit("2,0");
+                        submit("3,0");
+                        CHECK(tool->isChecked() && field->hasSelectedText());
+                        submit("1,1");
+                    } else if (tool->objectName().endsWith("rectangle")) submit("@2,3");
+                    else submit("2.5");
+                    CHECK(!tool->isChecked() && doc->scene().objects.size()==initial.size()+1);
+                    CHECK(waitFor(synced) && doc->undo() && doc->scene().objects==initial && waitFor(synced));
+                    key(Qt::Key_Return);
+                    CHECK(tool->isChecked());
+                    cancelAction->trigger();
                 }
                 std::puts("cad lifecycle completed=100 cancelled=100 undo=100");
                 path->trigger();

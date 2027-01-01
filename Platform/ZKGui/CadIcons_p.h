@@ -3,7 +3,7 @@
 #include <QPainter>
 
 namespace CadIcons {
-enum Shape { Line, Polyline, Snap, Settings, Ortho, Finish, Back, Cancel, Measure };
+enum Shape { Line, Polyline, Snap, Settings, Ortho, Finish, Back, Cancel, Measure, RectangleShape, Circle, ThreePoint };
 inline QIcon make(Shape shape,bool dark)
 {
     QIcon icon;
@@ -18,6 +18,12 @@ inline QIcon make(Shape shape,bool dark)
         p.setPen(QPen(ink,2.4,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
         auto node=[&](int x,int y){p.fillRect(x-3,y-3,6,6,accent);};
         switch (shape) {
+        case RectangleShape:
+            p.drawRect(5,8,22,16); node(5,8); node(27,24); break;
+        case Circle:
+            p.drawEllipse(4,4,24,24); p.drawLine(16,16,28,16); node(16,16); break;
+        case ThreePoint:
+            p.drawEllipse(4,4,24,24); node(16,4); node(6,22); node(26,22); break;
         case Line:
             p.drawLine(5,26,26,5); node(5,26); node(26,5); break;
         case Polyline:

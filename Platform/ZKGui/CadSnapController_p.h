@@ -44,10 +44,11 @@ private:
     QLineEdit* entry=nullptr;
     QLabel* readout=nullptr;
     QMenu* menu=nullptr;
+    QAction* currentAction=nullptr;
     QAction* repeat=nullptr;
     void back();
     void showPosition(const CadInput::Point& point);
-    void drawPath(std::optional<QPointF> cursor);
+    void drawPath(std::optional<QPointF> cursor,const CadInput::Point* candidate=nullptr);
     QPointer<CadPreview> preview;
     QPointer<RenderViewWidget> owner;
     QTimer cameraWatch;
