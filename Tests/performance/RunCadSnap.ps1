@@ -7,7 +7,7 @@ $PSNativeCommandUseErrorActionPreference=$false
 $dir=Join-Path $Build ("Testing/CadSnap/{0}-{1}" -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'),$PID)
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 $names='ZKCadGeometryTests','ZKCadProjectTests','ZKCadViewportTests','ZKCadGeometryBenchmark',
-    'ZKCadSnapTests','ZKCadSnapViewportTests','ZKCadSnapBenchmark'
+    'ZKCadSnapTests','ZKCadSnapUiTests','ZKCadSnapViewportTests','ZKCadSnapBenchmark'
 $pattern='^('+($names -join '|')+')$'
 $common=@('--test-dir',$Build,'-C',$Config,'-R',$pattern)
 $inventory=& ctest @common --show-only=json-v1

@@ -1,4 +1,5 @@
 #include "ZKMainWindow.h"
+#include "CadSnapController_p.h"
 #include "SceneSelection_p.h"
 #include "ProjectSceneAdapter_p.h"
 #include "ProjectDocumentService.h"
@@ -75,6 +76,7 @@ void ZKMainWindow::setupScenePanel()
     auto* model = m_renderViewService->scene();
     connect(m_projectDocuments, &ZKApp::DocumentManager::documentCreated, this, [this,model](ZKApp::ZKDocument* doc) {
         connect(doc,&ZKApp::ZKDocument::sceneChanged,this,[this,doc,model] {
+            if (m_snap) m_snap->invalidate();
             const auto& change = doc->lastChange();
             m_fullTreeSync |= change.reset || change.layersChanged;
             m_dirtyItems.unite(change.added);

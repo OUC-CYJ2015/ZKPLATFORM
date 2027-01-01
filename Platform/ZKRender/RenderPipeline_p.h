@@ -22,6 +22,7 @@ public:
     vsg::ref_ptr<ScheduledViewer> viewer() const { return m_viewer; }
     void initialize(vsg::ref_ptr<vsg::Window> window);
     bool ready() const;
+    const vsg::Camera* camera() const { return m_camera.get(); }
     void setQuality(const QualityPolicy& settings, const SceneModel* scene);
     int shadowTriangles() const { return m_shadowTriangles; }
     bool replace(SceneLayer layer, vsg::Node* node);

@@ -381,6 +381,25 @@ quint64 RenderViewWidget::sceneRevision() const
     return m_impl->pipeline.sceneRevision();
 }
 
+QWindow* RenderViewWidget::snapInput() const { return m_impl->input.data(); }
+
+const vsg::Camera* RenderViewWidget::snapCamera() const
+{
+    const auto& d=*m_impl;
+    if (!isReady() || !d.scene || d.pending || d.framing || d.clicking || d.customDrag ||
+        sceneRevision()!=d.scene->revision()) return nullptr;
+    return d.pipeline.camera();
+}
+
+bool RenderViewWidget::snapAccepts(const QString& id) const
+{
+    if (!m_impl->scene) return false;
+    const auto& objects=m_impl->scene->objects();
+    const auto it=objects.constFind(id);
+    return it!=objects.cend() && it->visible && m_impl->scene->layerVisible(it->layer) &&
+           isLayerVisible(it->layer) && m_impl->filter.accepts(*it);
+}
+
 QString RenderViewWidget::objectAt(const QPoint& pos) const
 {
     return objectAt(QPointF(pos));
