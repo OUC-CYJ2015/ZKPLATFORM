@@ -20,6 +20,8 @@ ZKUICONTROLS_EXPORT QLineEdit* lineEdit(QWidget* parent);
 
 // GUI thread only. The host owns theme preferences and global style sheets.
 namespace ZKThemeManager {
+// Synchronize Fluent and icons without replacing the host palette.
+ZKUICONTROLS_EXPORT void syncHostTheme(bool dark);
 ZKUICONTROLS_EXPORT void apply(QWidget& window, bool dark);
 }
 namespace ZKIconManager {

@@ -1,4 +1,5 @@
-#include "stdafx.h"
+#include "ZKWidgets.h"
+#include "ZKControlFactory.h"
 #include "ViewCubeSettingsDialog.h"
 
 #include <QCheckBox>
@@ -18,27 +19,26 @@ namespace
     constexpr int kMaxPercent = 100;
 }
 
-ViewCubeSettingsDialog::ViewCubeSettingsDialog(QWidget* parent)
-    : QDialog(parent)
+ViewCubeSettingsForm::ViewCubeSettingsForm(bool modern, QWidget* parent)
+    : QWidget(parent)
 {
-    setWindowTitle(tr("ViewCube 设置"));
-    setModal(true);
-    resize(520, 560);
-
+    auto check = [modern](const QString& label, QWidget* owner) {
+        return modern ? ZKControlFactory::checkBox(label, owner) : new QCheckBox(label, owner);
+    };
     QVBoxLayout* rootLayout = new QVBoxLayout(this);
 
     QGroupBox* displayGroup = new QGroupBox(tr("显示"), this);
     QFormLayout* displayLayout = new QFormLayout(displayGroup);
 
-    m_comboScreenPosition = new QComboBox(displayGroup);
+    m_comboScreenPosition = modern ? ZKControlFactory::comboBox(displayGroup) : new QComboBox(displayGroup);
     m_comboScreenPosition->addItem(tr("右上"), QStringLiteral("top-right"));
     m_comboScreenPosition->addItem(tr("左上"), QStringLiteral("top-left"));
     m_comboScreenPosition->addItem(tr("右下"), QStringLiteral("bottom-right"));
     m_comboScreenPosition->addItem(tr("左下"), QStringLiteral("bottom-left"));
     displayLayout->addRow(tr("屏幕位置:"), m_comboScreenPosition);
 
-    m_checkSizeAuto = new QCheckBox(tr("自动"), displayGroup);
-    m_sliderSize = new QSlider(Qt::Horizontal, displayGroup);
+    m_checkSizeAuto = check(tr("自动"), displayGroup);
+    m_sliderSize = modern ? ZKControlFactory::slider(displayGroup) : new QSlider(Qt::Horizontal, displayGroup);
     m_sliderSize->setRange(kMinPercent, kMaxPercent);
     m_labelSizeValue = new QLabel(displayGroup);
     m_labelSizeValue->setMinimumWidth(48);
@@ -48,7 +48,7 @@ ViewCubeSettingsDialog::ViewCubeSettingsDialog(QWidget* parent)
     sizeLayout->addWidget(m_labelSizeValue);
     displayLayout->addRow(tr("ViewCube 大小:"), sizeLayout);
 
-    m_sliderInactiveOpacity = new QSlider(Qt::Horizontal, displayGroup);
+    m_sliderInactiveOpacity = modern ? ZKControlFactory::slider(displayGroup) : new QSlider(Qt::Horizontal, displayGroup);
     m_sliderInactiveOpacity->setRange(kMinPercent, kMaxPercent);
     m_labelOpacityValue = new QLabel(displayGroup);
     m_labelOpacityValue->setMinimumWidth(48);
@@ -57,40 +57,43 @@ ViewCubeSettingsDialog::ViewCubeSettingsDialog(QWidget* parent)
     opacityLayout->addWidget(m_labelOpacityValue);
     displayLayout->addRow(tr("不活动时的不透明度:"), opacityLayout);
 
-    m_checkShowUcsMenu = new QCheckBox(tr("显示 WCS/UCS 导航菜单"), displayGroup);
+    m_checkShowUcsMenu = check(tr("显示 WCS/UCS 导航菜单"), displayGroup);
     displayLayout->addRow(QString(), m_checkShowUcsMenu);
 
     rootLayout->addWidget(displayGroup);
 
     QGroupBox* dragGroup = new QGroupBox(tr("在 ViewCube 上拖动时"), this);
     QVBoxLayout* dragLayout = new QVBoxLayout(dragGroup);
-    m_checkDragCaptureNearest = new QCheckBox(tr("捕捉到最近的视图"), dragGroup);
+    m_checkDragCaptureNearest = check(tr("捕捉到最近的视图"), dragGroup);
     dragLayout->addWidget(m_checkDragCaptureNearest);
     rootLayout->addWidget(dragGroup);
 
     QGroupBox* clickGroup = new QGroupBox(tr("在 ViewCube 上单击时"), this);
     QVBoxLayout* clickLayout = new QVBoxLayout(clickGroup);
-    m_checkClickZoomToFit = new QCheckBox(tr("点击立方体后缩放至全部可见对象"), clickGroup);
-    m_checkClickUseViewportContext = new QCheckBox(tr("切换视图时使用视图特场（预留）"), clickGroup);
-    m_checkClickAlignUcs = new QCheckBox(tr("将 ViewCube 设置为当前 UCS 的方向（预留）"), clickGroup);
+    m_checkClickZoomToFit = check(tr("点击立方体后缩放至全部可见对象"), clickGroup);
+    m_checkClickUseViewportContext = check(tr("切换视图时使用视图特场（预留）"), clickGroup);
+    m_checkClickAlignUcs = check(tr("将 ViewCube 设置为当前 UCS 的方向（预留）"), clickGroup);
     clickLayout->addWidget(m_checkClickZoomToFit);
     clickLayout->addWidget(m_checkClickUseViewportContext);
     clickLayout->addWidget(m_checkClickAlignUcs);
     rootLayout->addWidget(clickGroup);
 
-    m_checkKeepSceneUpright = new QCheckBox(tr("拖动立方体时保持场景正立"), this);
-    m_checkShowCompassBelow = new QCheckBox(tr("显示贴底罗盘"), this);
+    m_checkKeepSceneUpright = check(tr("拖动立方体时保持场景正立"), this);
+    m_checkShowCompassBelow = check(tr("显示贴底罗盘"), this);
     rootLayout->addWidget(m_checkKeepSceneUpright);
     rootLayout->addWidget(m_checkShowCompassBelow);
-    m_compassHoverOnly = new QCheckBox(tr("仅在鼠标悬停时显示罗盘"), this);
+    m_compassHoverOnly = check(tr("仅在鼠标悬停时显示罗盘"), this);
     rootLayout->addWidget(m_compassHoverOnly);
     connect(m_checkShowCompassBelow, &QCheckBox::toggled, m_compassHoverOnly, &QWidget::setEnabled);
 
-    QDialogButtonBox* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    QPushButton* btnRestore = new QPushButton(tr("恢复默认设置"), this);
-    buttonBox->addButton(btnRestore, QDialogButtonBox::ResetRole);
-    rootLayout->addWidget(buttonBox);
-
+    auto* btnRestore = modern ? ZKControlFactory::button(tr("恢复默认设置"), this)
+                              : new QPushButton(tr("恢复默认设置"), this);
+    btnRestore->setAutoDefault(false);
+    btnRestore->setObjectName("zk.viewcube.restore");
+    rootLayout->addWidget(btnRestore, 0, Qt::AlignLeft);
+    m_sliderSize->setObjectName("zk.viewcube.size");
+    m_sliderInactiveOpacity->setObjectName("zk.viewcube.opacity");
+    m_compassHoverOnly->setObjectName("zk.viewcube.hover");
 
     m_checkClickUseViewportContext->setEnabled(false);
     m_checkClickAlignUcs->setEnabled(false);
@@ -104,15 +107,17 @@ ViewCubeSettingsDialog::ViewCubeSettingsDialog(QWidget* parent)
         m_labelOpacityValue->setText(QStringLiteral("%1 %").arg(value));
     });
     connect(btnRestore, &QPushButton::clicked, this, [this]() {
-        setSettings(ViewCubeSettingsData{});
+        ViewCubeSettingsData defaults;
+        defaults.locale = m_original.locale;
+        defaults.renderMode = m_original.renderMode;
+        setSettings(defaults);
     });
-    connect(buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
-    connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
 
     setSettings(ViewCubeSettingsData{});
 }
 
-void ViewCubeSettingsDialog::setSettings(const ViewCubeSettingsData& settings)
+void ViewCubeSettingsForm::setSettings(const ViewCubeSettingsData& settings)
 {
     m_original = settings;
     const int posIndex = m_comboScreenPosition->findData(settings.screenPosition);
@@ -132,7 +137,7 @@ void ViewCubeSettingsDialog::setSettings(const ViewCubeSettingsData& settings)
     updateUiState();
 }
 
-ViewCubeSettingsData ViewCubeSettingsDialog::settings() const
+ViewCubeSettingsData ViewCubeSettingsForm::settings() const
 {
     ViewCubeSettingsData out = m_original;
     out.screenPosition = m_comboScreenPosition->currentData().toString();
@@ -150,20 +155,52 @@ ViewCubeSettingsData ViewCubeSettingsDialog::settings() const
     return out;
 }
 
-void ViewCubeSettingsDialog::updateUiState()
+void ViewCubeSettingsForm::updateUiState()
 {
     const bool autoSize = m_checkSizeAuto->isChecked();
     m_sliderSize->setEnabled(!autoSize);
     m_labelSizeValue->setEnabled(!autoSize);
 }
 
-int ViewCubeSettingsDialog::opacityToPercent(float opacity)
+int ViewCubeSettingsForm::opacityToPercent(float opacity)
 {
     const int percent = qRound(opacity * 100.0f);
     return qBound(kMinPercent, percent, kMaxPercent);
 }
 
-float ViewCubeSettingsDialog::percentToOpacity(int percent)
+float ViewCubeSettingsForm::percentToOpacity(int percent)
 {
     return static_cast<float>(qBound(kMinPercent, percent, kMaxPercent)) / 100.0f;
+}
+
+ViewCubeSettingsDialog::ViewCubeSettingsDialog(QWidget* parent)
+    : QDialog(parent), m_form(new ViewCubeSettingsForm(false, this))
+{
+    setWindowTitle(tr("ViewCube 设置"));
+    setModal(true);
+    resize(520, 560);
+    auto* layout = new QVBoxLayout(this);
+    layout->addWidget(m_form);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+}
+
+bool ViewCubeSettingsDialog::edit(QWidget* parent, ViewCubeSettingsData& data, bool modern)
+{
+    if (!modern) {
+        ViewCubeSettingsDialog dialog(parent);
+        dialog.setSettings(data);
+        if (dialog.exec() != QDialog::Accepted) return false;
+        data = dialog.settings();
+        return true;
+    }
+    auto* form = new ViewCubeSettingsForm(true);
+    form->setSettings(data);
+    ZKDialog dialog(parent, tr("ViewCube 设置"), form);
+    dialog.resize(520, 560);
+    if (dialog.exec() != QDialog::Accepted) return false;
+    data = form->settings();
+    return true;
 }

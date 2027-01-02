@@ -19,6 +19,8 @@
 #include "SceneModel.h"
 #include "RenderViewWidget.h"
 #include "ViewCubeSettingsDialog.h"
+#include "ZKControlFactory.h"
+#include "ZKWidgets.h"
 #include "ZKI18n.h"
 #include <ZKRibbonCategory.h>
 #include <ZKRibbonPanel.h>
@@ -116,7 +118,15 @@ ZKMainWindow::ZKMainWindow(QWidget* parent)
     m_statusLabel->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
 	statusBar()->addPermanentWidget(m_statusLabel, 1);
 
-	setupRibbonUi();
+    // Resolve rollout switches once, before actions are created.
+    const QSettings uiPrefs("AiRoad", "zCloud_V2026");
+    const bool useDialogs = uiPrefs.value("ui/fluentDialogs", false).toBool();
+    const bool useIcons = uiPrefs.value("ui/fluentIcons", false).toBool();
+    const bool ready = ZKControlFactory::usesFluent() && (useDialogs || useIcons)
+                       && ZKControlFactory::initialize();
+    setProperty("zk.fluentDialogs", ready && useDialogs);
+    setProperty("zk.fluentIcons", ready && useIcons);
+    setupRibbonUi();
 	setupConnections();
 	ZKViewportInput::installShortcuts(m_workspace);
     m_chrome=new TopChromeHost(this,ribbonBar(),m_agentPane);
@@ -197,6 +207,10 @@ void ZKMainWindow::setupRibbonFilePage()
 	m_undo = action(tr("撤销"),"undo",QKeySequence::Undo);
 	m_redo = action(tr("恢复"),"redo",QKeySequence::Redo);
 	for (auto* fileAction:{open,m_save,m_saveAs}) panelProject->addLargeAction(fileAction);
+    if (property("zk.fluentIcons").toBool()) {
+        for (auto* action : {open, m_save, m_undo})
+            ZKIconManager::bind(*action);
+    }
     history->addSmallAction(m_undo);
     history->addSmallAction(m_redo);
     connect(open,&QAction::triggered,this,[this] {
@@ -1534,12 +1548,9 @@ void ZKMainWindow::applyActiveViewportQualityPreset(RenderQualityPreset preset)
 
 void ZKMainWindow::openViewCubeSettingsDialog()
 {
-	ViewCubeSettingsDialog dialog(this);
-	dialog.setSettings(loadViewCubeSettings());
-	if (dialog.exec() != QDialog::Accepted) {
-		return;
-	}
-	const ViewCubeSettingsData settings = dialog.settings();
+    auto settings = loadViewCubeSettings();
+    if (!ViewCubeSettingsDialog::edit(this, settings, property("zk.fluentDialogs").toBool()))
+        return;
 	saveViewCubeSettings(settings);
 	applyViewCubeSettingsToAllRenderViews();
 	setStatusText(tr("ViewCube 设置已应用"));
@@ -2118,6 +2129,8 @@ void ZKMainWindow::setTheme(bool dark)
         return;
     }
     setRibbonTheme(dark?ZKRibbonTheme::RibbonThemeDark2:ZKRibbonTheme::RibbonThemeOffice2021Blue);
+    if (property("zk.fluentDialogs").toBool() || property("zk.fluentIcons").toBool())
+        ZKThemeManager::syncHostTheme(dark);
     applyFrameTheme(dark);
     m_chrome->applyTheme(dark);
     m_actionThemeDark->setChecked(dark);

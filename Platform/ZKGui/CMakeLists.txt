@@ -6,7 +6,7 @@ add_library(ZK::ZKGui ALIAS ZKGui)
 zk_configure_target(ZKGui)
 
 target_compile_definitions(ZKGui PRIVATE ZKGUI_LIB)
-target_link_libraries(ZKGui PRIVATE ZKGeom vsg::vsg)
+target_link_libraries(ZKGui PRIVATE ZKGeom vsg::vsg ZK::ZKUIControls)
 target_link_libraries(
     ZKGui
     PUBLIC

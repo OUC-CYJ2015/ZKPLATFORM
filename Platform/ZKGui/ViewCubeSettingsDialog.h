@@ -25,10 +25,10 @@ struct ViewCubeSettingsData
     QString renderMode = QStringLiteral("text");
 };
 
-class ViewCubeSettingsDialog : public QDialog
+class ViewCubeSettingsForm : public QWidget
 {
 public:
-    explicit ViewCubeSettingsDialog(QWidget* parent = nullptr);
+    explicit ViewCubeSettingsForm(bool modern, QWidget* parent = nullptr);
 
     void setSettings(const ViewCubeSettingsData& settings);
     ViewCubeSettingsData settings() const;
@@ -54,4 +54,18 @@ private:
     QCheckBox* m_checkKeepSceneUpright = nullptr;
     QCheckBox* m_checkShowCompassBelow = nullptr;
     QCheckBox* m_compassHoverOnly = nullptr;
+};
+
+class ViewCubeSettingsDialog : public QDialog
+{
+public:
+    explicit ViewCubeSettingsDialog(QWidget* parent = nullptr);
+    void setSettings(const ViewCubeSettingsData& data) { m_form->setSettings(data); }
+    ViewCubeSettingsData settings() const { return m_form->settings(); }
+
+    // Write the edited copy back only after explicit acceptance.
+    static bool edit(QWidget* parent, ViewCubeSettingsData& data, bool modern);
+
+private:
+    ViewCubeSettingsForm* m_form;
 };

@@ -38,13 +38,24 @@ struct Binding { QString key; QIcon original; };
 QHash<QAction*, Binding> actions;
 }
 
-void ZKThemeManager::apply(QWidget& window, bool dark)
+void ZKThemeManager::syncHostTheme(bool dark)
 {
     darkMode = dark;
 #ifdef ZK_USE_FLUENT_UI
     using Theme = fluent::FluentElement;
     Theme::setTheme(dark ? Theme::Dark : Theme::Light);
 #endif
+    for (auto* action : actions.keys()) {
+        if (actions.contains(action)) {
+            const auto binding = actions.value(action);
+            action->setIcon(ZKIconManager::icon(binding.key, binding.original));
+        }
+    }
+}
+
+void ZKThemeManager::apply(QWidget& window, bool dark)
+{
+    syncHostTheme(dark);
     QPalette p = qApp->style()->standardPalette();
     const QColor text(dark ? "#f5f5f5" : "#1a1a1a");
     p.setColor(QPalette::Window, QColor(dark ? "#202020" : "#f3f3f3"));
@@ -57,12 +68,6 @@ void ZKThemeManager::apply(QWidget& window, bool dark)
     p.setColor(QPalette::Highlight, QColor(dark ? "#60cdff" : "#0067c0"));
     p.setColor(QPalette::HighlightedText, dark ? Qt::black : Qt::white);
     window.setPalette(p);
-    for (auto* action : actions.keys()) {
-        if (actions.contains(action)) {
-            const auto binding = actions.value(action);
-            action->setIcon(ZKIconManager::icon(binding.key, binding.original));
-        }
-    }
 }
 
 QIcon ZKIconManager::icon(const QString& key, const QIcon& fallback)
