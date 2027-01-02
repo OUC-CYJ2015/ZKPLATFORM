@@ -33,3 +33,13 @@
 - 视图页打开视口背景和渲染质量菜单，切换不同渲染视口后核对勾选状态。检查无渲染视口时的禁用状态。未锁定主题时检查明暗主题互斥显示。
 - 切换智能模式，检查临时展开与钉住的菜单。重复 5 次切换后，工具栏和菜单应无重复项。
 - 重新生成 CMake 构建树后，运行 `ctest --test-dir out/build/vcpkg-release -N -R "ZKChromeActionsTests|ZKProjectEditTests"`。即使没有 Platform/ZKAppTests/main.cpp，也应列出 ZKChromeActionsTests。去掉 -N 并加上 --output-on-failure 运行测试。
+
+## 两种工作区布局与智能体预留区
+
+参考 [OpenCADStudio](https://github.com/HakanSeven12/OpenCADStudio/tree/57c855d) 的顶部命令区、活动图纸和底部命令输入，以及 [CADCraft](https://github.com/storytold/cadcraft/tree/61b19fc) 的左侧工具集、中央画布与右侧属性布局。使用现有 Qt 命令和图标绘制，未引入参考项目依赖。
+
+- Classic 沿用 130 逻辑像素的 Ribbon。首次以经典模式启动且无窗口布局时，文档属性在左侧。底部输入关键词后回车，在命令检索中选择执行，Esc 清空并返回画布。
+- ModernIntent 左侧为绘图、修改、视图、辅助四组工具，组标题可以折叠。顶栏“工具”开关隐藏整栏，保存在 chrome/showTools。无布局时文档面板默认在右侧。切换时保留已有停靠方向。
+- 点击 Agent 或按 Ctrl+Alt+I 打开对话。用文档面板上方下拉框回到属性或打开分屏。“任务”页保留原有执行记录。
+- 草稿示例仅填入编辑器。保存时记录模式、工程名与选区数量，不记录几何。编辑器为空时双击草稿可载入，切换工程、关闭工程或退出会丢弃草稿。没有发送、联网或模型推理。
+- 在 Windows 100% 和 175% 下分别复验两种主题，检查工具栏滚动与折叠、下拉框、状态栏坐标输入、面板分屏、窗口缩窄与项目切换。切换风格后检查工具栏和状态栏是否按风格显隐，原绘图选区与相机应保留。

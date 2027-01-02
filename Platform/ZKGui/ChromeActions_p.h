@@ -52,11 +52,12 @@ public:
 
 class CommandRouter {
 public:
-    static void search(QWidget* owner, const ActionRegistry& registry) {
+    static void search(QWidget* owner, const ActionRegistry& registry, const QString& query={}) {
         QDialog dialog(owner);
         dialog.setWindowTitle(QObject::tr("命令检索"));
         auto* layout=new QVBoxLayout(&dialog);
         auto* input=new QLineEdit;
+        input->setText(query);
         input->setPlaceholderText(QObject::tr("输入命令、类别或快捷键"));
         auto* results=new QListWidget;
         layout->addWidget(input);

@@ -10,6 +10,7 @@
 #include <IRenderViewService.h>
 #include <functional>
 #include "ZKViewportManager.h"
+class AgentPane;
 class TopChromeHost;
 class CadSnapController;
 class QLabel;
@@ -63,6 +64,7 @@ private:
 	void applyUiLanguage(const QString& languageTag, bool persist);
 	void setupConnections();
     TopChromeHost* m_chrome=nullptr;
+    AgentPane* m_agentPane=nullptr;
     void syncIntent();
     void previewRename();
     void setTheme(bool dark);

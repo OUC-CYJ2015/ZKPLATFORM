@@ -1,5 +1,6 @@
 #pragma once
 #include "ChromeActions_p.h"
+#include "WorkspacePanels_p.h"
 #include "ClassicChrome_p.h"
 #include "RibbonIcons_p.h"
 #include <QMenu>
@@ -28,7 +29,17 @@ class TopChromeHost final : public QObject {
     bool pinned=false;
     UiStyle mode=UiStyle::ModernIntent;
     QToolButton *classic,*modern,*pin;
-    QToolBar *compact,*drafting;
+    QToolBar *compact,*drafting,*rail;
+    ToolSets* tools;
+    AgentPane* agent;
+    QLineEdit* command;
+    QAction* toolButtonAction;
+    bool showTools=true;
+    void syncTools() {
+        const bool smart=mode==UiStyle::ModernIntent;
+        toolButtonAction->setVisible(smart);
+        rail->setVisible(smart && showTools);
+    }
     QAction *compactAction,*pinAction;
     QPointer<QWidget> viewport;
     QPointer<QToolBar> micro;
@@ -41,7 +52,19 @@ class TopChromeHost final : public QObject {
     void polishChrome() {
         const bool classicMode=mode==UiStyle::Classic;
         const auto t=ClassicChrome::palette(dark);
-        ribbon->setStyleSheet(classicMode?t.ribbon():QString());
+        const auto base=ChromeTokens::forMode(dark);
+        tools->applyTheme(base);
+        agent->applyTheme(base);
+        command->setStyleSheet(QStringLiteral("QLineEdit {background:%1;color:%2;border:1px solid %3;"
+            "padding:2px 7px;}QLineEdit:focus {border-color:%4;}").arg(t.frame,t.text,t.field,t.accent));
+        ribbon->setStyleSheet(classicMode?t.ribbon():QStringLiteral(
+            "ZKRibbonBar,ZKRibbonTabBar,ZKRibbonButtonGroupWidget,ZKRibbonQuickAccessBar {background:%1;color:%2;}"
+            "ZKRibbonTabBar::tab {color:%2;padding:4px 7px;}"
+            "ZKRibbonTabBar::tab:selected {border-bottom:2px solid %3;}"
+            "ZKRibbonBar QToolButton:checked {background:%4;color:%3;}"
+            "ZKRibbonBar QToolButton:hover {border:1px solid %3;}"
+            "QToolButton#agentOpen {color:%3;border:1px solid %5;padding:3px 6px;}")
+            .arg(base.bar,base.text,base.intent,base.panel,base.border));
         for (auto* dock:window->findChildren<QDockWidget*>(QString(),Qt::FindDirectChildrenOnly))
             if (dock->objectName()=="zk.document.dock" || dock->objectName()=="zk.side.dock")
                 dock->setStyleSheet(classicMode?t.dock():QString());
@@ -60,7 +83,6 @@ class TopChromeHost final : public QObject {
                            "QStatusBar QToolButton:hover {background:%4;}"
                            "QStatusBar QToolButton:checked {background:%5;border-color:%6;}")
                 .arg(t.frame,t.text,t.edge,t.hover,t.field,t.accent):QString());
-        const auto base=ChromeTokens::forMode(dark);
         ribbon->setWindowTitleBackgroundBrush(QBrush(QColor(classicMode?t.frame:base.bar)));
         ribbon->setWindowTitleTextColor(QColor(classicMode?t.text:base.text));
     }
@@ -110,13 +132,15 @@ class TopChromeHost final : public QObject {
         pin->setChecked(pinned);
         compactAction->setVisible(smart);
         drafting->setVisible(!smart);
+        command->setVisible(!smart);
+        syncTools();
         if (ribbon->isMinimumMode()!=(smart && !pinned)) ribbon->setMinimumMode(smart && !pinned);
         if (micro) micro->hide();
         if (smart) positionBar();
         if (focus && focus->isVisible()) focus->setFocus(Qt::OtherFocusReason);
     }
 public:
-    TopChromeHost(QMainWindow* w,ZKRibbonBar* r):QObject(w),window(w),ribbon(r),registry(w) {
+    TopChromeHost(QMainWindow* w,ZKRibbonBar* r,AgentPane* pane):QObject(w),window(w),ribbon(r),registry(w),agent(pane) {
         const bool upgrade=!prefs.contains("chrome/uiStyle") && prefs.contains("mainWindow/state");
         mode=(forced.isEmpty()?prefs.value("chrome/uiStyle",upgrade?"Classic":"ModernIntent").toString():forced)
              =="Classic"?UiStyle::Classic:UiStyle::ModernIntent;
@@ -128,6 +152,16 @@ public:
         group->addWidget(spaces);
         workspace=qBound(0,prefs.value("chrome/workspace",0).toInt(),3);
         spaces->setCurrentIndex(workspace);
+        rail=new QToolBar(tr("绘图工具集"),w);
+        rail->setObjectName("zk.modern.tools");
+        rail->setMovable(false);
+        rail->setFloatable(false);
+        rail->setContextMenuPolicy(Qt::PreventContextMenu);
+        tools=new ToolSets(registry);
+        rail->addWidget(tools);
+        w->addToolBar(Qt::LeftToolBarArea,rail);
+        rail->toggleViewAction()->setVisible(false);
+        showTools=prefs.value("chrome/showTools",true).toBool();
         const auto defaults=w->saveState();
         auto layoutKey="chrome/layout/"+QString::number(workspace);
         if (prefs.contains(layoutKey)) w->restoreState(prefs.value(layoutKey).toByteArray());
@@ -137,6 +171,7 @@ public:
             prefs.setValue("chrome/workspace",index);
             const auto key="chrome/layout/"+QString::number(index);
             window->restoreState(prefs.value(key,defaults).toByteArray());
+            syncTools();
             if (!prefs.contains(key)) {
                 if (auto* side=window->findChild<QDockWidget*>("zk.side.dock")) side->setVisible(index==1 || index==2);
                 if (auto* panel=window->findChild<QDockWidget*>("zk.document.dock")) panel->show();
@@ -152,11 +187,39 @@ public:
             group->addWidget(b);
             return b;
         };
+        auto* toggle=button(tr("工具"));
+        toolButtonAction=group->actions().last();
+        toggle->setChecked(showTools);
+        connect(toggle,&QToolButton::clicked,this,[this](bool checked){
+            showTools=checked;
+            prefs.setValue("chrome/showTools",checked);
+            syncTools();
+        });
         auto* quick=r->activeQuickAccessBar();
         quick->setIconSize({18,18});
         quick->setToolButtonStyle(Qt::ToolButtonIconOnly);
         for (auto id:{"new_project","open_project","save_project","undo","redo"})
             if (auto* a=registry.get(id)) quick->addAction(a);
+        command=new QLineEdit;
+        command->setObjectName("zk.classic.command");
+        command->setPlaceholderText(tr("›  输入命令或关键词"));
+        command->setClearButtonEnabled(true);
+        auto* escape=new QShortcut(QKeySequence(Qt::Key_Escape),command);
+        escape->setContext(Qt::WidgetShortcut);
+        connect(escape,&QShortcut::activated,this,[this]{
+            command->clear();
+            if (viewport) viewport->setFocus();
+            else command->clearFocus();
+        });
+        command->setMinimumWidth(70);
+        command->setMaximumWidth(360);
+        w->statusBar()->addWidget(command,2);
+        connect(command,&QLineEdit::returnPressed,this,[this]{
+            const auto query=command->text().trimmed();
+            command->clear();
+            command->clearFocus();
+            CommandRouter::search(window,registry,query);
+        });
         drafting=new QToolBar;
         drafting->setObjectName("zk.classic.drafting");
         drafting->setIconSize({16,16});
@@ -177,6 +240,18 @@ public:
         auto* shortcut=new QShortcut(QKeySequence("Ctrl+K"),w);
         connect(shortcut,&QShortcut::activated,search,&QToolButton::click);
         connect(search,&QToolButton::clicked,this,[this]{ CommandRouter::search(window,registry); });
+        auto* openAgent=button("Agent");
+        openAgent->setObjectName("agentOpen");
+        openAgent->setCheckable(false);
+        openAgent->setToolTip(tr("打开智能体对话  Ctrl+Alt+I"));
+        connect(new QShortcut(QKeySequence("Ctrl+Alt+I"),w),&QShortcut::activated,openAgent,&QToolButton::click);
+        connect(openAgent,&QToolButton::clicked,this,[this]{
+            auto* dock=window->findChild<QDockWidget*>("zk.document.dock");
+            dock->show();
+            dock->raise();
+            dock->findChild<QComboBox*>("zk.agent.mode")->setCurrentIndex(1);
+            agent->focusComposer();
+        });
         pin=button("钉住");
         pinAction=group->actions().last();
         classic=button("经典");

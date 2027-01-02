@@ -119,7 +119,7 @@ ZKMainWindow::ZKMainWindow(QWidget* parent)
 	setupRibbonUi();
 	setupConnections();
 	ZKViewportInput::installShortcuts(m_workspace);
-    m_chrome=new TopChromeHost(this,ribbonBar());
+    m_chrome=new TopChromeHost(this,ribbonBar(),m_agentPane);
     connect(m_renderViewService->scene(),&ZKRender::SceneModel::changed,this,&ZKMainWindow::syncIntent);
     const auto forced=chromeOverride("themeMode",{"Dark","Light"});
     QSettings prefs("AiRoad","zCloud_V2026");
@@ -779,15 +779,13 @@ void ZKMainWindow::createDockWidgets()
 	m_documentPropertyTable->setMinimumHeight(80);
 	documentPanel->setStretchFactor(0, 2);
 	documentPanel->setStretchFactor(1, 1);
-	auto* tasks=new QTreeWidget(documentPanel);
-    tasks->setObjectName("zk.agent.tasks");
-    tasks->setHeaderLabel(tr("Agent · 执行记录"));
-    tasks->setMinimumHeight(90);
-    tasks->setVisible(QSettings("AiRoad","zCloud_V2026").value("chrome/workspace",0).toInt()==3);
+	m_agentPane=new AgentPane(documentPanel);
+    m_agentPane->setVisible(QSettings("AiRoad","zCloud_V2026").value("chrome/workspace",0).toInt()==3);
+    documentPanel->setStretchFactor(2,3);
     m_documentDock->setWidget(documentPanel);
     auto* panels=new QComboBox;
     panels->addItems({tr("属性"),tr("Agent"),tr("分屏")});
-    panels->setCurrentIndex(tasks->isHidden()?0:2);
+    panels->setCurrentIndex(m_agentPane->isHidden()?0:2);
     auto* title=new QWidget;
     auto* header=new QHBoxLayout(title);
     header->setContentsMargins(4,1,4,1);
@@ -800,9 +798,10 @@ void ZKMainWindow::createDockWidgets()
     connect(closePanel,&QToolButton::clicked,m_documentDock,&QDockWidget::hide);
     m_documentDock->setTitleBarWidget(title);
     panels->setObjectName("zk.agent.mode");
-    connect(panels,&QComboBox::currentIndexChanged,this,[this,tasks](int index){
+    connect(panels,&QComboBox::currentIndexChanged,this,[this](int index){
+        m_documentTree->setVisible(index!=1);
         m_documentPropertyTable->setVisible(index!=1);
-        tasks->setVisible(index!=0);
+        m_agentPane->setVisible(index!=0);
     });
 	addDockWidget(Qt::RightDockWidgetArea, m_documentDock);
 
@@ -1280,7 +1279,10 @@ void ZKMainWindow::refreshDocumentContextUi()
 		return;
 	}
 	ZKApp::ZKDocument* d = m_projectDocuments->currentProject();
-	if (!m_save) return;
+    if (m_agentPane && !m_isShuttingDown)
+        m_agentPane->setContext(d?d->id():QString(),d?d->name():tr("未打开工程"),
+                                m_renderViewService->scene()->selectedIds().size());
+    if (!m_save) return;
 	m_save->setEnabled(d != nullptr);
 	m_saveAs->setEnabled(d != nullptr);
 	m_undo->setEnabled(d && d->canUndo());
@@ -2129,8 +2131,10 @@ void ZKMainWindow::syncIntent()
     auto* sub=currentRenderViewport();
     auto* view=sub?sub->widget():nullptr;
     m_chrome->setViewport(view);
-    if (!view) return;
     auto* model=m_renderViewService->scene();
+    auto* project=m_projectDocuments->currentProject();
+    m_agentPane->setContext(project?project->id():QString(),project?project->name():tr("未打开工程"),model->selectedIds().size());
+    if (!view) return;
     auto it=model->objects().constFind(model->selectedId());
     auto kind=SelectionKind::None;
     if (it!=model->objects().cend()) {

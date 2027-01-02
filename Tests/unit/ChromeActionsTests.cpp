@@ -1,5 +1,6 @@
 #include <QTimer>
 #include "ChromeActions_p.h"
+#include "WorkspacePanels_p.h"
 #include "ClassicChrome_p.h"
 #include "CadIcons_p.h"
 #include "RibbonIcons_p.h"
@@ -61,6 +62,35 @@ int main(int argc,char** argv)
         });
         CommandRouter::search(&window,registry);
         if (calls!=1) return 6;
+    }
+    ToolSets tools(registry);
+    action->setEnabled(true);
+    bool found=false;
+    for (auto* button:tools.findChildren<QToolButton*>()) {
+        if (button->defaultAction()!=action) continue;
+        button->click();
+        found=true;
+    }
+    if (!found || calls!=2) return 12;
+    AgentPane pane;
+    pane.setContext("a","Road",2);
+    auto* editor=pane.findChild<QPlainTextEdit*>("agentInput");
+    auto* save=pane.findChild<QPushButton*>("saveDraft");
+    auto* drafts=pane.findChild<QListWidget*>("agentDrafts");
+    if (!editor || !save || !drafts || save->isEnabled()) return 13;
+    editor->setPlainText("Test");
+    save->click();
+    if (drafts->count()!=1 || !editor->toPlainText().isEmpty()) return 14;
+    pane.setCurrentIndex(1);
+    pane.focusComposer();
+    pane.setContext("a","Road",3);
+    if (pane.currentIndex()!=0 || drafts->count()!=1) return 15;
+    pane.setContext("b","Bridge",0);
+    if (drafts->count() || calls!=2) return 16;
+    for (bool dark:{true,false}) {
+        tools.applyTheme(ChromeTokens::forMode(dark));
+        pane.applyTheme(ChromeTokens::forMode(dark));
+        if (pane.grab().isNull() || tools.grab().isNull()) return 17;
     }
     delete action;
     return registry.get("fit_selection")?7:0;

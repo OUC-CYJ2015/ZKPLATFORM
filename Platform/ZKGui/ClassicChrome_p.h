@@ -6,7 +6,7 @@
 struct ClassicChrome {
     QString frame, surface, field, edge, text, muted, hover, accent;
     static ClassicChrome palette(bool dark) {
-        if (dark) return {"#222933","#3a4453","#4b586a","#29313d","#edf2f8","#bfccdc","#53657a","#83c8fc"};
+        if (dark) return {"#202124","#323337","#45474c","#26272a","#f0f2f4","#c5c9cf","#484c52","#39bff3"};
         return {"#e1e6ed","#f1f4f8","#ffffff","#c1cad5","#202d3c","#445569","#d8e7f5","#156798"};
     }
     QString ribbon() const {
@@ -40,7 +40,7 @@ struct ClassicChrome {
             "QTabBar {background:%1;}"
             "QTabBar::tab {background:%1;color:%3;border:0;padding:5px 11px;margin-right:1px;}"
             "QTabBar::tab:hover {background:%4;}"
-            "QTabBar::tab:selected {background:%2;color:%5;font-weight:600;border-top:2px solid %6;}")
+            "QTabBar::tab:selected {background:%6;color:%1;font-weight:600;border-top:2px solid %6;}")
             .arg(frame,surface,muted,hover,text,accent);
     }
 };
