@@ -45,7 +45,7 @@ int main(int argc,char** argv)
         preview.drawImage(QRect(face*336,672,336,336),cube.renderOverlay(2));
     }
     preview.end();
-    cube.resize(180,206);
+    cube.resize(180,270);
     cube.options.compass=true;
     cube.options.animate=false;
     cube.sync(ZKRender::Nav::standard({1,-1,1}));
@@ -77,12 +77,12 @@ int main(int argc,char** argv)
     cube.sync({});
     click({90,93});
     if (actual.rotatedVector({0,0,1}).z()<.999) return 10;
-    click({90,165});
+    click({90,226});
     if (actual.rotatedVector({0,0,1}).y()>-.999) return 7;
     cube.sync(start);
-    send(QEvent::MouseButtonPress,{90,162});
-    send(QEvent::MouseMove,{166,129});
-    send(QEvent::MouseButtonRelease,{166,129});
+    send(QEvent::MouseButtonPress,{90,226});
+    send(QEvent::MouseMove,{166,201});
+    send(QEvent::MouseButtonRelease,{166,201});
     if (qAbs(actual.rotatedVector({0,0,1}).z()-1./std::sqrt(3.))>.001) return 8;
     // Exercise real input dispatch for every direction.
     int tested=0;
@@ -106,13 +106,55 @@ int main(int argc,char** argv)
         {overlap,{1,1,0},0,false},{overlap,{1,1,1},0,false}};
     if (ZKRender::Nav::hit(tiles,{5,5})!=QVector3D(1,1,1)) return 13;
     qInfo()<<"26 directions, overlap priority, Home, roll and compass passed";
-    QImage views(1440,412,QImage::Format_ARGB32_Premultiplied);
+    // Menu input must not pass through to orbit or call Home on right click.
+    cube.options.frameNames=QStringList{"WCS","UCS"};
+    QString chosen;
+    bool saved=false,parallel=false,settings=false;
+    cube.options.requestFrame=[&](QString value){ chosen=value; };
+    cube.options.saveHome=[&](bool save){ saved=save; };
+    cube.options.parallel=[&]{return parallel;};
+    cube.options.setParallel=[&](bool enabled){ parallel=enabled; };
+    cube.options.settings=[&]{ settings=true; };
+    cube.options.setCompass=[&](bool enabled){ cube.options.compass=enabled; };
+    QQuaternion defined;
+    cube.options.defineFrame=[&](QQuaternion q){defined=q;};
+    cube.sync(start);
+    click({90,257});
+    auto* menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+    if (!menu || menu->objectName()!="zk.cube.frames" || menu->actions().size()!=4) return 14;
+    menu->actions().at(1)->trigger();
+    menu->actions().last()->trigger();
+    menu->close();
+    if (chosen!="UCS" || qAbs(QQuaternion::dotProduct(defined,start))<.9999) return 15;
+    cube.options.frameRotation=start;
+    cube.sync(start);
+    click({166,201});
+    if (QVector3D::dotProduct(actual.rotatedVector({0,0,1}),start.rotatedVector({1,0,0}))<.9999) return 16;
+    cube.options.frameRotation={};
+    for (auto type:{QEvent::MouseButtonPress,QEvent::MouseButtonRelease}) {
+        QMouseEvent e(type,{90,95},{90,95},Qt::RightButton,
+                      type==QEvent::MouseButtonPress?Qt::RightButton:Qt::NoButton,Qt::NoModifier);
+        QApplication::sendEvent(&cube,&e);
+    }
+    menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+    if (!menu || menu->objectName()!="zk.cube.context" || menu->actions().size()!=9) return 17;
+    menu->actions().at(1)->trigger();
+    if (!saved || homes!=1) return 18;
+    menu->actions().at(2)->trigger();
+    menu->actions().at(4)->trigger();
+    menu->actions().at(7)->trigger();
+    menu->actions().last()->trigger();
+    if (saved || !parallel || cube.options.compass || !settings) return 19;
+    menu->close();
+    cube.options.compass=true;
+    qInfo()<<"Frame popup, local UCS, context actions and event isolation passed";
+    QImage views(1440,540,QImage::Format_ARGB32_Premultiplied);
     QPainter out(&views);
     for (int i=0;i<4;++i) {
         cube.whiteBackground=i<2;
         cube.english=i%2;
         cube.sync(i%2?QQuaternion():start);
-        const QRect region(i*360,0,360,412);
+        const QRect region(i*360,0,360,540);
         out.fillRect(region,i<2?QColor("#f3f6fa"):QColor("#1a2534"));
         send(QEvent::MouseMove,i%2?QPointF(165,15):QPointF(15,15));
         out.drawImage(region,cube.renderOverlay(2));

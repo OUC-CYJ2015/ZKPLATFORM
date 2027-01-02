@@ -1581,6 +1581,8 @@ void ZKMainWindow::configureMouseNavigation()
     setStatusText(prefs.status()==QSettings::NoError ? tr("鼠标设置已应用") : tr("已应用，未能保存到本机"));
 }
 
+static QSettings viewCubeSettingsStore();
+
 void ZKMainWindow::applyViewCubeSettingsToRenderView(RenderViewWidget* view)
 {
     if (!view) {
@@ -1593,9 +1595,86 @@ void ZKMainWindow::applyViewCubeSettingsToRenderView(RenderViewWidget* view)
                              prefs.value("navigation/speed",1.).toDouble());
     (void)view->setViewCubeLocale(settings.locale);
     (void)view->setViewCubeRenderMode(settings.renderMode);
-    view->configureViewCube({settings.screenPosition, settings.sizeAuto ? 0 : settings.sizePercent,
-                             settings.inactiveOpacity, settings.dragCaptureNearest,
-                             settings.clickZoomToFit, settings.keepSceneUpright, settings.showCompassBelow});
+    ZKRender::ViewCubeOptions options;
+    options.corner=settings.screenPosition;
+    options.sizePercent=settings.sizeAuto ? 0 : settings.sizePercent;
+    options.inactiveOpacity=settings.inactiveOpacity;
+    options.snap=settings.dragCaptureNearest;
+    options.fit=settings.clickZoomToFit;
+    options.upright=settings.keepSceneUpright;
+    options.compass=settings.showCompassBelow;
+    options.showFrame=settings.showUcsMenu;
+
+    auto store=viewCubeSettingsStore();
+    const auto prefix=view->property("zk.navigation.scope").toString();
+    const auto homeKey=prefix+"home";
+    const auto frameKey=prefix+"frame";
+    const auto rotationKey=prefix+"rotation";
+    options.homeState=QJsonDocument::fromJson(store.value(homeKey).toByteArray()).object();
+    options.frameNames=QStringList{QStringLiteral("WCS")};
+    const auto rotation=store.value(rotationKey).value<QQuaternion>();
+    if (store.contains(rotationKey) && qAbs(rotation.length()-1.f)<.001f) {
+        options.frameNames.append(QStringLiteral("UCS"));
+        if (store.value(frameKey).toString()=="UCS") {
+            options.frameName="UCS";
+            options.frameRotation=rotation.normalized();
+        }
+    }
+    const QPointer<RenderViewWidget> target(view);
+    const QPointer<ZKMainWindow> owner(this);
+    auto refresh=[target,owner] {
+        if (owner && target) owner->applyViewCubeSettingsToRenderView(target);
+    };
+    options.saveHome=[target,owner,homeKey,refresh](bool save) {
+        if (!target || !owner) return;
+        auto prefs=viewCubeSettingsStore();
+        if (save) {
+            const auto state=target->viewState();
+            if (state.isEmpty()) return;
+            prefs.setValue(homeKey,QJsonDocument(state).toJson(QJsonDocument::Compact));
+        } else prefs.remove(homeKey);
+        prefs.sync();
+        if (prefs.status()!=QSettings::NoError) {
+            owner->setStatusText(tr("主视图保存失败"));
+            return;
+        }
+        refresh();
+        owner->setStatusText(save ? tr("当前视图已设为主视图") : tr("已恢复默认主视图"));
+    };
+    options.projectionChanged=[target,owner](bool parallel) {
+        if (!owner || !target) return;
+        auto* sub=owner->currentRenderViewport();
+        if (sub && sub->widget()==target.data()) owner->m_parallel->setChecked(parallel);
+    };
+    options.parallel=[target]{return target && target->isOrthographic();};
+    options.setParallel=[target,owner](bool enabled) {
+        if (!target || !owner) return;
+        if (!target->setOrthographic(enabled)) owner->setStatusText(tr("当前视口无法切换投影"));
+        owner->m_parallel->setChecked(target->isOrthographic());
+    };
+    options.setCompass=[owner](bool enabled) {
+        if (!owner) return;
+        auto data=owner->loadViewCubeSettings();
+        data.showCompassBelow=enabled;
+        owner->saveViewCubeSettings(data);
+        owner->applyViewCubeSettingsToAllRenderViews();
+    };
+    options.settings=[owner]{ if (owner) owner->openViewCubeSettingsDialog(); };
+    options.requestFrame=[frameKey,refresh](const QString& name) {
+        auto prefs=viewCubeSettingsStore();
+        prefs.setValue(frameKey,name);
+        prefs.sync();
+        refresh();
+    };
+    options.defineFrame=[rotationKey,frameKey,refresh](QQuaternion q) {
+        if (!(qAbs(q.length()-1.f)<.001f)) return;
+        auto prefs=viewCubeSettingsStore();
+        prefs.setValue(rotationKey,QVariant::fromValue(q.normalized()));
+        prefs.setValue(frameKey,"UCS");
+        prefs.sync();
+        refresh();
+    };
+    view->configureViewCube(options);
 }
 
 // Allow a private settings file for isolated, cross-process UI tests.
@@ -1693,7 +1772,22 @@ void ZKMainWindow::createViewport(ZKViewportManager::ViewportType type)
 		m_renderViewIds.insert(subWindow, renderViewId);
 		m_renderViewService->resize(renderViewId, subWindow->size());
 		if (RenderViewWidget* renderViewWidget = qobject_cast<RenderViewWidget*>(page)) {
-			renderViewWidget->installInputEventFilter(new ZKViewportInput(subWindow));
+			const auto* document=m_projectDocuments->currentProject();
+            const auto project=document ? document->projectId() : QStringLiteral("standalone");
+            // The host has no persistent viewport GUID. Assign the first free
+            // 3D slot in this project; plan/section windows do not consume one.
+            const auto root=QStringLiteral("navigation/viewcube/%1/")
+                .arg(QString::fromLatin1(project.toUtf8().toHex()));
+            int slot=1;
+            const auto occupied=[&](const QString& key) {
+                for (auto* pane:m_workspace->subWindowList())
+                    if (pane->widget() && pane->widget()->property("zk.navigation.scope").toString()==key)
+                        return true;
+                return false;
+            };
+            while (occupied(root+QString::number(slot)+"/")) ++slot;
+            renderViewWidget->setProperty("zk.navigation.scope",root+QString::number(slot)+"/");
+            renderViewWidget->installInputEventFilter(new ZKViewportInput(subWindow));
             m_snap->attach(renderViewWidget);
 			applyViewCubeSettingsToRenderView(renderViewWidget);
 		}

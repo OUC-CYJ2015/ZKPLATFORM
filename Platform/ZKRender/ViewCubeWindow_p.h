@@ -5,6 +5,8 @@
 #include <QToolTip>
 #include <QHelpEvent>
 #include <QMenu>
+#include <QPointer>
+#include <QContextMenuEvent>
 #include "ViewCubeLabels_p.h"
 #include "ViewCubeOptions.h"
 #include <QApplication>
@@ -83,8 +85,12 @@ public:
         const int side=options.sizePercent ? 88+qBound(5,options.sizePercent,100) :
                        qBound(112,extent/5,168);
         const int extra=options.showFrame?26:0;
-        const int w=qMin(side,qMax(1,extent-16-extra-16));
-        const int h=(options.compass?w:w*88/100)+extra+qCeil(top(w));
+        int w=qMin(side,qMax(1,parent()->width()-16));
+        auto heightFor=[&](int width) {
+            return qCeil((options.compass ? 1.35 : .88)*width+top(width))+extra;
+        };
+        while (w>1 && heightFor(w)>parent()->height()-16) --w;
+        const int h=heightFor(w);
         setGeometry(options.corner.endsWith("right")?parent()->width()-w-8:8,
                     options.corner.startsWith("bottom")?parent()->height()-h-8:8,w,h);
         update();
@@ -100,6 +106,7 @@ public:
     void cancel()
     {
         animation.stop();
+        rightPress=false;
         pressed=dragging=false;
     }
 
@@ -132,25 +139,22 @@ private:
         const auto right=local().rotatedVector({1,0,0});
         return qAtan2(right.y(),right.x());
     }
-    QPointF marker(int i) const {
-        const auto a=azimuth()+qDegreesToRadians(i*90.);
-        return {width()*(.5+.437*std::sin(a)),width()*(.716-.202*std::cos(a))};
+    // Same logical ellipse for paint, hit testing and drag. The cube ends
+    // at y <= .525 + sqrt(3)*.201; reserve a separate band below it.
+    QRectF compassRect() const {
+        const qreal w=width();
+        return {.075*w,.975*w,.85*w,.28*w};
     }
-    bool visibleMarker(int i) const {
-        const auto pos=marker(i);
-        for (const auto& tile:cells()) {
-            if (tile.polygon.containsPoint(pos,Qt::OddEvenFill)) return false;
-            for (int k=0;k<4;++k) {
-                const auto a=tile.polygon[k], d=tile.polygon[(k+1)%4]-a;
-                const auto t=qBound(0.,QPointF::dotProduct(pos-a,d)/
-                                    qMax(1.e-10,QPointF::dotProduct(d,d)),1.);
-                if (QLineF(pos,a+t*d).length()<width()*.061) return false;
-            }
-        }
-        return true;
+    QPointF ring(double angle,double radius=1.) const {
+        const auto r=compassRect();
+        return r.center()+QPointF(r.width()*.5*std::sin(angle),
+                                 -r.height()*.5*std::cos(angle))*radius;
     }
+    QPointF marker(int i) const { return ring(azimuth()+qDegreesToRadians(i*90.)); }
     QPointF radial(QPointF pos) const {
-        return {(pos.x()/width()-.5)/.425,(body(pos).y()/width()-.716)/.184};
+        const auto r=compassRect();
+        const auto p=body(pos)-r.center();
+        return {2*p.x()/r.width(),2*p.y()/r.height()};
     }
     int control(QPointF pos) const {
         using namespace Icons;
@@ -159,7 +163,7 @@ private:
         const auto point=body(pos);
         if (options.compass)
             for (int i=0;i<4;++i)
-                if (QLineF(point,marker(i)).length()<=width()*.06 && visibleMarker(i)) return North+i;
+                if (QLineF(point,marker(i)).length()<=width()*.06) return North+i;
         if (!Nav::hit(cells(),point).isNull()) return Cube;
         const auto r=radial(pos);
         return options.compass && qAbs(std::hypot(r.x(),r.y())-1.)<.13 ? Ring : None;
@@ -167,12 +171,78 @@ private:
     QRectF rectFor(int i) const { return Icons::rect(i,width(),height()); }
     bool canSwitch() const { return options.requestFrame && !options.frameNames.isEmpty(); }
 
+    QPointer<QMenu> popup;
+    void fillFrames(QMenu* menu) {
+        for (const auto& name:options.frameNames) {
+            auto* action=menu->addAction(name);
+            action->setCheckable(true);
+            action->setChecked(name==options.frameName);
+            connect(action,&QAction::triggered,this,[this,name] {
+                auto request=options.requestFrame;
+                if (request) request(name);
+            });
+        }
+        if (options.defineFrame) {
+            menu->addSeparator();
+            auto* define=menu->addAction(english?"Set UCS from current view":"按当前视图定义 UCS");
+            connect(define,&QAction::triggered,this,[this] {
+                auto define=options.defineFrame;
+                if (define) define(current.normalized());
+            });
+        }
+    }
+    void openMenu(QPoint global,bool framesOnly) {
+        if (popup && popup->isVisible()) return;
+        cancel();
+        auto* menu=new QMenu;
+        popup=menu;
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->setObjectName(framesOnly?"zk.cube.frames":"zk.cube.context");
+        connect(this,&QObject::destroyed,menu,&QMenu::close);
+        if (framesOnly) fillFrames(menu);
+        else {
+            auto add=[this,menu](QString label,std::function<void()> fn) {
+                auto* a=menu->addAction(label);
+                a->setEnabled(bool(fn));
+                if (fn) connect(a,&QAction::triggered,this,[fn]{fn();});
+                return a;
+            };
+            add(english?"Go Home":"转到主视图",home);
+            if (auto save=options.saveHome) {
+                add(english?"Set current view as Home":"设置当前视图为主视图",[save]{save(true);});
+                add(english?"Reset Home":"重置主视图",[save]{save(false);});
+            }
+            menu->addSeparator();
+            if (auto project=options.setParallel) {
+                for (bool ortho:{true,false}) {
+                    auto* action=add(ortho?(english?"Orthographic":"平行投影"):(english?"Perspective":"透视投影"),
+                                     [project,ortho]{project(ortho);});
+                    action->setCheckable(true);
+                    action->setChecked(options.parallel && options.parallel()==ortho);
+                }
+            }
+            if (canSwitch()) fillFrames(menu->addMenu(english?"Coordinate system":"切换坐标系"));
+            if (auto compass=options.setCompass) {
+                auto* a=add(english?"Show compass":"显示罗盘",[compass,show=!options.compass]{compass(show);});
+                a->setCheckable(true);
+                a->setChecked(options.compass);
+            }
+            add(english?"ViewCube settings…":"ViewCube 设置…",options.settings);
+        }
+        menu->popup(global);
+    }
+
     bool event(QEvent* e) override
     {
         switch (e->type()) {
 #if QT_VERSION >= QT_VERSION_CHECK(6,6,0)
         case QEvent::DevicePixelRatioChange: update(); break;
 #endif
+        case QEvent::ContextMenu:
+            e->accept();
+            if (static_cast<QContextMenuEvent*>(e)->reason()==QContextMenuEvent::Keyboard)
+                openMenu(mapToGlobal(QPoint(width()/2,height()/2)),false);
+            return true;
         case QEvent::ToolTip: {
             auto* help=static_cast<QHelpEvent*>(e);
             const auto i=control(help->pos());
@@ -186,10 +256,10 @@ private:
         case QEvent::Leave: active=false; hover={}; hot=-1; fade.stop(); update(); break;
         case QEvent::UngrabMouse:
         case QEvent::FocusOut:
-            if (pressed) { cancel(); update(); }
+            if (pressed || rightPress) { cancel(); update(); }
             break;
         case QEvent::Wheel: cancel(); break;
-        case QEvent::Hide: fade.stop(); cancel(); break;
+        case QEvent::Hide: if (popup) popup->close(); fade.stop(); cancel(); break;
         default: break;
         }
         return QRasterWindow::event(e);
@@ -199,6 +269,7 @@ private:
     {
         e->accept();
         cancel();
+        rightPress=e->button()==Qt::RightButton;
         if (e->button()!=Qt::LeftButton) return;
         origin=e->position();
         down=hot=control(origin);
@@ -245,6 +316,13 @@ private:
     void mouseReleaseEvent(QMouseEvent* e) override
     {
         using namespace Icons;
+        if (e->button()==Qt::RightButton) {
+            e->accept();
+            if (rightPress && QRectF(QPointF(),size()).contains(e->position()))
+                openMenu(e->globalPosition().toPoint(),false);
+            rightPress=false;
+            return;
+        }
         if (!pressed || e->button()!=Qt::LeftButton) return;
         pressed=false;
         hot=control(e->position());
@@ -264,16 +342,7 @@ private:
         }
         if (down==Frame) {
             if (!canSwitch()) return;
-            QMenu menu;
-            for (const auto& name:options.frameNames) {
-                auto* item=menu.addAction(name);
-                item->setCheckable(true);
-                item->setChecked(name==options.frameName);
-                connect(item,&QAction::triggered,this,[this,name]{
-                    if (options.requestFrame) options.requestFrame(name);
-                });
-            }
-            menu.exec(e->globalPosition().toPoint());
+            openMenu(e->globalPosition().toPoint(),true);
             return;
         }
         if (down==Ring) return;
@@ -307,8 +376,11 @@ private:
         auto shape=footprint(logical,smoothWhite);
         // A native window mask also controls mouse routing. Include the hollow
         // centre of each arrow even before hover, on RGB and alpha backends.
-        for (int i=0;i<=(options.showFrame?3:2);++i)
-            shape+=rectFor(i).adjusted(1,1,-1,-1).toAlignedRect();
+        for (int i=0;i<=(options.showFrame?3:2);++i) {
+            QPainterPath plate;
+            plate.addRoundedRect(rectFor(i).adjusted(1,1,-1,-1),5,5);
+            shape+=QRegion(plate.toFillPolygon().toPolygon());
+        }
         if (!shape.isEmpty() && mask()!=shape) setMask(shape);
         QPainter painter(this);
 #ifdef Q_OS_WIN
@@ -347,8 +419,11 @@ public:
             const qreal level=fade.state()==QAbstractAnimation::Running ? fade.currentValue().toReal() : 1.;
 #ifdef Q_OS_WIN
             // The opaque child must paint all newly exposed hit pixels.
-            p.fillRect(rectFor(i).adjusted(1,1,-1,-1),
-                       whiteBackground ? QColor("#f2f6fb") : QColor("#293f54"));
+            p.save();
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(whiteBackground ? "#f2f6fb" : "#293f54"));
+            p.drawRoundedRect(rectFor(i).adjusted(1,1,-1,-1),5,5);
+            p.restore();
 #endif
             Icons::draw(p,i,rectFor(i),whiteBackground,hot==i ? level : 0.,
                         pressed && !dragging && down==i && hot==i,options.frameName,canSwitch());
@@ -356,10 +431,7 @@ public:
         p.translate(0,top(w));
         const double angle=azimuth();
         if (options.compass) {
-            auto ring=[&](double a,double radius) {
-                return QPointF(w*(.5+.425*radius*std::sin(a)),w*(.716-.184*radius*std::cos(a)));
-            };
-            const QRectF rim(w*.075,w*.532,w*.85,w*.368);
+            const auto rim=compassRect();
             p.setBrush(Qt::NoBrush);
             p.setPen(QPen(QColor("#486279"),w*.043));
             p.drawEllipse(rim);
@@ -432,12 +504,12 @@ public:
                 labels.draw(p,t.face,t.polygon,w*.201*1.2,value,ink);
             }
         }
-        // Occluded markers must not cover labels or capture face clicks.
+
         if (options.compass) {
             const auto names=QString::fromUtf8(english?"NESW":"北东南西");
             for (int i=0;i<4;++i) {
                 const double a=angle+qDegreesToRadians(i*90.);
-                if (!visibleMarker(i)) continue;
+
                 const auto pos=marker(i);
                 if (i==0) {
                     p.save();
@@ -460,7 +532,7 @@ public:
         }
         if (dragging && down>=Icons::Ring && down<=Icons::West) {
             p.setPen(QColor("#163453"));
-            p.drawText(QRectF(0,w*.4,w,w*.2),Qt::AlignCenter,QString::number(turn,'f',1)+"°");
+            p.drawText(compassRect(),Qt::AlignCenter,QString::number(turn,'f',1)+"°");
         }
         p.end();
         return image;
@@ -469,6 +541,7 @@ public:
 private:
     mutable ViewCubeLabels labels;
     QVariantAnimation animation,fade;
+    bool rightPress=false;
     int down=-1;
     QPointF lastRadius;
     double turn=0;

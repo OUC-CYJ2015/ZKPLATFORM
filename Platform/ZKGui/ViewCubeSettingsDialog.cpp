@@ -57,7 +57,7 @@ ViewCubeSettingsDialog::ViewCubeSettingsDialog(QWidget* parent)
     opacityLayout->addWidget(m_labelOpacityValue);
     displayLayout->addRow(tr("不活动时的不透明度:"), opacityLayout);
 
-    m_checkShowUcsMenu = new QCheckBox(tr("显示 UCS 菜单（预留）"), displayGroup);
+    m_checkShowUcsMenu = new QCheckBox(tr("显示 WCS/UCS 导航菜单"), displayGroup);
     displayLayout->addRow(QString(), m_checkShowUcsMenu);
 
     rootLayout->addWidget(displayGroup);
@@ -88,7 +88,7 @@ ViewCubeSettingsDialog::ViewCubeSettingsDialog(QWidget* parent)
     buttonBox->addButton(btnRestore, QDialogButtonBox::ResetRole);
     rootLayout->addWidget(buttonBox);
 
-    m_checkShowUcsMenu->setEnabled(false);
+
     m_checkClickUseViewportContext->setEnabled(false);
     m_checkClickAlignUcs->setEnabled(false);
     connect(m_checkSizeAuto, &QCheckBox::toggled, this, [this](bool) {
@@ -161,4 +161,3 @@ float ViewCubeSettingsDialog::percentToOpacity(int percent)
 {
     return static_cast<float>(qBound(kMinPercent, percent, kMaxPercent)) / 100.0f;
 }
-

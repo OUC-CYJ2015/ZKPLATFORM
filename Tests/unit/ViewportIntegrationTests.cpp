@@ -809,6 +809,39 @@ int main(int argc, char** argv)
         sendMouse(input,QEvent::MouseButtonDblClick,p,Qt::MiddleButton);
         sendMouse(input,QEvent::MouseButtonRelease,p,Qt::MiddleButton);
         CHECK(a->cameraDiagnostics()!=rotated && a->sceneRevision()==selected);
+        // Drive the actual menu bindings with the isolated project settings.
+        const auto untouched=b->viewState();
+        const auto initial=a->viewState();
+        auto choose=[&](bool frames,const QString& label) {
+            const auto pos=frames ? QPointF(cube->width()*.5,cube->height()-13.)
+                                  : QPointF(cube->width()*.5,cube->width()*.525+5.);
+            const auto button=frames ? Qt::LeftButton : Qt::RightButton;
+            sendMouse(cube,QEvent::MouseButtonPress,pos,button);
+            sendMouse(cube,QEvent::MouseButtonRelease,pos,button);
+            auto* menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            if (!menu || menu->objectName()!=(frames?"zk.cube.frames":"zk.cube.context")) return false;
+            for (auto* action:menu->actions()) {
+                if (!action->isEnabled() || action->text()!=label) continue;
+                action->trigger();
+                menu->close();
+                pump();
+                return true;
+            }
+            menu->close();
+            return false;
+        };
+        CHECK(choose(false,"设置当前视图为主视图"));
+        CHECK(choose(false,a->isOrthographic()?"透视投影":"平行投影"));
+        CHECK(a->isOrthographic()!=initial.value("orthographic").toBool());
+        CHECK(choose(false,"转到主视图"));
+        CHECK(a->isOrthographic()==initial.value("orthographic").toBool());
+        CHECK(choose(true,"按当前视图定义 UCS"));
+        CHECK(choose(true,"WCS") && choose(true,"UCS") && choose(true,"WCS"));
+        CHECK(choose(false,"重置主视图"));
+        CHECK(choose(false,"显示罗盘"));
+        const int compactHeight=cube->height();
+        CHECK(choose(false,"显示罗盘"));
+        CHECK(cube->height()>compactHeight && b->viewState()==untouched);
         auto* section=frame.findChild<QAction*>("zk.action.new_section_viewport");
         CHECK(section);
         auto cubeCount=[] {

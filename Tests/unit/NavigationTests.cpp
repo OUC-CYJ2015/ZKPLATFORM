@@ -86,7 +86,7 @@ int main(int argc,char** argv)
     const auto overlay=cube.renderOverlay(2.);
     const int side=overlay.width();
     CHECK(qAlpha(overlay.pixel(0,0))==0 && qAlpha(overlay.pixel(side/2,side/2))==255);
-    CHECK(!cube.mask().contains({0,0}) && cube.mask().contains({cube.width()/2,cube.height()/2}));
+    CHECK(!cube.mask().contains({0,0}) && cube.mask().contains({cube.width()/2,qRound(cube.width()*.525+qMax(0.,30.-.17*cube.width()))}));
     QImage coverage(4,1,QImage::Format_ARGB32_Premultiplied);
     coverage.fill(Qt::transparent);
     coverage.setPixel(1,0,qRgba(0,0,0,64));

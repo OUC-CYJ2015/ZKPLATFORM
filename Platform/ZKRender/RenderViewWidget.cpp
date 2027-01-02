@@ -830,7 +830,8 @@ bool RenderViewWidget::standardView(int x,int y,int z)
         z<-1 || z>1 || !(x || y || z)) return false;
     m_impl->cancelFrame();
     m_impl->checkpoint();
-    const auto pose=ZKRender::Nav::standard({float(x),float(y),float(z)});
+    auto pose=ZKRender::Nav::standard({float(x),float(y),float(z)});
+    if (m_impl->cube) pose=m_impl->cube->options.frameRotation*pose;
     if (!m_impl->cube) return m_impl->pipeline.orient(pose);
     m_impl->cube->change(pose,true);
     return true;
@@ -842,6 +843,13 @@ void RenderViewWidget::resetCamera()
     if (m_impl->cube) m_impl->cube->cancel();
     m_impl->cancelFrame();
     m_impl->checkpoint();
+    if (m_impl->cube && !m_impl->cube->options.homeState.isEmpty() &&
+        m_impl->pipeline.restoreView(m_impl->cube->options.homeState)) {
+        m_impl->cube->sync(m_impl->pipeline.orientation());
+        const auto notify=m_impl->cube->options.projectionChanged;
+        if (notify) notify(isOrthographic());
+        return;
+    }
     m_impl->pipeline.resetCamera();
 }
 
