@@ -10,6 +10,7 @@
 #include <IRenderViewService.h>
 #include <functional>
 #include "ZKViewportManager.h"
+class TopChromeHost;
 class CadSnapController;
 class QLabel;
 class QMdiArea;
@@ -61,6 +62,10 @@ private:
 	void retranslateUi();
 	void applyUiLanguage(const QString& languageTag, bool persist);
 	void setupConnections();
+    TopChromeHost* m_chrome=nullptr;
+    void syncIntent();
+    void previewRename();
+    void setTheme(bool dark);
 	void refreshCommandState();
 	void refreshDocumentContextUi();
 	void bindDocumentSignals(ZKApp::ZKDocument* doc);

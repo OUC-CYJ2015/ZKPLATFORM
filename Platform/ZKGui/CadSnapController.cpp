@@ -1,3 +1,9 @@
+#include "ChromeActions_p.h"
+#include <QInputDialog>
+#include <QMessageBox>
+#include "ZKDocument.h"
+
+#include "SceneModel.h"
 #include "CadSnapController_p.h"
 #include "CadCoordinates_p.h"
 #include "CurveDetail_p.h"
@@ -735,4 +741,101 @@ void CadSnapController::drawPath(std::optional<QPointF> cursor,const CadInput::P
     }
     previewState=owner->viewState();
     preview->display(fixed,moving,pointer);
+}
+
+void CadSnapController::previewPathEdit()
+{
+    auto* sub=host->currentRenderViewport();
+    QPointer<RenderViewWidget> view=sub?qobject_cast<RenderViewWidget*>(sub->widget()):nullptr;
+    QPointer<ZKApp::ZKDocument> doc=host->projectDocumentService()->currentProject();
+    auto* model=host->m_renderViewService->scene();
+    const auto ids=model->selectedIds();
+    if (!view || !doc || ids.size()!=1 || !doc->scene().objects.contains(ids.first())) {
+        host->setStatusText(tr("请在渲染视口选择一条直线或连续线"));
+        return;
+    }
+    const auto original=doc->scene().objects.value(ids.first());
+    if ((original.type!="cad.line" && original.type!="cad.polyline") ||
+        original.geometry!=ZKApp::GeometryKind::Polyline || original.vertices.size()<2) {
+        host->setStatusText(tr("改线预览只支持 CAD 直线和连续线"));
+        return;
+    }
+    const QStringList modes={tr("复制"),tr("平移"),tr("删除")};
+    const int op=modes.indexOf(QInputDialog::getItem(host,tr("改线方案"),original.name,modes,0,false));
+    if (op<0) return;
+    bool ok=true;
+    const double dx=op==2?0:QInputDialog::getDouble(host,modes[op],tr("工程 X 方向偏移 (m)"),1,-1e8,1e8,6,&ok);
+    if (!ok || (op!=2 && dx==0)) return;
+    auto current=[&] {
+        return doc && view && host->projectDocumentService()->currentProject()==doc &&
+               host->currentRenderViewport() && host->currentRenderViewport()->widget()==view &&
+               model->selectedIds()==ids && doc->scene().objects.contains(original.id) &&
+               doc->scene().objects.value(original.id)==original;
+    };
+    if (!current()) return;
+    auto next=original;
+    for (auto& point:next.vertices) point.x+=dx;
+    if (!doc->scene().canUpdate(next)) {
+        host->setStatusText(tr("几何校验失败"));
+        return;
+    }
+    ZKApp::ProjectEdit edit;
+    if (op==0) {
+        next.id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+        next.name+=tr(" 副本");
+        edit.add(next);
+    } else if (op==1) edit.update(next);
+    else {
+        for (const auto& object:doc->scene().objects)
+            if (object.parentId==original.id) {
+                host->setStatusText(tr("对象包含子构件，禁止单项删除"));
+                return;
+            }
+        edit.removeSubtree(original.id);
+    }
+
+    const auto* camera=view->snapCamera();
+    QPointer<QWindow> surface=view->snapInput();
+    if (!camera || !camera->projectionMatrix || !camera->viewMatrix || !surface) return;
+    const auto state=view->viewState();
+    const auto size=surface->size();
+    const auto matrix=camera->projectionMatrix->transform()*camera->viewMatrix->transform();
+    QVector<QLineF> lines;
+    std::optional<QPointF> last;
+    for (const auto& point:next.vertices) {
+        const auto p=doc->scene().local(point);
+        const auto c=matrix*vsg::dvec4(p.x,p.y,p.z,1.);
+        if (!(c.w>0 && c.z>=0 && c.z<=c.w && std::abs(c.x)<=c.w && std::abs(c.y)<=c.w)) {
+            host->setStatusText(tr("请缩小视图以完整显示预览范围"));
+            return;
+        }
+        QPointF pixel((1+c.x/c.w)*size.width()/2.,(1+c.y/c.w)*size.height()/2.);
+        if (last) lines.append(QLineF(*last,pixel));
+        last=pixel;
+    }
+    const auto tokens=ChromeTokens::forMode(host->palette().window().color().lightness()<128);
+    QColor ink(op==0?tokens.added:op==1?tokens.modified:tokens.conflict);
+    ink.setAlpha(175);
+    QPointer<CadPreview> ghost=new CadPreview(surface,ink);
+    ghost->display(lines,{});
+    if (!ghost->isVisible()) {
+        delete ghost.data();
+        host->setStatusText(tr("无法显示预览，已取消"));
+        return;
+    }
+    QMessageBox gate(QMessageBox::Question,tr("待确认变更"),
+        tr("%1 · %2\n对象 %3\n影响 1 个构件，%4 个顶点，ΔX = %5 m")
+        .arg(modes[op],original.name,next.id).arg(lines.size()+1).arg(dx,0,'f',6),
+        QMessageBox::Ok|QMessageBox::Cancel,host);
+    gate.setTextFormat(Qt::PlainText);
+    gate.setDefaultButton(QMessageBox::Cancel);
+    connect(doc,&ZKApp::ZKDocument::sceneChanged,&gate,&QDialog::reject);
+    connect(surface,&QObject::destroyed,&gate,&QDialog::reject);
+    gate.move(host->mapToGlobal(QPoint(12,host->height()/3)));
+    const bool confirmed=gate.exec()==QMessageBox::Ok;
+    delete ghost.data();
+    if (!confirmed || !current() || !surface || surface->size()!=size || view->viewState()!=state) return;
+    QString error;
+    if (!doc->commit(edit,&error)) QMessageBox::warning(host,tr("提交失败"),error);
+    else host->setStatusText(tr("已提交改线方案，可使用撤销回滚"));
 }

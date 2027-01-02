@@ -28,6 +28,7 @@ public:
     void invalidate();
     void cancelCommand();
     void syncControls();
+    void previewPathEdit();
     void viewportActivated(QWidget* widget);
 private:
     bool eventFilter(QObject*,QEvent*) override;

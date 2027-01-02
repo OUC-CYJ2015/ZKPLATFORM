@@ -8,11 +8,11 @@
 
 class CadPreview final : public QRasterWindow {
 public:
-    explicit CadPreview(QWindow* parent):QRasterWindow(parent) {
+    explicit CadPreview(QWindow* parent, QColor color=QColor("#ffbf38")):QRasterWindow(parent),ink(color) {
         setObjectName("zk.cad.preview");
         setFlags(Qt::WindowTransparentForInput|Qt::WindowDoesNotAcceptFocus|Qt::FramelessWindowHint);
         auto f=format();
-        f.setAlphaBufferSize(0);
+        f.setAlphaBufferSize(ink.alpha()==255?0:8);
         setFormat(f);
     }
     void display(const QVector<QLineF>& fixed,std::optional<QLineF> moving,
@@ -52,10 +52,12 @@ public:
         update();
     }
 private:
+    QColor ink;
     int paints=0;
     void paintEvent(QPaintEvent*) override {
         setProperty("paintCount",++paints);
         QPainter painter(this);
-        painter.fillRect(QRect(QPoint(),size()),QColor("#ffbf38"));
+        painter.setCompositionMode(QPainter::CompositionMode_Source);
+        painter.fillRect(QRect(QPoint(),size()),ink);
     }
 };

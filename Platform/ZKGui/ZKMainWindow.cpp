@@ -2,6 +2,7 @@
 #include "CadSnapController_p.h"
 #include "CadIcons_p.h"
 #include "ZKMainWindow.h"
+#include "TopChromeHost_p.h"
 #include "ZKViewportInput_p.h"
 #include <QSignalBlocker>
 #include <QFileDialog>
@@ -99,7 +100,6 @@ ZKMainWindow::ZKMainWindow(QWidget* parent)
 	m_workspace->setTabsClosable(true);
 	m_workspace->setTabsMovable(true);
 	m_workspace->setDocumentMode(true);
-	m_workspace->setBackground(QBrush(QColor(QStringLiteral("#171b22"))));
 	setCentralWidget(m_workspace);
 	configureWorkspaceTabBar();
 	createDockWidgets();
@@ -119,13 +119,22 @@ ZKMainWindow::ZKMainWindow(QWidget* parent)
 	setupRibbonUi();
 	setupConnections();
 	ZKViewportInput::installShortcuts(m_workspace);
-	if (ZKRes::applyTheme(ZKRes::ThemeMode::Dark)) 
-	{
-		setRibbonTheme(ZKRibbonTheme::RibbonThemeDark2);
-		applyFrameTheme(true);
-		setStatusText(tr("暗黑主题已启用"));
-	} else applyFrameTheme(false);
-	refreshCommandState();
+    auto* pathPlan=new QAction(tr("改线预览"),this);
+    pathPlan->setObjectName("zk.action.path_plan");
+    connect(pathPlan,&QAction::triggered,m_snap,&CadSnapController::previewPathEdit);
+	auto* batch=new QAction(tr("批量重命名"),this);
+    batch->setObjectName("zk.action.batch");
+    connect(batch,&QAction::triggered,this,&ZKMainWindow::previewRename);
+    m_chrome=new TopChromeHost(this,ribbonBar());
+    connect(m_renderViewService->scene(),&ZKRender::SceneModel::changed,this,&ZKMainWindow::syncIntent);
+    const auto forced=chromeOverride("themeMode",{"Dark","Light"});
+    QSettings prefs("AiRoad","zCloud_V2026");
+    setTheme((forced.isEmpty()?prefs.value("chrome/themeMode","Dark").toString():forced)!="Light");
+    if (!prefs.contains("mainWindow/state")) {
+        m_sideDock->hide();
+        resizeDocks({m_documentDock},{280},Qt::Horizontal);
+    }
+    refreshCommandState();
 }
 
 ZKMainWindow::~ZKMainWindow()
@@ -732,7 +741,31 @@ void ZKMainWindow::createDockWidgets()
 	m_documentPropertyTable->setMinimumHeight(80);
 	documentPanel->setStretchFactor(0, 2);
 	documentPanel->setStretchFactor(1, 1);
-	m_documentDock->setWidget(documentPanel);
+	auto* tasks=new QTreeWidget(documentPanel);
+    tasks->setObjectName("zk.agent.tasks");
+    tasks->setHeaderLabel(tr("Agent · 执行记录"));
+    tasks->setMinimumHeight(90);
+    tasks->setVisible(QSettings("AiRoad","zCloud_V2026").value("chrome/workspace",0).toInt()==3);
+    m_documentDock->setWidget(documentPanel);
+    auto* panels=new QComboBox;
+    panels->addItems({tr("属性"),tr("Agent"),tr("分屏")});
+    panels->setCurrentIndex(tasks->isHidden()?0:2);
+    auto* title=new QWidget;
+    auto* header=new QHBoxLayout(title);
+    header->setContentsMargins(4,1,4,1);
+    header->addWidget(new QLabel(tr("文档")));
+    header->addStretch();
+    header->addWidget(panels);
+    auto* closePanel=new QToolButton;
+    closePanel->setText("×");
+    header->addWidget(closePanel);
+    connect(closePanel,&QToolButton::clicked,m_documentDock,&QDockWidget::hide);
+    m_documentDock->setTitleBarWidget(title);
+    panels->setObjectName("zk.agent.mode");
+    connect(panels,&QComboBox::currentIndexChanged,this,[this,tasks](int index){
+        m_documentPropertyTable->setVisible(index!=1);
+        tasks->setVisible(index!=0);
+    });
 	addDockWidget(Qt::RightDockWidgetArea, m_documentDock);
 
 	m_sideDock = new QDockWidget(tr("侧边窗口"), this);
@@ -744,7 +777,47 @@ void ZKMainWindow::createDockWidgets()
 	sideList->addItem(tr("项目结构"));
 	sideList->addItem(tr("图层管理"));
 	sideList->addItem(tr("资源浏览"));
-	m_sideDock->setWidget(sideList);
+	sideList->addItems({tr("AI 识别结果"),tr("问题定位")});
+    auto* side=new QSplitter(Qt::Vertical);
+    side->addWidget(sideList);
+    auto* filter=new QLineEdit;
+    filter->setPlaceholderText(tr("名称 / 规范条款 / 变更批次"));
+    side->addWidget(filter);
+    auto* matches=new QListWidget;
+    side->addWidget(matches);
+    side->setStretchFactor(2,1);
+    m_sideDock->setWidget(side);
+    auto* model=m_renderViewService->scene();
+    auto rebuild=[this,model,sideList,matches,filter] {
+        if (m_isShuttingDown || !m_sideDock->isVisible()) return;
+        matches->clear();
+        const int index=sideList->currentRow();
+        for (const auto& object:model->objects()) {
+            const auto& attrs=object.attributes;
+            auto clause=attrs.value("clause").toString();
+            auto batch=attrs.value("batch").toString();
+            auto ai=attrs.value("aiResult").toString();
+            if ((index==3 && ai.isEmpty()) || (index==4 && clause.isEmpty())) continue;
+            auto text=object.name+"  "+clause+" "+batch+" "+ai;
+            if (index==1) text=QString::number(int(object.layer))+" · "+text;
+            if (!text.contains(filter->text(),Qt::CaseInsensitive)) continue;
+            auto* item=new QListWidgetItem(text.trimmed(),matches);
+            item->setData(Qt::UserRole,object.id);
+            item->setToolTip(attrs.value("limit").toString());
+        }
+    };
+    auto* delay=new QTimer(side);
+    delay->setSingleShot(true);
+    connect(delay,&QTimer::timeout,this,rebuild);
+    connect(model,&ZKRender::SceneModel::changed,side,[delay]{delay->start(180);});
+    connect(m_sideDock,&QDockWidget::visibilityChanged,this,rebuild);
+    connect(filter,&QLineEdit::textChanged,this,rebuild);
+    connect(sideList,&QListWidget::currentRowChanged,this,rebuild);
+    connect(matches,&QListWidget::itemClicked,this,[this,model](QListWidgetItem* item){
+        auto id=item->data(Qt::UserRole).toString();
+        model->select(id);
+        if (model->selectedId()==id && m_fitSelection) m_fitSelection->trigger();
+    });
 	addDockWidget(Qt::LeftDockWidgetArea, m_sideDock);
 }
 
@@ -795,7 +868,8 @@ void ZKMainWindow::resetLayoutToDefault()
 void ZKMainWindow::persistLayoutState() const
 {
 	QSettings settings(QStringLiteral("AiRoad"), QStringLiteral("zCloud_V2026"));
-	settings.setValue(QStringLiteral("mainWindow/geometry"), saveGeometry());
+	if (m_chrome) m_chrome->saveLayout();
+    settings.setValue(QStringLiteral("mainWindow/geometry"), saveGeometry());
 	settings.setValue(QStringLiteral("mainWindow/state"), saveState());
 	settings.sync();
 }
@@ -822,17 +896,17 @@ void ZKMainWindow::applyFrameTheme(bool darkMode)
 		return;
 	}
 
-	if (darkMode)
-	{
-		ribbonBar()->setWindowTitleTextColor(QColor(QStringLiteral("#e6eaf0")));
-		ribbonBar()->setWindowTitleBackgroundBrush(QBrush(QColor(QStringLiteral("#141820"))));
-	}
-	else 
-	{
-		ribbonBar()->setWindowTitleTextColor(QColor(QStringLiteral("#1f2329")));
-		ribbonBar()->setWindowTitleBackgroundBrush(QBrush(QColor(QStringLiteral("#e8edf5"))));
-	}
-	ribbonBar()->update();
+	const auto t=ChromeTokens::forMode(darkMode);
+    ribbonBar()->setWindowTitleTextColor(QColor(t.text));
+    ribbonBar()->setWindowTitleBackgroundBrush(QBrush(QColor(t.bar)));
+    m_workspace->setBackground(QBrush(QColor(t.canvas)));
+    setStyleSheet(styleSheet()+QStringLiteral(
+        "QDockWidget {background:%1;color:%2;}"
+        "QToolBar#CompactTopBar,QToolBar#IntentBar {background:%3;border:1px solid %4;spacing:0px;}"
+        "QToolBar#IntentBar QToolButton {color:%5;}"
+        "QToolBar#CompactTopBar QToolButton {padding:1px;border-radius:1px;}")
+        .arg(t.panel,t.text,t.bar,t.border,t.intent));
+    ribbonBar()->update();
 	if (windowButtonBar()) 
 	{
 		windowButtonBar()->update();
@@ -934,31 +1008,9 @@ void ZKMainWindow::setupConnections()
         setStatusText(tr("已将当前相机复制到 %1 个三维视口").arg(copied));
 	});
 
-	connect(m_actionThemeLight, &QAction::triggered, this, [this]() {
-		if (ZKRes::applyTheme(ZKRes::ThemeMode::Light)) {
-			setRibbonTheme(ZKRibbonTheme::RibbonThemeOffice2021Blue);
-			applyFrameTheme(false);
-			m_workspace->setBackground(QBrush(QColor(QStringLiteral("#eef2f8"))));
-			setStatusText(tr("已切换到明亮主题"));
-		}
-		else {
-			setStatusText(tr("明亮主题切换失败"));
-		}
-	});
-
-	connect(m_actionThemeDark, &QAction::triggered, this, [this]() {
-		const bool ok = ZKRes::applyTheme(ZKRes::ThemeMode::Dark);
-		if (ok) {
-			setRibbonTheme(ZKRibbonTheme::RibbonThemeDark2);
-			applyFrameTheme(true);
-			m_workspace->setBackground(QBrush(QColor(QStringLiteral("#171b22"))));
-			setStatusText(tr("已切换到暗黑主题"));
-		}
-		else {
-			setStatusText(tr("暗黑主题切换失败"));
-		}
-	});
-	connect(m_actionBackgroundBlack, &QAction::triggered, this, [this]() {
+	connect(m_actionThemeLight,&QAction::triggered,this,[this]{ setTheme(false); });
+    connect(m_actionThemeDark,&QAction::triggered,this,[this]{ setTheme(true); });
+    connect(m_actionBackgroundBlack, &QAction::triggered, this, [this]() {
 		applyActiveViewportBackgroundPreset(RenderBackgroundPreset::Black);
 	});
 	connect(m_actionBackgroundWhite, &QAction::triggered, this, [this]() {
@@ -1293,7 +1345,8 @@ void ZKMainWindow::syncViewportUi()
 	auto* target = currentRenderViewport();
 	m_sceneExample->setEnabled(target && m_renderViewService->scene()->objects().isEmpty());
 	auto* view = target ? qobject_cast<RenderViewWidget*>(target->widget()) : nullptr;
-	if (m_viewObserver) m_viewObserver(m_renderViewIds.value(target), view);
+	syncIntent();
+    if (m_viewObserver) m_viewObserver(m_renderViewIds.value(target), view);
     m_resetCamera->setEnabled(view != nullptr);
     m_fitScene->setEnabled(view != nullptr);
     m_previousView->setEnabled(view!=nullptr);
@@ -2009,4 +2062,99 @@ bool ZKMainWindow::saveCurrentProject(bool saveAs)
 	}
 	setStatusText(tr("已保存 %1").arg(path));
 	return true;
+}
+
+
+void ZKMainWindow::setTheme(bool dark)
+{
+    const auto forced=chromeOverride("themeMode",{"Dark","Light"});
+    if (!forced.isEmpty()) dark=forced=="Dark";
+    if (!ZKRes::applyTheme(dark?ZKRes::ThemeMode::Dark:ZKRes::ThemeMode::Light)) {
+        setStatusText(tr("主题切换失败"));
+        return;
+    }
+    setRibbonTheme(dark?ZKRibbonTheme::RibbonThemeDark2:ZKRibbonTheme::RibbonThemeOffice2021Blue);
+    applyFrameTheme(dark);
+    if (forced.isEmpty()) QSettings("AiRoad","zCloud_V2026").setValue("chrome/themeMode",dark?"Dark":"Light");
+}
+
+void ZKMainWindow::syncIntent()
+{
+    if (!m_chrome || m_isShuttingDown) return;
+    auto* sub=currentRenderViewport();
+    auto* view=sub?sub->widget():nullptr;
+    m_chrome->setViewport(view);
+    if (!view) return;
+    auto* model=m_renderViewService->scene();
+    auto it=model->objects().constFind(model->selectedId());
+    auto kind=SelectionKind::None;
+    if (it!=model->objects().cend()) {
+        kind=it->primitive==ZKRender::Primitive::Polyline?SelectionKind::Route:SelectionKind::Component;
+        auto* doc=m_projectDocuments->currentProject();
+        if (doc) {
+            const auto object=doc->scene().objects.constFind(it->id);
+            if (object!=doc->scene().objects.cend()) {
+                if (object->type=="pipe") kind=SelectionKind::Pipe;
+                if (object->type=="pier") kind=SelectionKind::Pier;
+                if (object->attributes.contains("clause")) kind=SelectionKind::Issue;
+            }
+        }
+    }
+    QPoint pos=view->mapFromGlobal(QCursor::pos());
+    if (!view->rect().contains(pos)) pos=view->rect().center();
+    m_chrome->setContextSelection(kind,QRect(pos,QSize(1,1)));
+}
+
+void ZKMainWindow::previewRename()
+{
+    QPointer<ZKApp::ZKDocument> doc=m_projectDocuments->currentProject();
+    auto* model=m_renderViewService->scene();
+    const auto ids=model->selectedIds();
+    if (!doc || ids.isEmpty()) {
+        setStatusText(tr("请先选择工程构件"));
+        return;
+    }
+    const auto prefix=QInputDialog::getText(this,tr("批量重命名"),tr("在选中构件名称前添加")).trimmed();
+    if (prefix.isEmpty() || !doc || doc!=m_projectDocuments->currentProject() || ids!=model->selectedIds()) return;
+    ZKApp::ProjectEdit plan;
+    QDialog preview(this);
+    preview.setWindowTitle(tr("待确认变更 · %1 个构件").arg(ids.size()));
+    auto* layout=new QVBoxLayout(&preview);
+    auto* diff=new QTreeWidget;
+    diff->setHeaderLabels({tr("对象 ID"),tr("原名称"),tr("新名称")});
+    layout->addWidget(diff);
+    for (const auto& id:ids) {
+        const auto it=doc->scene().objects.constFind(id);
+        if (it==doc->scene().objects.cend()) {
+            setStatusText(tr("选区包含非工程对象，已中止"));
+            return;
+        }
+        auto next=*it;
+        next.name.prepend(prefix);
+        plan.update(next);
+        auto* row=new QTreeWidgetItem(diff,{id,it->name,next.name});
+        row->setForeground(2,QColor(ChromeTokens::forMode(palette().window().color().lightness()<128).modified));
+    }
+    auto* buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+    layout->addWidget(new QLabel(tr("确认后可使用一次撤销回滚整批变更")));
+    layout->addWidget(buttons);
+    connect(buttons,&QDialogButtonBox::accepted,&preview,&QDialog::accept);
+    connect(buttons,&QDialogButtonBox::rejected,&preview,&QDialog::reject);
+    connect(doc,&ZKApp::ZKDocument::sceneChanged,&preview,&QDialog::reject);
+    preview.resize(620,360);
+    auto* tasks=m_documentDock->findChild<QTreeWidget*>("zk.agent.tasks");
+    auto* task=new QTreeWidgetItem(tasks,{tr("批量重命名 · 待确认")});
+    new QTreeWidgetItem(task,{tr("读取选区 · %1 个构件").arg(ids.size())});
+    new QTreeWidgetItem(task,{tr("校验对象 ID · 前缀 %1").arg(prefix)});
+    task->setExpanded(true);
+    if (!preview.exec() || !doc || doc!=m_projectDocuments->currentProject() || ids!=model->selectedIds()) {
+        task->setText(0,tr("批量重命名 · 已取消"));
+        return;
+    }
+    QString error;
+    const bool committed=doc->commit(plan,&error);
+    task->setText(0,committed?tr("批量重命名 · 已提交"):tr("批量重命名 · 失败"));
+    new QTreeWidgetItem(task,{committed?tr("ProjectEdit · 已提交到文档历史"):error});
+    if (!committed) QMessageBox::warning(this,tr("提交失败"),error);
+    else setStatusText(tr("已更新 %1 个构件").arg(ids.size()));
 }
