@@ -1,5 +1,6 @@
 #pragma once
 #include "CadSnap.h"
+#include "CadPrimitive_p.h"
 #include "ProjectWorkPlane_p.h"
 #include <utility>
 #include <limits>
@@ -20,7 +21,25 @@ namespace ProjectSnap
             parts.append({o.id,int(o.layer),-1,ProjectWorkPlane::local(scene,o.vertices.front()),{}});
         } else if (o.geometry==GeometryKind::Polyline) {
             // Circle chords are display samples, never snap references.
-            if (o.type=="cad.circle") continue;
+            if (o.type=="cad.circle" || o.type=="cad.arc") {
+                using K=ZKCad::SnapKind;
+                const auto c=CadInput::Primitive::read(o);
+                if (!c) continue;
+                auto add=[&](K kind,int n,ProjectPoint point) {
+                    parts.append({o.id,int(o.layer),n,ProjectWorkPlane::local(scene,point),{},false,false,kind});
+                };
+                add(K::Center,0,c->origin);
+                for (int i=0;i<4;++i) {
+                    const double a=i*CadInput::turn/4;
+                    if (c->contains(a)) add(K::Quadrant,i+1,c->at(a));
+                }
+                if (CadInput::arc(c->mode)) {
+                    add(K::Endpoint,5,c->at(c->start));
+                    add(K::Endpoint,6,c->at(c->start+c->sweep));
+                    add(K::Midpoint,7,c->at(c->start+c->sweep*.5));
+                }
+                continue;
+            }
             if (o.vertices.size()<2 || o.vertices.size()>(std::numeric_limits<int>::max)()) return false;
             const bool closed=o.vertices.front()==o.vertices.back();
             for (int i=1;i<o.vertices.size();++i) {

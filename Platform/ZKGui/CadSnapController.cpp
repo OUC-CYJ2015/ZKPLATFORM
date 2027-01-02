@@ -1,5 +1,6 @@
 #include "CadSnapController_p.h"
 #include "CadCoordinates_p.h"
+#include "CurveDetail_p.h"
 #include "CadEntryFocus_p.h"
 #include "CadShortcut_p.h"
 #include "ZKApp.h"
@@ -97,7 +98,7 @@ CadSnapController::CadSnapController(ZKMainWindow* window) : QObject(window),hos
     });
     connect(host->m_windowZoom,&QAction::triggered,this,&CadSnapController::cancelCommand);
     for (auto* action:{host->m_preview,host->m_line,host->m_polyline,
-                       host->m_rectangle,host->m_circle,host->m_threePoint})
+                       host->m_rectangle,host->m_circle,host->m_threePoint,host->m_arcThrough,host->m_arcCenter})
     connect(action,&QAction::triggered,this,[this,action](bool on) {
         cancelCommand();
         if (!on) return;
@@ -106,7 +107,9 @@ CadSnapController::CadSnapController(ZKMainWindow* window) : QObject(window),hos
         if (!owner || !owner->snapInput() || !owner->snapCamera()) { owner.clear(); return; }
         action->setChecked(true);
         currentAction=action;
-        command.begin(action==host->m_rectangle?CadInput::Mode::Rectangle:
+        command.begin(action==host->m_arcThrough?CadInput::Mode::ArcThrough:
+                      action==host->m_arcCenter?CadInput::Mode::ArcCenter:
+                      action==host->m_rectangle?CadInput::Mode::Rectangle:
                       action==host->m_circle?CadInput::Mode::Circle:
                       action==host->m_threePoint?CadInput::Mode::ThreePoint:
                       action==host->m_line?CadInput::Mode::Line:
@@ -115,7 +118,7 @@ CadSnapController::CadSnapController(ZKMainWindow* window) : QObject(window),hos
         readout->show();
         syncControls();
         owner->snapInput()->requestActivate();
-        host->setStatusText(action->text()+(action==host->m_circle?tr(" · 指定圆心"):tr(" · 指定起点，Esc 取消")));
+        host->setStatusText(action->text()+(action==host->m_circle || action==host->m_arcCenter?tr(" · 指定圆心"):tr(" · 指定起点，Esc 取消")));
         lastGlobal=QCursor::pos();
         cameraWatch.start(25);
     });
@@ -336,7 +339,7 @@ void CadSnapController::configure()
     buttons.button(QDialogButtonBox::Cancel)->setText(tr("取消"));
     unsigned selected=kinds;
     unsigned bit=1;
-    for (const auto& name:{tr("独立点"),tr("端点"),tr("中点"),tr("交点")}) {
+    for (const auto& name:{tr("独立点"),tr("端点"),tr("中点"),tr("交点"),tr("圆心"),tr("象限点")}) {
         auto* box=new QCheckBox(name,&dialog);
         box->setObjectName(QString("zk.snap.kind.%1").arg(bit));
         box->setChecked(kinds & bit);
@@ -592,7 +595,7 @@ void CadSnapController::acceptPoint(const CadInput::Point& p)
     if (!surface) return;
     if (!command.accept(p)) {
         entry->selectAll();
-        host->setStatusText(command.primitive()?tr("请在同一高度指定有效点，矩形宽高须非零，三点圆不能共线"):tr("请指定不同的终点"));
+        host->setStatusText(command.primitive()?tr("请在同一高度指定有效点，矩形宽高须非零，三点不能共线，弧须有有效扫角"):tr("请指定不同的终点"));
         return;
     }
     entry->clear();
@@ -608,6 +611,10 @@ void CadSnapController::acceptPoint(const CadInput::Point& p)
         drawPath({});
         host->setStatusText(command.mode()==CadInput::Mode::Rectangle?tr("指定对角点或输入 @宽,高"):
             command.mode()==CadInput::Mode::Circle?tr("指定圆周点或输入半径"):
+            command.mode()==CadInput::Mode::ArcCenter?
+                (command.vertices().size()==1?tr("指定弧起点"):tr("指定终点方向（逆时针）")):
+            command.mode()==CadInput::Mode::ArcThrough?
+                (command.vertices().size()==1?tr("指定弧上经过点"):tr("指定弧终点")):
             command.vertices().size()==1?tr("指定第二点"):tr("指定第三点"));
     } else if (command.mode()==CadInput::Mode::Polyline) {
         drawPath({});
@@ -709,7 +716,11 @@ void CadSnapController::drawPath(std::optional<QPointF> cursor,const CadInput::P
         if (auto shape=CadInput::Primitive::solve(command.mode(),points)) {
             fixed.clear();
             std::optional<QPointF> previous;
-            for (auto vertex:shape->outline()) {
+            const auto center=ProjectWorkPlane::local(doc->scene(),shape->origin);
+            const auto vp=camera->getViewport();
+            const int resolution=ZKRender::curveResolution(matrix,vp.width,vp.height,
+                {center.x,center.y,center.z},shape->radius);
+            for (auto vertex:shape->outline(resolution)) {
                 const auto next=project({vertex,{},{}});
                 if (previous && next) fixed.append(QLineF(*previous,*next));
                 previous=next;

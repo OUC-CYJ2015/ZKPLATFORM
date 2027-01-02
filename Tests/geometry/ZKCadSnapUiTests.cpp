@@ -41,7 +41,8 @@ int main(int argc,char** argv)
     CHECK(marker.flags().testFlag(Qt::WindowTransparentForInput));
     int serial=0;
     for (auto kind:{ZKCad::SnapKind::Point,ZKCad::SnapKind::Endpoint,
-                    ZKCad::SnapKind::Midpoint,ZKCad::SnapKind::Intersection}) {
+                    ZKCad::SnapKind::Midpoint,ZKCad::SnapKind::Intersection,
+                    ZKCad::SnapKind::Center,ZKCad::SnapKind::Quadrant}) {
         ZKCad::SnapCandidate hit{};
         hit.kind=kind;
         hit.id=o.id;

@@ -158,7 +158,7 @@ struct RenderViewWidget::Impl
     bool selecting = false;
     ZKRender::SelectionFilter filter;
     QPointer<ZKRender::DragOutline> selectionOutline;
-    QTimer preview, focusLoss;
+    QTimer preview, focusLoss, curveWatch;
     QElapsedTimer pressAge;
     Qt::KeyboardModifiers pressModifiers{};
     quint64 pressRevision = 0;
@@ -311,7 +311,23 @@ void RenderViewWidget::bindScene(ZKRender::SceneModel* scene)
         d.selectionOutline->display(area.toAlignedRect(),reverse,hits);
     });
     m_impl->input->installEventFilter(this);
+    connect(&m_impl->curveWatch,&QTimer::timeout,this,
+            [this,last=vsg::dmat4{},width=0.f,height=0.f]() mutable {
+        auto& d=*m_impl;
+        if (!d.scene || !isVisible() || !isReady() || d.pending || d.selecting) return;
+        const auto* camera=d.pipeline.camera();
+        const auto matrix=camera->projectionMatrix->transform()*camera->viewMatrix->transform();
+        const auto vp=camera->getViewport();
+        if (last==matrix && width==vp.width && height==vp.height) return;
+        if (d.pipeline.syncScene(*d.scene,true)) {
+            last=matrix;
+            width=vp.width;
+            height=vp.height;
+        }
+    });
     auto schedule = [this] {
+        if (m_impl->scene && !m_impl->scene->grid().curves.isEmpty()) m_impl->curveWatch.start(80);
+        else m_impl->curveWatch.stop();
         cancelPendingSelection();
         if (m_impl->pending) return;
         m_impl->pending = true;

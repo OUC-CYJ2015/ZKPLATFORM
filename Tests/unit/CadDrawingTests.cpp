@@ -64,11 +64,11 @@ int main(int argc,char** argv)
     }
     std::puts("CAD backend completed=100 cancelled=100 undo/redo=100");
     using CadInput::Mode;
-    for (auto kind:{Mode::Rectangle,Mode::Circle,Mode::ThreePoint}) {
+    for (auto kind:{Mode::Rectangle,Mode::Circle,Mode::ThreePoint,Mode::ArcThrough,Mode::ArcCenter}) {
         cmd.begin(kind);
         CHECK(cmd.accept({{0,0,3}}));
         CHECK(cmd.accept({{4,3,3}}));
-        if (kind==Mode::ThreePoint) CHECK(cmd.accept({{4,0,3}}));
+        if (CadInput::needsThree(kind)) CHECK(cmd.accept({{4,0,3}}));
         const auto shape=cmd.object();
         CHECK(shape && shape->attributes.contains("cad"));
         ZKApp::ProjectEdit edit;
@@ -77,7 +77,7 @@ int main(int argc,char** argv)
         CHECK(doc->scene().objects.value(shape->id)==*shape);
     }
     const auto expected=doc->scene().objects;
-    CHECK(expected.size()==6);
+    CHECK(expected.size()==8);
     for (auto format:{ZKApp::ProjectFormat::JsonV1,ZKApp::ProjectFormat::IndexedV2}) {
         auto file=dir.filePath(QString::number(int(format))+".zkproj");
         CHECK(service.saveProjectAs(file,format));

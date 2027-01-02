@@ -21,7 +21,7 @@ public:
     void begin(Mode mode) { cancel(); kind=mode; state=Phase::First; }
     Phase phase() const override { return state; }
     Mode mode() const { return kind; }
-    bool primitive() const { return kind==Mode::Rectangle || kind==Mode::Circle || kind==Mode::ThreePoint; }
+    bool primitive() const { return kind==Mode::Rectangle || kind==Mode::Circle || needsThree(kind); }
     void cancel() override { state=Phase::Idle; points.clear(); }
     bool accept(const Point& p) override {
         if (state!=Phase::First && state!=Phase::Next) return false;
@@ -33,7 +33,7 @@ public:
             if (!std::isfinite(length)||length<=1e-9) return false;
         }
         points.append(p);
-        const bool done=kind!=Mode::Polyline && points.size()==(kind==Mode::ThreePoint?3:2);
+        const bool done=kind!=Mode::Polyline && points.size()==(needsThree(kind)?3:2);
         if (primitive() && (std::abs(w.z-points.front().world.z)>1e-9 ||
                             (done && !Primitive::solve(kind,points)))) {
             points.removeLast();

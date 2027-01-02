@@ -33,6 +33,7 @@ struct SceneBatch
 {
     vsg::ref_ptr<vsg::StateGroup> node;
     std::map<uint32_t, QString> ends;
+    QHash<QString,SceneObject> curveGeometry;
     vsg::ref_ptr<vsg::Group> graph;
     std::shared_ptr<InstanceSet> instances;
     std::shared_ptr<ObjectIndex> index;
@@ -80,6 +81,8 @@ struct ChunkScene
     qsizetype highlightCount=0, fullTintBlocks=0, cachedTintBlocks=0, rebuiltTintBlocks=0;
     quint64 tintBytes=0;
     QMap<SceneGrid::Key,Entry> blocks;
+    using CurveLevels=QMap<SceneGrid::Key,QMap<QString,int>>;
+    CurveLevels levels;
     vsg::ref_ptr<vsg::Group> root;
     vsg::ref_ptr<vsg::Group> highlight;
     quint64 highlightDraws=0, highlightVertices=0;
@@ -107,7 +110,7 @@ struct ChunkScene
     int rebuilt = 0;
     int reused = 0;
     using Prepare = std::function<bool(vsg::ref_ptr<vsg::Group>)>;
-    bool sync(const SceneModel& model, const SceneLayers& layers, const Prepare& prepare = {});
+    bool sync(const SceneModel& model, const SceneLayers& layers, const Prepare& prepare = {}, const CurveLevels& detail = {});
     QStringList selectVolume(const SceneModel& model, const SceneLayers& layers,
         const SelectionFilter& filter, const vsg::dmat4& matrix, QRectF area, QSize size,
         bool crossing, bool point, bool reverse, qsizetype* count = nullptr) const;

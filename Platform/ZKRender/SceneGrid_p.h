@@ -15,6 +15,7 @@ struct SceneGrid
     };
     QMap<Key,Cell> cells;
     QHash<QString,Key> locations;
+    QSet<QString> curves;
     double step = 1.0;
     // Complement representation only while the object universe is unchanged.
     QString changedSelectionId;
@@ -24,6 +25,7 @@ struct SceneGrid
     void reset(const SceneModel::Objects& objects, quint64 version)
     {
         cells.clear();
+        curves.clear();
         locations.clear();
         if (objects.isEmpty()) return;
         auto lo = objects.first().vertices.front(), hi = lo;
@@ -39,6 +41,7 @@ struct SceneGrid
 
     void erase(const QString& id, quint64 version)
     {
+        curves.remove(id);
         auto loc = locations.find(id);
         if (loc==locations.end()) return;
         auto cell = cells.find(loc.value());
@@ -51,6 +54,7 @@ struct SceneGrid
     void put(const SceneObject& o, quint64 version)
     {
         erase(o.id,version);
+        if (o.primitive==Primitive::Polyline && o.attributes.contains("_zkCurve")) curves.insert(o.id);
         const auto p = o.vertices.front();
         const Key key{o.layer,std::floor(p.x()/step),std::floor(p.y()/step)};
         locations.insert(o.id,key);

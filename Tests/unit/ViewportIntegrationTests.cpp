@@ -101,7 +101,7 @@ int main(int argc, char** argv)
     CHECK(!white->isEnabled());
     if (app.arguments().contains("--cad-lifecycle")) {
         CHECK(frame.findChild<QObject*>("zk.ribbon.cad"));
-        for (auto name:{"cad_line","cad_polyline","cad_rectangle","cad_circle","cad_threepoint","cad_preview","snap_toggle","snap_settings",
+        for (auto name:{"cad_line","cad_polyline","cad_arcthrough","cad_arccenter","cad_rectangle","cad_circle","cad_threepoint","cad_preview","snap_toggle","snap_settings",
                        "cad_ortho","cad_cancel","cad_back","cad_finish"}) {
             auto* action=frame.findChild<QAction*>(QStringLiteral("zk.action.")+name);
             CHECK(action && !action->isEnabled() && !action->icon().isNull());
@@ -370,13 +370,16 @@ int main(int argc, char** argv)
                     field->setText(text);
                     field->returnPressed();
                 };
-                for (auto name:{"cad_rectangle","cad_circle","cad_threepoint"}) {
+                for (auto name:{"cad_arcthrough","cad_arccenter","cad_rectangle","cad_circle","cad_threepoint"}) {
                     auto* tool=frame.findChild<QAction*>(QStringLiteral("zk.action.")+name);
                     CHECK(tool && tool->isEnabled());
                     tool->trigger();
                     submit("0,0,0");
                     CHECK(tool->isChecked());
-                    if (tool->objectName().endsWith("threepoint")) {
+                    if (tool->objectName().endsWith("arccenter")) {
+                        submit("2,0");
+                        submit("0,3");
+                    } else if (tool->objectName().endsWith("threepoint") || tool->objectName().endsWith("arcthrough")) {
                         submit("2,0");
                         submit("3,0");
                         CHECK(tool->isChecked() && field->hasSelectedText());

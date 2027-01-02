@@ -68,6 +68,6 @@ private:
     QElapsedTimer start;
     QPointF pos;
     QJsonObject state;
-    unsigned kinds=15;
+    unsigned kinds=63;
     int radius=10;
 };

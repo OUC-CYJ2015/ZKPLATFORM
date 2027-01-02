@@ -322,7 +322,8 @@ using OrderedObjects = std::vector<const SceneObject*>;
 
 static SceneBatch buildRange(const SceneModel& model, const SceneLayers& layers,
                              const vsg::StateGroup* previous, const QSet<QString>* subset, bool tint,
-                             InstanceLibrary* library = nullptr, const OrderedObjects* ordered = nullptr)
+                             InstanceLibrary* library = nullptr, const OrderedObjects* ordered = nullptr,
+                             const QHash<QString,int>* levels = nullptr)
 {
     SceneBatch result;
     result.revision = model.revision();
@@ -352,7 +353,29 @@ static SceneBatch buildRange(const SceneModel& model, const SceneLayers& layers,
             groups[o.primitive].push_back(&o);
             return;
         }
-        mesh.append(o,tint && (subset || selected.contains(o.id)));
+        const bool highlighted=tint && (subset || selected.contains(o.id));
+        const int n=levels && o.primitive==Primitive::Polyline ? levels->value(o.id) : 0;
+        if (n) {
+            auto curve=o;
+            const auto v=o.attributes.value("_zkCurve").toList();
+            curve.vertices.clear();
+            const double sweep=v[5].toDouble();
+            const int count=std::max(2,int(std::ceil(n*std::abs(sweep)/6.283185307179586)));
+            for (int i=0;i<=count;++i) {
+                const double t=v[4].toDouble()+sweep*i/count;
+                const QVector3D point(float(v[0].toDouble()+v[3].toDouble()*std::cos(t)),
+                                      float(v[1].toDouble()+v[3].toDouble()*std::sin(t)),float(v[2].toDouble()));
+                if (curve.vertices.isEmpty() || point!=curve.vertices.back()) curve.vertices.append(point);
+            }
+            if (curve.vertices.size()>1) {
+                curve.vertices.first()=o.vertices.first();
+                curve.vertices.last()=o.vertices.last();
+            }
+            if (curve.vertices.size()>1) {
+                mesh.append(curve,highlighted);
+                if (!tint) result.curveGeometry.insert(curve.id,curve);
+            } else mesh.append(o,highlighted);
+        } else mesh.append(o,highlighted);
         if (mesh.positions.size() > UINT32_MAX) throw vsg::Exception{"Scene vertex limit exceeded"};
         result.ends.emplace(static_cast<uint32_t>(mesh.positions.size()), o.id);
     };
@@ -686,16 +709,18 @@ QStringList ChunkScene::selectVolume(const SceneModel& model,const SceneLayers& 
             const auto it=model.objects().constFind(*range.id);
             if (it==model.objects().cend() || !it->visible || !visible(it->layer) ||
                 !model.layerVisible(it->layer) || !filter.accepts(*it)) return;
+            const auto proxy=batch->curveGeometry.constFind(it->id);
+            const auto& displayed=proxy==batch->curveGeometry.cend()?*it:*proxy;
             if (point) {
                 double depth=2;
-                visitTriangles(*it,[&](const QVector3D& a,const QVector3D& b,const QVector3D& c) {
+                visitTriangles(displayed,[&](const QVector3D& a,const QVector3D& b,const QVector3D& c) {
                     volume.intersects(project(a),project(b),project(c),&depth,reverse);
                 });
                 if (depth<best || (depth==best && depth<2 && it->id<nearest)) {
                     best=depth;
                     nearest=it->id;
                 }
-            } else if (volume.matches(*it,crossing,project)) {
+            } else if (volume.matches(displayed,crossing,project)) {
                 if (count) ++*count;
                 else ids.append(it->id);
             }
@@ -808,9 +833,13 @@ static GeometryStats tintStats(const SceneBatch& batch)
     return stats;
 }
 
-bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const Prepare& prepare)
+bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const Prepare& prepare,const CurveLevels& detail)
 {
     ChunkScene next;
+    next.levels=detail;
+    QHash<QString,int> resolutions;
+    for (const auto& group:detail)
+        for (auto it=group.cbegin();it!=group.cend();++it) resolutions.insert(it.key(),it.value());
     next.pool = pool;
     if (pool) {
         if (pool->owner && pool->owner!=&model) return false;
@@ -853,12 +882,12 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
         auto layer = std::get<0>(it.key());
         if (!layers.visible(layer) || !model.layerVisible(layer)) continue;
         const auto old = blocks.constFind(it.key());
-        if (compatible && old!=blocks.cend() && old->version==it->version) {
+        if (compatible && old!=blocks.cend() && old->version==it->version && levels.value(it.key())==detail.value(it.key())) {
             next.blocks.insert(it.key(),*old);
             ++next.reused;
             continue;
         }
-        if (pool && instancing) {
+        if (pool && instancing && !detail.contains(it.key())) {
             auto found = pool->records.find(it.key());
             if (found!=pool->records.end() && found->second.version==it->version) {
                 if (auto shared = found->second.batch.lock()) {
@@ -872,7 +901,7 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
             }
         }
         auto batch = std::make_shared<SceneBatch>(buildRange(model,layers,pipeline.get(),&it->ids,false,next.library.get(),
-            ordered.empty() ? nullptr : &ordered.at(it.key())));
+            ordered.empty() ? nullptr : &ordered.at(it.key()),&resolutions));
         batch->index = std::make_shared<ObjectIndex>(*batch);
         if (batch->graph) uploads->addChild(batch->graph);
         if (batch->instances && batch->instances->coarse) {
@@ -985,7 +1014,7 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
                     part.bounds=batch.exactBounds;
                     part.stats=tintStats(batch);
                 } else {
-                    const auto subset=buildRange(model,layers,pipeline.get(),&ids,true,next.library.get());
+                    const auto subset=buildRange(model,layers,pipeline.get(),&ids,true,next.library.get(),nullptr,&resolutions);
                     part.graph=subset.graph;
                     part.bounds=subset.exactBounds;
                     part.stats=tintStats(subset);
@@ -1043,7 +1072,7 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
             } else {
                 stage.start();
                 const auto tint=buildRange(model,layers,pipeline.get(),&next.selectedIds,
-                                           true,next.library.get(),&picked);
+                                           true,next.library.get(),&picked,&resolutions);
                 next.tintBuildMs=stage.nsecsElapsed()/1.e6;
                 next.highlight=tint.graph;
                 next.tintBytes=tintStats(tint).payload();
@@ -1090,7 +1119,7 @@ bool ChunkScene::sync(const SceneModel& model, const SceneLayers& layers, const 
     if (pool && instancing) {
         pool->shapes = next.library->shapes;
         for (auto it=next.blocks.cbegin();it!=next.blocks.cend();++it)
-            if (next.changed.contains(it->batch.get()))
+            if (!detail.contains(it.key()) && next.changed.contains(it->batch.get()))
                 pool->records.insert_or_assign(it.key(),GeometryPool::Record{it->version,it->batch});
         for (auto it=pool->records.begin();it!=pool->records.end();) {
             if (it->second.batch.expired() || !grid.cells.contains(it->first)) it=pool->records.erase(it);

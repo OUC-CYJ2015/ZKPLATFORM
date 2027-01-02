@@ -1,5 +1,6 @@
 #pragma once
 #include "ProjectScene.h"
+#include "CadPrimitive_p.h"
 #include "SceneModel.h"
 
 namespace ProjectSceneAdapter
@@ -29,6 +30,13 @@ inline bool present(const ZKApp::ProjectScene& scene, ZKRender::SceneModel& mode
         item.visible = o.visible;
         item.color = QColor(o.color);
         item.attributes = o.attributes.toVariantMap();
+        item.attributes.remove("_zkCurve");
+        if (o.type=="cad.arc" || o.type=="cad.circle") {
+            if (auto c=CadInput::Primitive::read(o)) {
+                auto p=scene.local(c->origin);
+                item.attributes.insert("_zkCurve",QVariantList{p.x,p.y,p.z,c->radius,c->start,c->sweep});
+            }
+        }
         item.indices = o.indices;
         item.radius = float(o.radius);
         item.size = QVector3D(float(o.size.x),float(o.size.y),float(o.size.z));

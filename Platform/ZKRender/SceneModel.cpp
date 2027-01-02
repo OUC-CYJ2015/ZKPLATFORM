@@ -16,7 +16,8 @@ bool sameGeometry(const SceneObject& a, const SceneObject& b)
 {
     return a.rotation==b.rotation && a.layer==b.layer && a.visible==b.visible && a.color==b.color &&
            a.primitive==b.primitive && a.vertices==b.vertices && a.indices==b.indices &&
-           a.size==b.size && a.radius==b.radius;
+           a.size==b.size && a.radius==b.radius &&
+           (a.primitive!=Primitive::Polyline || a.attributes.value("_zkCurve")==b.attributes.value("_zkCurve"));
 }
 
 bool valid(const SceneObject& o)
