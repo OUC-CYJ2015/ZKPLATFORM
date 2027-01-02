@@ -119,12 +119,6 @@ ZKMainWindow::ZKMainWindow(QWidget* parent)
 	setupRibbonUi();
 	setupConnections();
 	ZKViewportInput::installShortcuts(m_workspace);
-    auto* pathPlan=new QAction(tr("改线预览"),this);
-    pathPlan->setObjectName("zk.action.path_plan");
-    connect(pathPlan,&QAction::triggered,m_snap,&CadSnapController::previewPathEdit);
-	auto* batch=new QAction(tr("批量重命名"),this);
-    batch->setObjectName("zk.action.batch");
-    connect(batch,&QAction::triggered,this,&ZKMainWindow::previewRename);
     m_chrome=new TopChromeHost(this,ribbonBar());
     connect(m_renderViewService->scene(),&ZKRender::SceneModel::changed,this,&ZKMainWindow::syncIntent);
     const auto forced=chromeOverride("themeMode",{"Dark","Light"});
@@ -181,18 +175,20 @@ void ZKMainWindow::setupRibbonFilePage()
 	pageFile->setObjectName(QStringLiteral("zk.ribbon.file"));
 
 	ZKRibbonPanel* panelProject = pageFile->addPanel(tr("工程"));
-	panelProject->setObjectName(QStringLiteral("zk.ribbon.file.project"));
+	auto* history=pageFile->addPanel(tr("编辑历史"));
+    history->setObjectName("zk.file.history");
+    auto* session=pageFile->addPanel(tr("关闭"));
+    session->setObjectName("zk.file.session");
 	panelProject->setObjectName(QStringLiteral("zk.file.project"));
 
 	m_actionNew = new QAction(tr("新建工程"), this);
 	m_actionNew->setObjectName(QStringLiteral("zk.action.new_project"));
 	panelProject->addLargeAction(m_actionNew);
-	auto action = [this,panelProject](QString title, QString key, QKeySequence shortcut) {
+	auto action = [this](QString title, QString key, QKeySequence shortcut) {
 		auto* a = new QAction(title,this);
 		a->setObjectName("zk.action." + key);
 		a->setShortcut(shortcut);
 		addAction(a);
-		panelProject->addLargeAction(a);
 		return a;
 	};
 	auto* open = action(tr("打开工程"),"open_project",QKeySequence::Open);
@@ -200,7 +196,10 @@ void ZKMainWindow::setupRibbonFilePage()
 	m_saveAs = action(tr("另存为"),"save_as",QKeySequence::SaveAs);
 	m_undo = action(tr("撤销"),"undo",QKeySequence::Undo);
 	m_redo = action(tr("恢复"),"redo",QKeySequence::Redo);
-	connect(open,&QAction::triggered,this,[this] {
+	for (auto* fileAction:{open,m_save,m_saveAs}) panelProject->addLargeAction(fileAction);
+    history->addSmallAction(m_undo);
+    history->addSmallAction(m_redo);
+    connect(open,&QAction::triggered,this,[this] {
 		const auto path = QFileDialog::getOpenFileName(this,tr("打开工程"),{},tr("工程文件 (*.zkproj)"));
 		if (path.isEmpty() || !confirmProjectChange()) return;
 		QString error;
@@ -213,11 +212,11 @@ void ZKMainWindow::setupRibbonFilePage()
 
 	m_actionClose = new QAction(tr("关闭工程"), this);
 	m_actionClose->setObjectName(QStringLiteral("zk.action.close_project"));
-	panelProject->addLargeAction(m_actionClose);
+	session->addSmallAction(m_actionClose);
 
 	m_actionExit = new QAction(tr("退出"), this);
 	m_actionExit->setObjectName(QStringLiteral("zk.action.exit"));
-	panelProject->addLargeAction(m_actionExit);
+	session->addSmallAction(m_actionExit);
 }
 
 void ZKMainWindow::setupRibbonViewPage()
@@ -242,22 +241,22 @@ void ZKMainWindow::setupRibbonViewPage()
 	m_sceneExample = new QAction(tr("加载示例场景"), this);
 	m_sceneExample->setObjectName(QStringLiteral("zk.action.scene_example"));
 	m_sceneExample->setEnabled(false);
-	panelViewport->addLargeAction(m_sceneExample);
+	panelViewport->addSmallAction(m_sceneExample);
 
 	m_actionCloseViewport = new QAction(tr("关闭当前视口"), this);
 	m_actionCloseViewport->setObjectName(QStringLiteral("zk.action.close_viewport"));
-	panelViewport->addLargeAction(m_actionCloseViewport);
+	panelViewport->addSmallAction(m_actionCloseViewport);
 
 	ZKRibbonPanel* panelLayout = pageView->addPanel(tr("布局"));
 	panelLayout->setObjectName(QStringLiteral("zk.view.layout"));
 
 	m_actionTileViewports = new QAction(tr("平铺视口"), this);
 	m_actionTileViewports->setObjectName(QStringLiteral("zk.action.tile_viewports"));
-	panelLayout->addLargeAction(m_actionTileViewports);
+	panelLayout->addSmallAction(m_actionTileViewports);
 
 	m_actionCascadeViewports = new QAction(tr("层叠视口"), this);
 	m_actionCascadeViewports->setObjectName(QStringLiteral("zk.action.cascade_viewports"));
-	panelLayout->addLargeAction(m_actionCascadeViewports);
+	panelLayout->addSmallAction(m_actionCascadeViewports);
 
 	m_actionSyncCamera = new QAction(tr("同步视图"), this);
 	m_actionSyncCamera->setObjectName(QStringLiteral("zk.action.sync_camera"));
@@ -312,6 +311,17 @@ void ZKMainWindow::setupRibbonViewPage()
     auto* cad=ribbonBar()->addCategoryPage(tr("绘图"));
     cad->setObjectName("zk.ribbon.cad");
     auto* drawing=cad->addPanel(tr("基本绘图"));
+    auto* edit=cad->addPanel(tr("修改"));
+    edit->setObjectName("zk.cad.modify");
+    auto* pathPlan=new QAction(tr("改线预览"),this);
+    pathPlan->setObjectName("zk.action.path_plan");
+    connect(pathPlan,&QAction::triggered,this,[this]{ if (m_snap) m_snap->previewPathEdit(); });
+    auto* batch=new QAction(tr("批量重命名"),this);
+    batch->setObjectName("zk.action.batch");
+    connect(batch,&QAction::triggered,this,&ZKMainWindow::previewRename);
+    edit->addLargeAction(pathPlan);
+    edit->addSmallAction(batch);
+    edit->addSmallAction(m_selectionFilter);
     auto* aids=cad->addPanel(tr("绘图辅助"));
     auto* controls=cad->addPanel(tr("命令控制"));
     auto* measure=cad->addPanel(tr("测量预览"));
@@ -320,7 +330,6 @@ void ZKMainWindow::setupRibbonViewPage()
     controls->setObjectName("zk.cad.controls");
     measure->setObjectName("zk.cad.measure");
     aids->addLargeAction(m_snapToggle);
-    aids->addLargeAction(m_snapSettings);
     measure->addLargeAction(m_preview);
     m_cadFinish=new QAction(tr("完成"),this);
     m_cadBack=new QAction(tr("回退"),this);
@@ -338,7 +347,8 @@ void ZKMainWindow::setupRibbonViewPage()
     m_ortho->setShortcut(QKeySequence(Qt::Key_F8));
     m_ortho->setAutoRepeat(false);
     addAction(m_ortho);
-    aids->addLargeAction(m_ortho);
+    aids->addSmallAction(m_ortho);
+    aids->addSmallAction(m_snapSettings);
     m_line=new QAction(tr("直线"),this);
     m_rectangle=new QAction(tr("矩形"),this);
     m_rectangle->setObjectName("zk.action.cad_rectangle");
@@ -353,11 +363,16 @@ void ZKMainWindow::setupRibbonViewPage()
     m_polyline=new QAction(tr("连续线"),this);
     m_line->setObjectName("zk.action.cad_line");
     m_polyline->setObjectName("zk.action.cad_polyline");
-    for (auto* action:{m_line,m_polyline,m_rectangle,m_circle,m_threePoint,m_arcThrough,m_arcCenter}) {
+    for (auto* action:{m_line,m_polyline,m_circle,m_arcThrough,m_rectangle,m_threePoint,m_arcCenter}) {
         action->setCheckable(true);
         if (action==m_threePoint || action==m_arcCenter) drawing->addSmallAction(action);
         else drawing->addLargeAction(action);
     }
+
+    auto* locate=cad->addPanel(tr("视图定位"));
+    locate->setObjectName("zk.cad.locate");
+    locate->addSmallAction(m_windowZoom);
+    locate->addSmallAction(m_fitSelection);
 
     m_resetCamera = new QAction(tr("视图复位"), this);
     m_resetCamera->setObjectName(QStringLiteral("zk.action.reset_camera"));
@@ -373,26 +388,35 @@ void ZKMainWindow::setupRibbonViewPage()
 
 	m_actionThemeLight = new QAction(tr("明亮主题"), this);
 	m_actionThemeLight->setObjectName(QStringLiteral("zk.action.theme_light"));
-	panelTheme->addLargeAction(m_actionThemeLight);
+	auto* themes=new QActionGroup(this);
+    themes->setExclusive(true);
+    m_actionThemeLight->setCheckable(true);
+    themes->addAction(m_actionThemeLight);
+    panelTheme->addLargeAction(m_actionThemeLight);
 
 	m_actionThemeDark = new QAction(tr("暗黑主题"), this);
 	m_actionThemeDark->setObjectName(QStringLiteral("zk.action.theme_dark"));
-	panelTheme->addLargeAction(m_actionThemeDark);
+	m_actionThemeDark->setCheckable(true);
+    themes->addAction(m_actionThemeDark);
+    panelTheme->addLargeAction(m_actionThemeDark);
 
-	m_actionBackgroundBlack = new QAction(tr("视口背景-黑色"), this);
+	auto* backgrounds=new QMenu(tr("视口背景"),this);
+    backgrounds->setObjectName("zk.menu.backgrounds");
+    panelTheme->addLargeMenu(backgrounds);
+    m_actionBackgroundBlack = new QAction(tr("视口背景-黑色"), this);
 	m_actionBackgroundBlack->setObjectName(QStringLiteral("zk.action.viewport_bg_black"));
 	m_actionBackgroundBlack->setCheckable(true);
-	panelTheme->addSmallAction(m_actionBackgroundBlack);
+	backgrounds->addAction(m_actionBackgroundBlack);
 
 	m_actionBackgroundWhite = new QAction(tr("视口背景-白色"), this);
 	m_actionBackgroundWhite->setObjectName(QStringLiteral("zk.action.viewport_bg_white"));
 	m_actionBackgroundWhite->setCheckable(true);
-	panelTheme->addSmallAction(m_actionBackgroundWhite);
+	backgrounds->addAction(m_actionBackgroundWhite);
 
 	m_actionBackgroundDeepBlueGray = new QAction(tr("视口背景-深蓝灰"), this);
 	m_actionBackgroundDeepBlueGray->setObjectName(QStringLiteral("zk.action.viewport_bg_deep_blue_gray"));
 	m_actionBackgroundDeepBlueGray->setCheckable(true);
-	panelTheme->addSmallAction(m_actionBackgroundDeepBlueGray);
+	backgrounds->addAction(m_actionBackgroundDeepBlueGray);
 
 	m_viewportBackgroundGroup = new QActionGroup(this);
 	m_viewportBackgroundGroup->setExclusive(true);
@@ -413,29 +437,32 @@ void ZKMainWindow::setupRibbonViewPage()
 	m_actionCloudToggle->setCheckable(true);
 	m_actionCloudToggle->setChecked(true);
 	panelSky->addSmallAction(m_actionCloudToggle);
-	m_actionQualityAuto = new QAction(tr("自动"),this);
+	auto* quality=new QMenu(tr("渲染质量"),this);
+    quality->setObjectName("zk.menu.quality");
+    panelSky->addLargeMenu(quality);
+    m_actionQualityAuto = new QAction(tr("自动"),this);
     m_actionQualityAuto->setObjectName("zk.action.quality_auto");
     m_actionQualityAuto->setCheckable(true);
-    panelSky->addSmallAction(m_actionQualityAuto);
+    quality->addAction(m_actionQualityAuto);
     m_actionQualityPerformance = new QAction(tr("低"), this);
 	m_actionQualityPerformance->setObjectName(QStringLiteral("zk.action.quality_performance"));
 	m_actionQualityPerformance->setCheckable(true);
-	panelSky->addSmallAction(m_actionQualityPerformance);
+	quality->addAction(m_actionQualityPerformance);
 	m_actionQualityBalanced = new QAction(tr("中"), this);
 	m_actionQualityBalanced->setObjectName(QStringLiteral("zk.action.quality_balanced"));
 	m_actionQualityBalanced->setCheckable(true);
-	panelSky->addSmallAction(m_actionQualityBalanced);
+	quality->addAction(m_actionQualityBalanced);
 	m_actionQualityQuality = new QAction(tr("高"), this);
 	m_actionQualityQuality->setObjectName(QStringLiteral("zk.action.quality_quality"));
 	m_actionQualityQuality->setCheckable(true);
-	panelSky->addSmallAction(m_actionQualityQuality);
+	quality->addAction(m_actionQualityQuality);
 	m_actionQualityUltra = new QAction(tr("超高"),this);
     m_actionQualityUltra->setObjectName("zk.action.quality_ultra");
     m_actionQualityUltra->setCheckable(true);
-    panelSky->addSmallAction(m_actionQualityUltra);
+    quality->addAction(m_actionQualityUltra);
     m_actionGraphicsSettings = new QAction(tr("显卡设置"),this);
     m_actionGraphicsSettings->setObjectName("zk.action.graphics_settings");
-    panelSky->addSmallAction(m_actionGraphicsSettings);
+    panelSky->addLargeAction(m_actionGraphicsSettings);
     connect(m_actionGraphicsSettings,&QAction::triggered,this,[this] {
         QDialog dialog(this);
         dialog.setWindowTitle(tr("图形设备与启动质量"));
@@ -583,7 +610,7 @@ void ZKMainWindow::retranslateUi()
 	if (auto* pageFile = findChild<ZKRibbonCategory*>(QStringLiteral("zk.ribbon.file"))) {
 		pageFile->setCategoryName(tr("文件"));
 	}
-	if (auto* panelProject = findChild<ZKRibbonPanel*>(QStringLiteral("zk.ribbon.file.project"))) {
+	if (auto* panelProject = findChild<ZKRibbonPanel*>(QStringLiteral("zk.file.project"))) {
 		panelProject->setPanelName(tr("工程"));
 	}
 	if (auto* pageView = findChild<ZKRibbonCategory*>(QStringLiteral("zk.ribbon.view"))) {
@@ -602,7 +629,15 @@ void ZKMainWindow::retranslateUi()
 		panelSky->setPanelName(tr("显示与质量"));
 	}
 
-	if (m_actionNew) m_actionNew->setText(tr("新建工程"));
+	if (auto* panel=findChild<ZKRibbonPanel*>("zk.file.history")) panel->setPanelName(tr("编辑历史"));
+    if (auto* panel=findChild<ZKRibbonPanel*>("zk.file.session")) panel->setPanelName(tr("关闭"));
+    if (auto* panel=findChild<ZKRibbonPanel*>("zk.cad.modify")) panel->setPanelName(tr("修改"));
+    if (auto* panel=findChild<ZKRibbonPanel*>("zk.cad.locate")) panel->setPanelName(tr("视图定位"));
+    if (auto* menu=findChild<QMenu*>("zk.menu.backgrounds")) menu->setTitle(tr("视口背景"));
+    if (auto* menu=findChild<QMenu*>("zk.menu.quality")) menu->setTitle(tr("渲染质量"));
+    if (auto* a=findChild<QAction*>("zk.action.path_plan")) a->setText(tr("改线预览"));
+    if (auto* a=findChild<QAction*>("zk.action.batch")) a->setText(tr("批量重命名"));
+    if (m_actionNew) m_actionNew->setText(tr("新建工程"));
 	if (m_actionClose) m_actionClose->setText(tr("关闭工程"));
 	if (m_actionExit) m_actionExit->setText(tr("退出"));
 	if (m_actionNewPlanViewport) m_actionNewPlanViewport->setText(tr("平面视口"));
@@ -1376,6 +1411,8 @@ void ZKMainWindow::syncViewportUi()
     if (auto* views=findChild<QMenu*>("zk.menu.standard_views")) views->setEnabled(view!=nullptr);
     const auto preset = m_backgrounds.value(target, RenderBackgroundPreset::Black);
 	for (auto* action : m_viewportBackgroundGroup->actions()) action->setEnabled(view != nullptr);
+    for (auto id:{"zk.menu.backgrounds","zk.menu.quality"})
+        if (auto* menu=findChild<QMenu*>(id)) menu->setEnabled(view!=nullptr);
 	m_actionBackgroundBlack->setChecked(view && preset == RenderBackgroundPreset::Black);
 	m_actionBackgroundWhite->setChecked(view && preset == RenderBackgroundPreset::White);
 	m_actionBackgroundDeepBlueGray->setChecked(view && preset == RenderBackgroundPreset::DeepBlueGray);
@@ -2073,12 +2110,16 @@ void ZKMainWindow::setTheme(bool dark)
     const auto forced=chromeOverride("themeMode",{"Dark","Light"});
     if (!forced.isEmpty()) dark=forced=="Dark";
     if (!ZKRes::applyTheme(dark?ZKRes::ThemeMode::Dark:ZKRes::ThemeMode::Light)) {
+        if (m_chrome->isDark()) m_actionThemeDark->setChecked(true);
+        else m_actionThemeLight->setChecked(true);
         setStatusText(tr("主题切换失败"));
         return;
     }
     setRibbonTheme(dark?ZKRibbonTheme::RibbonThemeDark2:ZKRibbonTheme::RibbonThemeOffice2021Blue);
     applyFrameTheme(dark);
     m_chrome->applyTheme(dark);
+    m_actionThemeDark->setChecked(dark);
+    m_actionThemeLight->setChecked(!dark);
     if (forced.isEmpty()) QSettings("AiRoad","zCloud_V2026").setValue("chrome/themeMode",dark?"Dark":"Light");
 }
 

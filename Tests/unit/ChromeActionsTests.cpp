@@ -2,6 +2,7 @@
 #include "ChromeActions_p.h"
 #include "ClassicChrome_p.h"
 #include "CadIcons_p.h"
+#include "RibbonIcons_p.h"
 #include <QTabBar>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -18,6 +19,18 @@ int main(int argc,char** argv)
     if (chromeOverride("themeMode",{"Dark","Light"},settings)!="Light") return 3;
     for (bool dark:{true,false}) {
         const auto colors=ClassicChrome::palette(dark);
+        for (int i=0;i<=int(RibbonIcons::Shape::Graphics);++i) {
+            const auto icon=RibbonIcons::make(RibbonIcons::Shape(i),dark);
+            for (int size:{16,28,56}) {
+                const auto pixels=icon.pixmap(QSize(size,size),1.0).toImage();
+                if (pixels.size()!=QSize(size,size)) return 10;
+                int painted=0;
+                for (int y=0;y<size;++y)
+                    for (int x=0;x<size;++x)
+                        painted+=qAlpha(pixels.pixel(x,y))>0;
+                if (painted<10 || painted==size*size) return 11;
+            }
+        }
         QTabBar tabs;
         tabs.addTab("Drawing 1");
         tabs.setStyleSheet(colors.tabs());

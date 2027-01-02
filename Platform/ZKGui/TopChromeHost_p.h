@@ -1,6 +1,8 @@
 #pragma once
 #include "ChromeActions_p.h"
 #include "ClassicChrome_p.h"
+#include "RibbonIcons_p.h"
+#include <QMenu>
 #include "CadIcons_p.h"
 #include <ZKRibbonQuickAccessBar.h>
 #include <QMdiArea>
@@ -199,6 +201,7 @@ public:
             if (forced.isEmpty()) w->statusBar()->showMessage("Ctrl+Alt+M 切换智能风格，释放 80px 视口",10000);
         }
     }
+    bool isDark() const { return dark; }
     bool isClassic() const { return mode==UiStyle::Classic; }
     void applyTheme(bool darkMode) {
         dark=darkMode;
@@ -210,6 +213,31 @@ public:
         icon("save_project",CadIcons::Save);
         icon("undo",CadIcons::Undo);
         icon("redo",CadIcons::Redo);
+        icon("previous_view",CadIcons::Undo);
+        icon("next_view",CadIcons::Redo);
+        using Shape=RibbonIcons::Shape;
+        const std::pair<const char*,Shape> actions[]={
+            {"save_as",Shape::SaveAs},{"close_project",Shape::Close},{"exit",Shape::Exit},
+            {"new_plan_viewport",Shape::Plan},{"new_section_viewport",Shape::Section},
+            {"new_3d_viewport",Shape::Cube},{"scene_example",Shape::Example},
+            {"close_viewport",Shape::Close},{"tile_viewports",Shape::Tile},
+            {"cascade_viewports",Shape::Cascade},{"sync_camera",Shape::Sync},
+            {"reset_camera",Shape::Target},{"fit_scene",Shape::Fit},{"zoom_window",Shape::Zoom},
+            {"fit_selection",Shape::Target},{"selection_filter",Shape::Filter},
+            {"mouse_navigation",Shape::Mouse},{"orthographic",Shape::Parallel},
+            {"theme_light",Shape::Sun},{"theme_dark",Shape::Moon},
+            {"atmosphere_toggle",Shape::Sky},{"cloud_toggle",Shape::Cloud},
+            {"graphics_settings",Shape::Graphics},{"path_plan",Shape::Translate},{"batch",Shape::Rename}
+        };
+        for (auto [id,shape]:actions)
+            if (auto* a=registry.get(id)) a->setIcon(RibbonIcons::make(shape,dark));
+        const std::pair<const char*,Shape> menus[]={
+            {"zk.menu.standard_views",Shape::Plan},{"zk.menu.viewcube",Shape::Cube},
+            {"zk.menu.bookmarks",Shape::Bookmark},{"zk.menu.backgrounds",Shape::Background},
+            {"zk.menu.quality",Shape::Quality}
+        };
+        for (auto [id,shape]:menus)
+            if (auto* menu=window->findChild<QMenu*>(id)) menu->setIcon(RibbonIcons::make(shape,dark));
         polishChrome();
     }
     void saveLayout() {

@@ -16,11 +16,11 @@ struct ClassicChrome {
             "ZKRibbonTabBar::tab:selected {background:%2;color:%5;border-top:2px solid %8;}"
             "ZKRibbonCategory,ZKRibbonStackedWidget,ZKRibbonPanel {background:%2;color:%5;border:0;}"
             "ZKRibbonPanel {border-right:1px solid %4;}"
-            "ZKRibbonPanel QLabel {color:%6;background:transparent;}"
+            "ZKRibbonPanel QLabel {color:%6;background:transparent;}ZKRibbonPanelLabel {color:%6;background:%2;border-top:1px solid %3;}"
             "ZKRibbonBar QToolButton {color:%5;background:transparent;border:1px solid transparent;border-radius:1px;}"
-            "ZKRibbonBar QToolButton:disabled {color:%6;}"
+            "ZKRibbonBar QToolButton:disabled {color:%6;}ZKRibbonPanel QToolButton {padding:0 2px;}"
             "ZKRibbonTabBar::tab:hover,ZKRibbonBar QToolButton:hover {background:%7;}"
-            "ZKRibbonBar QToolButton:checked {background:%3;border-color:%8;}"
+            "ZKRibbonBar QToolButton:checked {background:%3;border-color:%8;}ZKRibbonBar QToolButton:pressed {background:%4;border-color:%8;}"
             "ZKRibbonBar QComboBox {background:%3;color:%5;border:1px solid %4;padding:1px 5px;}")
             .arg(frame,surface,field,edge,text,muted,hover,accent);
     }

@@ -142,6 +142,12 @@ if(TARGET ZKApp)
     set_tests_properties(ZKProjectSceneTests PROPERTIES TIMEOUT 30)
 endif()
 
+add_executable(ZKChromeActionsTests ChromeActionsTests.cpp)
+target_include_directories(ZKChromeActionsTests PRIVATE "${PROJECT_SOURCE_DIR}/Platform/ZKGui")
+target_link_libraries(ZKChromeActionsTests PRIVATE Qt6::Widgets)
+add_test(NAME ZKChromeActionsTests COMMAND ZKChromeActionsTests --uiStyle=ModernIntent)
+set_tests_properties(ZKChromeActionsTests PROPERTIES TIMEOUT 15 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 if(NOT TARGET ZKApp OR NOT EXISTS "${PROJECT_SOURCE_DIR}/Platform/ZKAppTests/main.cpp")
     return()
 endif()
@@ -155,9 +161,3 @@ target_link_libraries(ZKAppRuntimeTests PRIVATE Qt6::Core ZKApp)
 target_include_directories(ZKAppRuntimeTests PRIVATE "${PROJECT_SOURCE_DIR}/Platform/ZKApp")
 
 add_test(NAME ZKAppRuntimeTests COMMAND ZKAppRuntimeTests)
-
-add_executable(ZKChromeActionsTests ChromeActionsTests.cpp)
-target_include_directories(ZKChromeActionsTests PRIVATE "${PROJECT_SOURCE_DIR}/Platform/ZKGui")
-target_link_libraries(ZKChromeActionsTests PRIVATE Qt6::Widgets)
-add_test(NAME ZKChromeActionsTests COMMAND ZKChromeActionsTests --uiStyle=ModernIntent)
-set_tests_properties(ZKChromeActionsTests PROPERTIES TIMEOUT 15 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
