@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$Build,
     [string]$Config='Release',
+    [switch]$CurveMatrix,
     [switch]$Desktop
 )
 $ErrorActionPreference='Stop'
@@ -8,7 +9,7 @@ $PSNativeCommandUseErrorActionPreference=$false
 $Build=(Resolve-Path -LiteralPath $Build).Path
 $dir=Join-Path $Build ("Testing/CadLifecycle/{0}-{1}" -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'),$PID)
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
-$cad='ZKCadShortcutTests','ZKCadEntryFocusTests','ZKCadCommandTests','ZKCadDrawingTests','ZKCadSnapIntegrationTests',
+$cad='ZKCadPropertyTests','ZKCadShortcutTests','ZKCadEntryFocusTests','ZKCadCommandTests','ZKCadDrawingTests','ZKCadSnapIntegrationTests',
      'ZKCadCommandIntegrationTests','ZKCadLifecycleTests'
 $platform='ZKProjectIntegrationTests','ZKProjectConflictTests','ZKProjectStorageTests',
     'ZKProjectStorageScaleTests','ZKProjectEditTests','ZKProjectHistoryTests','ZKProjectSceneTests',
@@ -28,11 +29,28 @@ function Invoke-CadChecks([string]$group,[string[]]$names) {
         if ($name -notin $passed) { throw "Missing or unsuccessful test $name in $xml" }
     }
 }
-Invoke-CadChecks 'commands' $cad
+$previous=$env:ZK_CAD_CURVE_MATRIX
+try {
+    $env:ZK_CAD_CURVE_MATRIX=if ($CurveMatrix) {'1'} else {'0'}
+    Invoke-CadChecks 'commands' $cad
+} finally {
+    $env:ZK_CAD_CURVE_MATRIX=$previous
+}
+$commandLog=Join-Path $dir 'commands.log'
+if (!(Select-String -LiteralPath $commandLog -SimpleMatch 'CAD properties edited=100 undo=100 protected=PASS hidden=PASS')) {
+    throw 'Property edit counters not found'
+}
+if ($CurveMatrix) {
+    foreach ($n in 10000,100000,1000000) {
+        if (!(Select-String -LiteralPath $commandLog -SimpleMatch "curves=$n centers=100 ")) {
+            throw "Missing curve results for $n"
+        }
+    }
+}
 if (!(Select-String -LiteralPath (Join-Path $dir 'commands.log') -SimpleMatch 'cad lifecycle completed=100 cancelled=100 undo=100')) {
     throw 'Host lifecycle counters not found'
 }
 Invoke-CadChecks 'platform' $platform
 & "$PSScriptRoot/RunCadSnap.ps1" -Build $Build -Config $Config
 if ($Desktop) { & "$PSScriptRoot/RunCadPreview.ps1" -Build $Build -Config $Config }
-Write-Host "PASS commands=7 platform=14 snap=8 desktop=$($Desktop.IsPresent) results=$dir"
+Write-Host "PASS commands=8 curves=$($CurveMatrix.IsPresent) platform=14 snap=8 desktop=$($Desktop.IsPresent) results=$dir"

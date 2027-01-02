@@ -128,6 +128,16 @@ bool ZKDocument::applyScene(const ProjectScene& next, QString* error)
     return true;
 }
 
+bool ZKDocument::canModifyObject(const QString& id) const
+{
+    const auto it=m_scene.objects.constFind(id);
+    if (it==m_scene.objects.cend()) return false;
+    if (!m_activeSchemas) return true;
+    Delta check{metadata(m_scene),metadata(m_scene)};
+    check.before.objects.insert(id,*it);
+    return permits(check);
+}
+
 bool ZKDocument::updateObject(const ProjectObject& object)
 {
     auto it = m_scene.objects.constFind(object.id);

@@ -7,6 +7,26 @@
 
 namespace ProjectSnap
 {
+inline void appendCurve(QVector<ZKCad::SnapPrimitive>& parts,const ZKApp::ProjectScene& scene,
+                        const QString& id,int layer,const CadInput::Primitive& curve)
+{
+    using ZKApp::ProjectPoint;
+    using K=ZKCad::SnapKind;
+    auto add=[&](K kind,int n,ProjectPoint point) {
+        parts.append({id,layer,n,ProjectWorkPlane::local(scene,point),{},false,false,kind});
+    };
+    add(K::Center,0,curve.origin);
+    for (int i=0;i<4;++i) {
+        const double a=i*CadInput::turn/4;
+        if (curve.contains(a)) add(K::Quadrant,i+1,curve.at(a));
+    }
+    if (CadInput::arc(curve.mode)) {
+        add(K::Endpoint,5,curve.at(curve.start));
+        add(K::Endpoint,6,curve.at(curve.start+curve.sweep));
+        add(K::Midpoint,7,curve.at(curve.start+curve.sweep*.5));
+    }
+}
+
 // The caller supplies a validated document snapshot, in metres. Read-only
 // objects can be references. A geometry/visibility/origin edit needs a new revision.
 [[nodiscard]] inline bool build(const ZKApp::ProjectScene& scene,quint64 revision,ZKCad::SnapIndex& index)
@@ -22,22 +42,8 @@ namespace ProjectSnap
         } else if (o.geometry==GeometryKind::Polyline) {
             // Circle chords are display samples, never snap references.
             if (o.type=="cad.circle" || o.type=="cad.arc") {
-                using K=ZKCad::SnapKind;
-                const auto c=CadInput::Primitive::read(o);
-                if (!c) continue;
-                auto add=[&](K kind,int n,ProjectPoint point) {
-                    parts.append({o.id,int(o.layer),n,ProjectWorkPlane::local(scene,point),{},false,false,kind});
-                };
-                add(K::Center,0,c->origin);
-                for (int i=0;i<4;++i) {
-                    const double a=i*CadInput::turn/4;
-                    if (c->contains(a)) add(K::Quadrant,i+1,c->at(a));
-                }
-                if (CadInput::arc(c->mode)) {
-                    add(K::Endpoint,5,c->at(c->start));
-                    add(K::Endpoint,6,c->at(c->start+c->sweep));
-                    add(K::Midpoint,7,c->at(c->start+c->sweep*.5));
-                }
+                if (const auto c=CadInput::Primitive::read(o))
+                    appendCurve(parts,scene,o.id,int(o.layer),*c);
                 continue;
             }
             if (o.vertices.size()<2 || o.vertices.size()>(std::numeric_limits<int>::max)()) return false;

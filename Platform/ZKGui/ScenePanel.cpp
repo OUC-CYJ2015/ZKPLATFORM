@@ -1,4 +1,6 @@
 #include "ZKMainWindow.h"
+#include "CadPropertyEdit_p.h"
+#include <QInputDialog>
 #include "CadSnapController_p.h"
 #include "SceneSelection_p.h"
 #include "ProjectSceneAdapter_p.h"
@@ -74,6 +76,44 @@ QVector<ZKApp::ProjectObject> examples()
 void ZKMainWindow::setupScenePanel()
 {
     auto* model = m_renderViewService->scene();
+    connect(m_documentPropertyTable,&QTableWidget::cellDoubleClicked,this,[this,model](int r,int column) {
+        auto* cell=m_documentPropertyTable->item(r,column);
+        if (!cell || column!=1 || r<8) return;
+        const auto key=cell->data(Qt::UserRole).toString();
+        const auto id=cell->data(ObjectRole).toString();
+        QPointer<ZKApp::ZKDocument> doc=m_projectDocuments->currentProject();
+        if (!doc || key.isEmpty() || id!=model->selectedId() || model->selectedIds().size()!=1) return;
+        const auto before=doc->scene().objects.value(id);
+        if (!CadProperties::editable(*doc,before)) {
+            setStatusText(tr("工程或对象为只读，或图层已隐藏"));
+            return;
+        }
+        auto* dialog=new QInputDialog(this);
+        dialog->setObjectName("zk.cad.propertyEdit");
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setWindowTitle(tr("修改图元属性"));
+        dialog->setLabelText(m_documentPropertyTable->item(r,0)->text()+
+            (cell->text().contains(',')?tr("（X,Y,Z，单位 m）"):QString()));
+        dialog->setTextValue(cell->text());
+        dialog->setOkButtonText(tr("确定"));
+        dialog->setCancelButtonText(tr("取消"));
+        dialog->setMinimumWidth(360);
+        connect(dialog,&QInputDialog::textValueSelected,this,[this,model,doc,before,key](const QString& text) {
+            if (!doc || doc!=m_projectDocuments->currentProject() || model->selectedId()!=before.id ||
+                model->selectedIds().size()!=1) {
+                setStatusText(tr("工程或选择已变化，修改已取消"));
+                return;
+            }
+            QString error;
+            if (!CadProperties::apply(*doc,before,key,text,error)) {
+                setStatusText(error);
+                QMessageBox::warning(this,tr("未修改图元"),error);
+                return;
+            }
+            setStatusText(tr("已确认属性 · %1").arg(before.name));
+        });
+        dialog->open();
+    });
     connect(m_projectDocuments, &ZKApp::DocumentManager::documentCreated, this, [this,model](ZKApp::ZKDocument* doc) {
         connect(doc,&ZKApp::ZKDocument::sceneChanged,this,[this,doc,model] {
             if (m_snap) m_snap->invalidate();
@@ -269,8 +309,28 @@ void ZKMainWindow::showSceneProperties()
     row(model->selectedIds().size()>1 ? tr("主选对象") : tr("对象名称"), it->name);
     row(tr("对象ID"), it->id);
     row(tr("图层"), layerName(it->layer));
-    row(tr("定义点数"), QString::number(it->vertices.size()));
+    auto* doc=m_projectDocuments->currentProject();
+    const auto object=doc?doc->scene().objects.value(it->id):ZKApp::ProjectObject{};
+    const auto fields=CadProperties::describe(object);
+    if (fields.isEmpty()) row(tr("定义点数"),QString::number(it->vertices.size()));
+    else row(tr("图元类型"),object.type);
     row(tr("已选数量"), QString::number(model->selectedIds().size()));
+    if (!fields.isEmpty()) {
+        const bool enabled=model->selectedIds().size()==1 && CadProperties::editable(*doc,object);
+        row(tr("参数编辑"),enabled?tr("双击值修改"):tr("只读"));
+        for (const auto& field:fields) {
+            row(field.label,field.value);
+            auto* cell=m_documentPropertyTable->item(m_documentPropertyTable->rowCount()-1,1);
+            cell->setToolTip(field.value);
+            if (enabled && !field.key.isEmpty()) {
+                cell->setData(Qt::UserRole,field.key);
+                cell->setData(ObjectRole,it->id);
+                auto font=cell->font();
+                font.setUnderline(true);
+                cell->setFont(font);
+            }
+        }
+    }
     for (auto a = it->attributes.cbegin(); a != it->attributes.cend(); ++a)
-        row(a.key(), a->toString());
+        if (a.key()!="_zkCurve" && a.key()!="cad") row(a.key(), a->toString());
 }
