@@ -105,15 +105,19 @@ struct ViewCubeCompass
             if (i!=j) alpha=qMin(alpha,qBound(0.,(length(p-marker(j))/w-2*badge)/.04,1.));
         return alpha;
     }
+    // Preserve a real painted target through DPR downsampling when the
+    // projected annulus collapses. Never expand the mask into empty pixels.
+    static constexpr double minStroke=5.;
     bool hit(QPointF point) const {
         if (clearance(point)<gap) return false;
-        if (qAbs(det)>=.12)
-            return qAbs(length(dragVector(point))-1.)<=(band+.007)/radius;
+        if (qAbs(det)>=.12 && qAbs(length(dragVector(point))-1.)<=(band+.007)/radius)
+            return true;
+        if (2*w*band*qAbs(det)>=minStroke) return false;
         const auto poly=outline();
         for (int i=1;i<poly.size();++i) {
             const auto d=poly[i]-poly[i-1],a=point-poly[i-1];
             const double t=qBound(0.,QPointF::dotProduct(a,d)/qMax(1.e-9,QPointF::dotProduct(d,d)),1.);
-            if (length(a-d*t)<=qMax(3.,.018*w)) return true;
+            if (length(a-d*t)<=minStroke*.5+.5) return true;
         }
         return false;
     }

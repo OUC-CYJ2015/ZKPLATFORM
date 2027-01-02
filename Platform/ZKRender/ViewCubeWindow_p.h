@@ -32,6 +32,12 @@ public:
     explicit ViewCubeWindow(QWindow* host) : QRasterWindow(host)
     {
         setObjectName("zk.render.viewcube");
+        host->installEventFilter(this);
+        shortcutDelay.setSingleShot(true);
+        shortcutDelay.setInterval(320);
+        connect(&shortcutDelay,&QTimer::timeout,this,[this] {
+            if (!active && !pressed) showShortcuts(false);
+        });
         auto fmt=format();
 #ifdef Q_OS_WIN
         // Use the regular RGB backing-store blit for a native Vulkan child.
@@ -239,6 +245,30 @@ private:
         menu->popup(global);
     }
 
+    void showShortcuts(bool show) {
+        shortcutDelay.stop();
+        if (shortcuts==show) return;
+        shortcuts=show;
+        update();
+    }
+    bool buttonVisible(int id) const {
+        return id==Icons::Frame ? options.showFrame : shortcuts || active || pressed;
+    }
+    // Inactive Windows RGB children must have no toolbar-shaped pixels.
+    // Observe motion in the parent's uncovered gaps without consuming it.
+    bool eventFilter(QObject* watched,QEvent* event) override {
+        if (watched==parent() && isVisible() && !pressed) {
+            if (event->type()==QEvent::MouseMove) {
+                const auto* mouse=static_cast<QMouseEvent*>(event);
+                if (mouse->buttons()==Qt::NoButton)
+                    showShortcuts(geometry().contains(mouse->position().toPoint()));
+            } else if (event->type()==QEvent::Leave && !active && shortcuts) {
+                shortcutDelay.start();
+            }
+        }
+        return false;
+    }
+
     bool event(QEvent* e) override
     {
         switch (e->type()) {
@@ -259,14 +289,14 @@ private:
             if (i>=0 && i<tips.size()) QToolTip::showText(help->globalPos(),tips[i]);
             return true;
         }
-        case QEvent::Enter: active=true; revealCompass(true); update(); break;
-        case QEvent::Leave: active=false; if (!pressed && options.compass && options.compassHoverOnly) leaveDelay.start(); hover={}; hot=-1; fade.stop(); update(); break;
+        case QEvent::Enter: active=true; showShortcuts(true); revealCompass(true); update(); break;
+        case QEvent::Leave: active=false; shortcutDelay.start(); if (!pressed && options.compass && options.compassHoverOnly) leaveDelay.start(); hover={}; hot=-1; fade.stop(); update(); break;
         case QEvent::UngrabMouse:
         case QEvent::FocusOut:
             if (pressed || rightPress) { cancel(); update(); }
             break;
         case QEvent::Wheel: cancel(); break;
-        case QEvent::Hide: active=false; reveal=0.; leaveDelay.stop(); compassFade.stop(); if (popup) popup->close(); fade.stop(); cancel(); break;
+        case QEvent::Hide: active=false; shortcuts=false; shortcutDelay.stop(); reveal=0.; leaveDelay.stop(); compassFade.stop(); if (popup) popup->close(); fade.stop(); cancel(); break;
         default: break;
         }
         return QRasterWindow::event(e);
@@ -278,7 +308,7 @@ private:
         cancel();
         rightPress=e->button()==Qt::RightButton;
         if (e->button()!=Qt::LeftButton) return;
-        origin=e->position();
+        lastPointer=origin=e->position();
         down=hot=control(origin);
         if (down<0 || (down==Icons::Frame && !canSwitch())) return;
         parent()->requestActivate();
@@ -292,14 +322,24 @@ private:
 
     void mouseMoveEvent(QMouseEvent* e) override
     {
-        const auto pos=e->position();
+        e->accept();
+        showShortcuts(true);
+        movePointer(e->position());
+    }
+
+    void movePointer(QPointF pos)
+    {
+        lastPointer=pos;
         const int next=control(pos);
         if (hot!=next && next>=0 && next<=Icons::Frame && options.animate) {
             fade.stop(); fade.setStartValue(0.); fade.setEndValue(1.); fade.start();
         }
         hot=next;
         const auto delta=pos-origin;
-        if (pressed && (dragging || delta.manhattanLength()>=QApplication::startDragDistance())) {
+        const bool compassDrag=down>=Icons::Ring && down<=Icons::West;
+        const auto threshold=compassDrag ? qMin(4,QApplication::startDragDistance()) :
+                                           QApplication::startDragDistance();
+        if (pressed && (dragging || delta.manhattanLength()>=threshold)) {
             if (!dragging && down>=Icons::Ring && started) started();
             dragging=true;
             if (down==Icons::Cube)
@@ -335,7 +375,11 @@ private:
             return;
         }
         if (!pressed || e->button()!=Qt::LeftButton) return;
+        // The final displacement can arrive only on button-up when native
+        // mouse movement is compressed. Retain the press owner outside the rim.
+        if (down>=Ring && down<=West && lastPointer!=e->position()) movePointer(e->position());
         pressed=false;
+        if (!active) shortcutDelay.start();
         if (!active && options.compass && options.compassHoverOnly) leaveDelay.start();
         hot=control(e->position());
         update();
@@ -376,6 +420,7 @@ private:
 #else
         constexpr bool smoothWhite=false;
 #endif
+        const auto painting=current;
         auto frame=renderOverlay(smoothWhite ? 2*dpr : dpr);
         if (smoothWhite) {
             frame=frame.scaled(qCeil(width()*dpr),qCeil(height()*dpr),
@@ -387,8 +432,9 @@ private:
         auto logical=frame.scaled(size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
         auto shape=footprint(logical,smoothWhite);
         // A native window mask also controls mouse routing. Include the hollow
-        // centre of each arrow even before hover, on RGB and alpha backends.
+        // centre of each visible arrow, never the invisible backing plate.
         for (int i=0;i<=(options.showFrame?3:2);++i) {
+            if (!buttonVisible(i)) continue;
             QPainterPath plate;
             plate.addRoundedRect(rectFor(i).adjusted(1,1,-1,-1),5,5);
             shape+=QRegion(plate.toFillPolygon().toPolygon());
@@ -409,9 +455,15 @@ private:
         }
 #endif
         painter.drawImage(QPointF(),frame);
+        painter.end();
+        paintedPose=painting;
+        ++paintSerial;
     }
 
 public:
+    // Updated only after a real native paint, not by renderOverlay previews.
+    quint64 paintSerial=0;
+    QQuaternion paintedPose;
     QImage renderOverlay(qreal scale) const
     {
         QImage image(QSize(qCeil(width()*scale),qCeil(height()*scale)),QImage::Format_ARGB32_Premultiplied);
@@ -428,7 +480,7 @@ public:
         // Vector controls avoid missing glyphs and stay sharp at fractional DPI.
         p.setRenderHint(QPainter::TextAntialiasing);
         for (int i=0;i<=(options.showFrame?3:2);++i) {
-            if (i!=Icons::Frame && !active && !pressed && hot<0) continue;
+            if (!buttonVisible(i)) continue;
             const qreal level=fade.state()==QAbstractAnimation::Running ? fade.currentValue().toReal() : 1.;
 #ifdef Q_OS_WIN
             // The opaque child must paint all newly exposed hit pixels.
@@ -453,8 +505,8 @@ public:
             p.setOpacity(alpha);
             const QColor rim(hot==Icons::Ring?"#7795ad":whiteBackground?"#b5b9bf":"#40454d");
             p.fillPath(annulus,rim);
-            if (qAbs(ring.det)<.13) {
-                p.setPen(QPen(rim,qMax(1.,w*.014),Qt::SolidLine,Qt::RoundCap));
+            if (2*w*ring.band*qAbs(ring.det)<ring.minStroke) {
+                p.setPen(QPen(rim,ring.minStroke,Qt::SolidLine,Qt::RoundCap));
                 p.drawPolyline(ring.outline());
             }
             p.restore();
@@ -579,7 +631,8 @@ public:
 private:
     mutable ViewCubeLabels labels;
     QVariantAnimation animation,fade,compassFade;
-    QTimer leaveDelay;
+    QTimer leaveDelay,shortcutDelay;
+    bool shortcuts=false;
     qreal reveal=0.;
     bool rightPress=false;
     int down=-1;
@@ -588,7 +641,7 @@ private:
     QVector3D initialHit;
     QQuaternion current,start,from,target;
     int hot=-1;
-    QPointF origin;
+    QPointF origin,lastPointer;
     QVector3D hover;
     bool active=false,pressed=false,dragging=false,fitAfter=false;
 };

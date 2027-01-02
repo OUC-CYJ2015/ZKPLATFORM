@@ -680,6 +680,7 @@ int main(int argc, char** argv)
         const auto topCamera=a->cameraDiagnostics();
         const QPoint cw(cube->width()-15,15), ccw(cube->width()-47,15);
         for (const auto point:{cw,ccw}) {
+            sendMouse(input,QEvent::MouseMove,cube->position()+point,Qt::NoButton);
             CHECK(waitFor([&]{return cube->mask().contains(point);}));
             sendMouse(cube,QEvent::MouseButtonPress,point);
             sendMouse(cube,QEvent::MouseButtonRelease,point);
@@ -699,8 +700,33 @@ int main(int argc, char** argv)
             CHECK(qAbs(rolled.value("distance").toDouble()-topCamera.value("distance").toDouble())<1.e-6);
             CHECK(b->cameraDiagnostics()==home && a->sceneRevision()==revision);
         }
+        // Clockwise drag on the top-view band, then reverse. Check the
+        // actual camera independently of the overlay's internal pose.
+        const double side=cube->width();
+        const auto onBand=[&](double degrees) {
+            const double rad=degrees*std::acos(-1.)/180.;
+            return QPointF(side*(.5+.412*std::sin(rad)),
+                           side*(.525-.412*std::cos(rad))+qMax(0.,30.-.03*side));
+        };
+        for (int sign:{1,-1}) {
+            const auto from=onBand(sign>0?35.:65.);
+            const auto to=onBand(sign>0?65.:35.);
+            CHECK(waitFor([&]{return cube->mask().contains(from.toPoint());}));
+            sendMouse(cube,QEvent::MouseButtonPress,from);
+            sendMouse(cube,QEvent::MouseMove,onBand(50.));
+            sendMouse(cube,QEvent::MouseButtonRelease,to);
+            CHECK(waitFor([&]{
+                const auto camera=a->cameraDiagnostics();
+                const auto up=camera.value("up").toArray();
+                return up.size()==3 && qAbs(up[0].toDouble()-(sign>0?-.5:0.))<1.e-4 &&
+                    qAbs(up[1].toDouble()-(sign>0?std::sqrt(.75):1.))<1.e-4 &&
+                    qAbs(camera.value("distance").toDouble()-topCamera.value("distance").toDouble())<1.e-5;
+            }));
+            CHECK(a->sceneRevision()==revision && b->cameraDiagnostics()==home);
+        }
         const QPoint reset(15,15);
-        CHECK(cube->mask().contains(reset));
+        sendMouse(input,QEvent::MouseMove,cube->position()+reset,Qt::NoButton);
+        CHECK(waitFor([&]{return cube->mask().contains(reset);}));
         sendMouse(cube,QEvent::MouseButtonPress,reset);
         sendMouse(cube,QEvent::MouseButtonRelease,reset);
         CHECK(area->currentSubWindow()==first && a->cameraDiagnostics()==home);

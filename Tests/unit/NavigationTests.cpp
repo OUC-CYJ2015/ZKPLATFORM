@@ -15,6 +15,15 @@ static void pump(int ms)
     do { QCoreApplication::processEvents(); QThread::msleep(2); } while (t.elapsed()<ms);
 }
 
+template<class Predicate>
+static bool until(Predicate ready,int timeout=1000)
+{
+    QElapsedTimer elapsed;
+    elapsed.start();
+    while (!ready() && elapsed.elapsed()<timeout) pump(3);
+    return ready();
+}
+
 static void mouse(QWindow& w,QEvent::Type type,QPointF pos)
 {
     QMouseEvent event(type,pos,pos,type==QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
@@ -78,7 +87,7 @@ int main(int argc,char** argv)
     cube.place();
     host.show();
     cube.show();
-    pump(25);
+    CHECK(until([&]{return cube.paintSerial>0;}));
 #ifdef Q_OS_WIN
     CHECK(cube.requestedFormat().alphaBufferSize()==0);
     CHECK(!cube.flags().testFlag(Qt::FramelessWindowHint));
@@ -138,10 +147,22 @@ int main(int argc,char** argv)
     cube.options.compass=true;
     cube.whiteBackground=true;
     cube.place();
-    pump(30);
-    // Native mask must accept the hollow arrow centres before any hover.
+    CHECK(until([&]{return cube.isExposed();}));
+    // Empty button plates disappear on exit. A move in the exposed host
+    // reveals the actual toolbar, including the hollow arrow centres.
     const QPoint cw(int(w)-15,15), ccw(int(w)-47,15);
-    CHECK(cube.mask().contains(cw) && cube.mask().contains(ccw));
+    auto hostMove=[&](QPoint pos){
+        QMouseEvent e(QEvent::MouseMove,pos,host.mapToGlobal(pos),Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+        QCoreApplication::sendEvent(&host,&e);
+    };
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(&cube,&leave);
+    hostMove({1,1});
+    CHECK(until([&]{return !cube.mask().contains(cw) && !cube.mask().contains(ccw)
+                         && !cube.mask().contains({15,15});}));
+    hostMove(cube.position()+cw);
+    CHECK(until([&]{return cube.mask().contains(cw) && cube.mask().contains(ccw)
+                         && cube.mask().contains({15,15});}));
     pose=Nav::standard({0,0,1});
     cube.sync(pose);
     for (auto point:{cw,ccw}) {
@@ -153,6 +174,29 @@ int main(int argc,char** argv)
         CHECK((pose.rotatedVector({0,0,1})-QVector3D(0,0,1)).length()<1.e-5);
         CHECK(fits==1);
     }
+    // Start on painted band pixels, away from all four cardinal labels.
+    // Check short drags, coalesced release, both sides of the ring, and
+    // edge-on motion after the user has clicked East.
+    for (const auto& start:{Nav::standard({0,0,1}),Nav::standard({1,0,0})}) {
+        const ViewCubeCompass ring(start,w);
+        const auto base=ring.at(qDegreesToRadians(45.))+QPointF(0,offset(w));
+        for (const int sign:{-1,1}) {
+            const auto serial=cube.paintSerial;
+            pose=start;
+            cube.sync(start);
+            cube.update();
+            CHECK(until([&]{return cube.paintSerial>serial && cube.paintedPose==start;}));
+            CHECK(cube.mask().contains(base.toPoint()));
+            const auto end=base+QPointF(6.*sign,0);
+            const int commits=starts;
+            mouse(cube,QEvent::MouseButtonPress,base);
+            if (sign>0) mouse(cube,QEvent::MouseMove,end);
+            mouse(cube,QEvent::MouseButtonRelease,end);
+            CHECK(starts==commits+1 && fits==1);
+            CHECK(qAbs(QQuaternion::dotProduct(pose,start))<.9999f);
+            CHECK(qAbs(pose.rotatedVector({0,0,1}).z()-start.rotatedVector({0,0,1}).z())<1.e-5);
+        }
+    }
     // Click each target from a different orientation via the child window.
     int clicked=0;
     for (const auto& target:rotations) {
@@ -163,11 +207,17 @@ int main(int argc,char** argv)
             const auto tiles=Nav::tiles(start,{w*.5,w*.525},w*ViewCubeCompass::half);
             for (const auto& tile:tiles) {
                 if (tile.direction!=dir) continue;
-                const auto point=tile.polygon.boundingRect().center().toPoint();
-                if (Nav::hit(tiles,point)!=dir) continue;
-                const auto nativePoint=point+QPoint(0,qRound(offset(w)));
+                const QPointF shift(0,offset(w));
+                const auto nativePoint=(tile.polygon.boundingRect().center()+shift).toPoint();
+                if (Nav::hit(tiles,QPointF(nativePoint)-shift)!=dir) continue;
+                const auto previousPaint=cube.paintSerial;
                 cube.sync(start);
-                pump(25);
+                cube.update();
+                CHECK(until([&]{return cube.paintSerial>previousPaint && cube.paintedPose==start;}));
+                if (!cube.mask().contains(nativePoint))
+                    std::fprintf(stderr,"mask miss: %d,%d w=%d DPR=%.2f frame=%llu\n",
+                                 nativePoint.x(),nativePoint.y(),cube.width(),cube.devicePixelRatio(),
+                                 static_cast<unsigned long long>(cube.paintSerial));
                 CHECK(cube.mask().contains(nativePoint));
                 const int previous=fits;
                 mouse(cube,QEvent::MouseButtonPress,nativePoint);
