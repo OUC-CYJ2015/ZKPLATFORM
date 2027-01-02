@@ -19,7 +19,7 @@ class ViewCubeLabels
         const QImage& texture(const QString& value, QFont faceFont, QColor color, qreal pixels)
         {
             faceFont.setPixelSize(256);
-            faceFont.setWeight(QFont::DemiBold);
+            faceFont.setWeight(QFont::Normal);
             faceFont.setLetterSpacing(QFont::PercentageSpacing,106);
             if (text!=value || font!=faceFont || ink!=color) {
                 text=value;
@@ -35,7 +35,7 @@ class ViewCubeLabels
                     QPainter raster(&levels[0]);
                     raster.setRenderHint(QPainter::Antialiasing);
                     raster.translate(256,256);
-                    const qreal scale=qMin(490./bounds.width(),300./bounds.height());
+                    const qreal scale=qMin(490./bounds.width(),376./bounds.height());
                     extent=bounds.size()*(scale/512.);
                     raster.scale(scale,scale);
                     raster.translate(-bounds.center());

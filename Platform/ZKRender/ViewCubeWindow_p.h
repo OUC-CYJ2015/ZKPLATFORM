@@ -139,7 +139,10 @@ public:
     }
 
 private:
-    qreal top(int w) const { return qMax(0.,30.-(options.compass?.03:.17)*w); }
+    qreal top(int w) const {
+        // Oversized controls already have space between the two toolbar ends.
+        return qMax(0.,30.-(options.compass?.03:.17)*w-qMax(0,w-180)*.4);
+    }
     QQuaternion basis() const {
         return options.frameRotation.isNull()?QQuaternion():options.frameRotation.normalized();
     }
@@ -169,7 +172,7 @@ private:
         if (compassAlpha()<=.05) return None;
         const ViewCubeCompass ring(local(),width());
         for (int i=0;i<4;++i)
-            if (ring.opacity(i)>.25 && QLineF(point,ring.marker(i)).length()<=width()*.05) return North+i;
+            if (ring.opacity(i)>.25 && QLineF(point,ring.marker(i)).length()<=width()*ring.badge) return North+i;
         return ring.hit(point) ? Ring : None;
     }
     QRectF rectFor(int i) const { return Icons::rect(i,width(),height()); }
@@ -395,7 +398,7 @@ private:
 #ifdef Q_OS_WIN
         // An RGB child has no destination alpha. Keep even antialiased
         // boundary pixels deterministic and dim only the visible footprint.
-        painter.fillRect(QRect(QPoint(),size()),smoothWhite ? QColor(Qt::white) : QColor("#758ba0"));
+        painter.fillRect(QRect(QPoint(),size()),smoothWhite ? QColor(Qt::white) : QColor("#222830"));
         if (!active && !pressed)
             painter.setOpacity(.5+.5*qBound(.05f,options.inactiveOpacity,1.f));
 #else
@@ -425,6 +428,7 @@ public:
         // Vector controls avoid missing glyphs and stay sharp at fractional DPI.
         p.setRenderHint(QPainter::TextAntialiasing);
         for (int i=0;i<=(options.showFrame?3:2);++i) {
+            if (i!=Icons::Frame && !active && !pressed && hot<0) continue;
             const qreal level=fade.state()==QAbstractAnimation::Running ? fade.currentValue().toReal() : 1.;
 #ifdef Q_OS_WIN
             // The opaque child must paint all newly exposed hit pixels.
@@ -440,28 +444,19 @@ public:
         p.translate(0,top(w));
         const qreal alpha=compassAlpha();
         const ViewCubeCompass ring(local(),w);
+        QPainterPath annulus;
         if (alpha>0.) {
+            annulus.setFillRule(Qt::OddEvenFill);
+            annulus.addPolygon(ring.outline(1.+ring.band/ring.radius));
+            annulus.addPolygon(ring.outline(1.-ring.band/ring.radius));
             p.save();
             p.setOpacity(alpha);
-            const auto rim=ring.outline();
-            p.setBrush(Qt::NoBrush);
-            p.setPen(QPen(QColor("#486279"),w*.034,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-            p.drawPolyline(rim);
-            p.setPen(QPen(QColor(hot==Icons::Ring?"#76c5ff":"#d9e6ef"),w*.023,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-            p.drawPolyline(rim);
-            p.setPen(QPen(QColor("#526d82"),1.));
-            for (int k=0;k<36;++k) {
-                if (qAbs(ring.det)<.18 && k%3) continue;
-                const auto a=qDegreesToRadians(k*10.);
-                p.drawLine(ring.at(a,k%3 ? .995 : .975),ring.at(a,k%9 ? 1.035 : 1.058));
+            const QColor rim(hot==Icons::Ring?"#7795ad":whiteBackground?"#b5b9bf":"#40454d");
+            p.fillPath(annulus,rim);
+            if (qAbs(ring.det)<.13) {
+                p.setPen(QPen(rim,qMax(1.,w*.014),Qt::SolidLine,Qt::RoundCap));
+                p.drawPolyline(ring.outline());
             }
-            // Clear the invisible rim and ticks, with an antialiased
-            // separation around the actual silhouette at every roll angle.
-            p.setOpacity(1.);
-            p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
-            p.setBrush(Qt::black);
-            p.setPen(QPen(Qt::black,2*w*ring.gap,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
-            p.drawPolygon(ring.silhouette());
             p.restore();
         }
 
@@ -473,10 +468,10 @@ public:
             QPolygonF face{grid[i].polygon[0],grid[i+6].polygon[1],
                            grid[i+8].polygon[2],grid[i+2].polygon[3]};
             const auto axis=grid[i].face/2;
-            const QColor tint(axis==2 ? "#f4f8fc" : axis==1 ? "#c8d8e6" : "#91abc3");
+            const QColor tint(axis==2 ? "#adafb1" : axis==1 ? "#a6a8ab" : "#a1a3a6");
             QLinearGradient gradient(face.boundingRect().topLeft(),face.boundingRect().bottomRight());
-            gradient.setColorAt(0,tint.lighter(material?116:104));
-            gradient.setColorAt(1,tint.darker(material?120:106));
+            gradient.setColorAt(0,tint.lighter(material?111:102));
+            gradient.setColorAt(1,tint.darker(material?116:102));
             const auto u=face[1]-face[0], v=face[3]-face[0];
             const auto point=[&](double a,double b){ return face[0]+a*u+b*v; };
             const auto id=grid[i+4].direction;
@@ -489,15 +484,21 @@ public:
             p.setPen(Qt::NoPen);
             p.setBrush(gradient);
             p.drawPolygon(face);
-            for (int k=0;k<4;++k) {
-                const int next=(k+1)%4;
-                p.setBrush(face[k].y()+face[next].y()<w*1.05 ?
-                           QColor(255,255,255,125) : QColor(48,79,110,65));
-                p.drawPolygon(QPolygonF{face[k],face[next],inset[next],inset[k]});
+            // Subtle corner panels identify the vertex targets without a
+            // continuous bevel around each face.
+            if (hover.isNull()) {
+                p.setBrush(QColor(76,80,85,26));
+                for (int corner=0;corner<4;++corner) {
+                    const auto origin=face[corner];
+                    if (QLineF(origin,ring.cube).length()>w*.11) continue;
+                    const auto a=(face[(corner+1)%4]-origin)*.16;
+                    const auto b=(face[(corner+3)%4]-origin)*.16;
+                    p.drawPolygon(QPolygonF{origin,origin+a,origin+a+b,origin+b});
+                }
             }
             const bool selected=QVector3D::dotProduct(local().rotatedVector({0,0,1}),id)>.99999f;
             p.setBrush(Qt::NoBrush);
-            p.setPen(QPen(QColor(selected?"#2589eb":"#71879d"),selected?1.6:.8));
+            p.setPen(QPen(QColor(selected && active?"#2589eb":"#65696f"),selected && active?1.4:.65));
             p.drawPolygon(face);
             if (hover.isNull()) continue;
             for (int k=0;k<9;++k) {
@@ -516,11 +517,26 @@ public:
             }
         }
         p.setPen(QColor("#182f44"));
+        // From underneath the base plane the forward arc passes in front
+        // of the body. Composite only the overlap and keep text legible.
+        if (alpha>0. && ring.det>0.) {
+            p.save();
+            QPainterPath box;
+            box.addPolygon(ring.silhouette());
+            p.setClipPath(box);
+            p.setOpacity(alpha*qMin(1.,ring.det*5.)*.28);
+            p.fillPath(annulus,QColor("#42464c"));
+            p.restore();
+        }
         if (options.showLabels) {
+            QFont lettering=f;
+            lettering.setFamilies({"SimSun","Songti SC","Noto Serif CJK SC","DejaVu Serif"});
+            lettering.setWeight(QFont::Normal);
+            p.setFont(lettering);
             for (const auto& t:grid) if (t.label) {
                 const auto value=options.faceLabels.value(t.face,ViewCubeLabels::label(t.face,english));
                 const QColor ink(t.direction==hover ? "#00213a" :
-                                 whiteBackground ? "#10273b" : "#182f44");
+                                 whiteBackground ? "#363b40" : "#484d54");
                 labels.draw(p,t.face,t.polygon,w*ViewCubeCompass::half*1.2,value,ink);
             }
         }
@@ -533,14 +549,22 @@ public:
                 const auto pos=ring.marker(i);
                 p.save();
                 p.setOpacity(alpha*opacity);
-                p.setPen(Qt::NoPen);
-                p.setBrush(QColor(hot==Icons::North+i ? "#087adb" : i==0 ? "#bd3935" : "#435f76"));
-                p.drawEllipse(pos,w*ring.badge,w*ring.badge);
+                p.translate(pos);
+                const auto tangent=ring.direction(qDegreesToRadians(90.*(i+1)));
+                const auto radial=ring.direction(qDegreesToRadians(90.*i));
+                if (qAbs(ring.det)>.25) {
+                    auto x=tangent, y=radial;
+                    if (x.x()<0) x=-x;
+                    if (ring.cross(x,y)<0) y=-y;
+                    p.setWorldTransform(QTransform(x.x(),x.y(),y.x(),y.y(),0,0),true);
+                }
                 QFont small=f;
-                small.setPixelSize(qMax(7,qRound(w*.061)));
+                small.setFamilies({"SimSun","Songti SC","Noto Serif CJK SC","DejaVu Serif"});
+                small.setPixelSize(qMax(10,qRound(w*.146)));
+                small.setWeight(QFont::Normal);
                 p.setFont(small);
-                p.setPen(Qt::white);
-                p.drawText(QRectF(pos.x()-w*.06,pos.y()-w*.06,w*.12,w*.12),Qt::AlignCenter,names.mid(i,1));
+                p.setPen(QColor(hot==Icons::North+i ? "#55baff" : whiteBackground?"#383c43":"#c0c1c3"));
+                p.drawText(QRectF(-w*.14,-w*.14,w*.28,w*.28),Qt::AlignCenter,names.mid(i,1));
                 p.restore();
             }
         }

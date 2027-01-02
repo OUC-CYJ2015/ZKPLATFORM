@@ -14,12 +14,13 @@ namespace ZKRender {
 // local +Z points towards the observer; screen Y increases downwards.
 struct ViewCubeCompass
 {
-    static constexpr double half=.201;
-    static constexpr double radius=(1.4142135623730951+.20)*half;
-    static constexpr double drop=half+.028;
+    static constexpr double half=.176;
+    static constexpr double radius=.412;
+    static constexpr double band=.040;
+    static constexpr double drop=half+.031;
     static constexpr double gap=.014;
     QQuaternion pose;
-    static constexpr double badge=.045;
+    static constexpr double badge=.058;
     double w,det,depthE,depthN;
     QPointF cube,center,east,north,up;
 
@@ -67,10 +68,10 @@ struct ViewCubeCompass
     QPointF at(double angle,double scale=1.) const {
         return center+direction(angle)*(w*radius*scale);
     }
-    QPolygonF outline() const {
+    QPolygonF outline(double scale=1.) const {
         QPolygonF points;
         points.reserve(97);
-        for (int i=0;i<=96;++i) points<<at(qDegreesToRadians(i*3.75));
+        for (int i=0;i<=96;++i) points<<at(qDegreesToRadians(i*3.75),scale);
         return points;
     }
     // Test the six supporting lines of the projected cube. A hidden badge
@@ -86,48 +87,33 @@ struct ViewCubeCompass
         return best/w;
     }
     QPointF marker(int i) const {
-        const auto v=direction(qDegreesToRadians(i*90.));
-        // Place the screen-facing badge along the outward normal of the
-        // ellipse, with a bounded offset even at very low elevations.
-        const auto tangent=direction(qDegreesToRadians((i+1)*90.));
-        QPointF normal(-tangent.y(),tangent.x());
-        if (QPointF::dotProduct(normal,v)<0) normal=-normal;
-        const auto a=qDegreesToRadians(i*90.);
-        const auto depth=depthE*std::sin(a)+depthN*std::cos(a);
-        // At grazing incidence the two anchors collapse. Keep the near
-        // badge outside the bottom edge and let the far badge be occluded.
-        const auto blend=qBound(0.,qAbs(det)/.35,1.);
-        const auto low=v-up*depth;
-        const auto shift=blend*normal/qMax(.001,length(normal))+
-                         (1.-blend)*low/qMax(.001,length(low));
-        // Shorten the leader when roll brings a badge near the window edge.
-        // Preserve its direction rather than clamping individual coordinates.
-        const auto anchor=center+w*radius*v;
-        const auto step=shift*(.075*w);
-        const double room=w*.449;
-        const auto delta=anchor-cube;
-        double factor=1.;
-        for (const auto axis:{QPointF(1,0),QPointF(0,1)}) {
-            const auto span=QPointF::dotProduct(step,axis);
-            if (qAbs(span)>1.e-6)
-                factor=qMin(factor,(std::copysign(room,span)-QPointF::dotProduct(delta,axis))/span);
-        }
-        return anchor+step*factor;
+        // Letter centres ride the annulus. Keep a margin for rotated text
+        // in narrow windows and separate the near label at grazing angles.
+        const double a=qDegreesToRadians(i*90.);
+        const auto anchor=at(a,1.072);
+        const auto extra=qBound(0.,(.08-clearance(anchor))*1.35,.023);
+        auto delta=anchor-cube+direction(a)*(extra*w/radius);
+        const double depth=depthE*std::sin(a)+depthN*std::cos(a);
+        delta-=up*(w*.069*depth*qMax(0.,1.-qAbs(det)/.25));
+        const auto span=qMax(qAbs(delta.x()),qAbs(delta.y()));
+        return cube+delta*qMin(1.,w*.437/qMax(.001,span));
     }
     double opacity(int i) const {
         const auto p=marker(i);
-        double alpha=qBound(0.,(clearance(p)-badge-.009)/.025,1.);
+        double alpha=qBound(0.,(clearance(p)-badge)/.02,1.);
         for (int j=0;j<4;++j)
-            if (i!=j) alpha=qMin(alpha,qBound(0.,(length(p-marker(j))/w-2*badge-.01)/.04,1.));
+            if (i!=j) alpha=qMin(alpha,qBound(0.,(length(p-marker(j))/w-2*badge)/.04,1.));
         return alpha;
     }
     bool hit(QPointF point) const {
         if (clearance(point)<gap) return false;
+        if (qAbs(det)>=.12)
+            return qAbs(length(dragVector(point))-1.)<=(band+.007)/radius;
         const auto poly=outline();
         for (int i=1;i<poly.size();++i) {
             const auto d=poly[i]-poly[i-1],a=point-poly[i-1];
             const double t=qBound(0.,QPointF::dotProduct(a,d)/qMax(1.e-9,QPointF::dotProduct(d,d)),1.);
-            if (length(a-d*t)<=qMax(3.,.029*w)) return true;
+            if (length(a-d*t)<=qMax(3.,.018*w)) return true;
         }
         return false;
     }

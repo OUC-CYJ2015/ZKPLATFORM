@@ -21,7 +21,7 @@ int main(int argc,char** argv)
             cube.english=en;
             for (double dpi:{1.,1.25,1.5,1.75,2.}) {
                 QImage reference;
-                for (int angle:{0,45,90,180,238}) {
+                for (int angle:{0,45,90,180,270}) {
                     cube.sync(pose*QQuaternion::fromAxisAndAngle(0,0,1,angle));
                     cube.options.showLabels=false;
                     const auto blank=cube.renderOverlay(dpi);
@@ -95,7 +95,7 @@ int main(int argc,char** argv)
         QVector3D d(x,y,z);
         if (d.isNull()) continue;
         const auto pose=ZKRender::Nav::standard(d);
-        const auto cells=ZKRender::Nav::tiles(pose,{90,94.5},180*.201);
+        const auto cells=ZKRender::Nav::tiles(pose,{90,94.5},180*.176);
         for (const auto& tile:cells) if (tile.direction==d) {
             cube.sync(pose);
             actual={0,0,0,0};
@@ -168,16 +168,16 @@ int main(int argc,char** argv)
                 auto point=inv.rotatedVector(v);
                 return QPointF(90.+point.x(),94.5-point.y());
             };
-            const double halfSide=180*.201;
-            const auto bottom=(project({-36.18f,-36.18f,-36.18f})+
-                               project({36.18f,36.18f,-36.18f}))*.5;
-            const auto down=project({0,0,-5.04f})-QPointF(90.,94.5);
+            const double halfSide=180*.176;
+            const auto bottom=(project({-31.68f,-31.68f,-31.68f})+
+                               project({31.68f,31.68f,-31.68f}))*.5;
+            const auto down=project({0,0,-5.58f})-QPointF(90.,94.5);
             if (ring.length(bottom+down-ring.center)>.001) return 26;
             const auto silhouette=ring.silhouette();
             for (int k=0;k<24;++k) {
                 const auto a=qDegreesToRadians(15.*k);
-                const auto radius=std::sqrt(2.)*halfSide+.10*2*halfSide;
-                const auto p=project({float(radius*std::sin(a)),float(radius*std::cos(a)),-41.22f});
+                const auto radius=180*.412;
+                const auto p=project({float(radius*std::sin(a)),float(radius*std::cos(a)),-37.26f});
                 if (ring.length(p-ring.at(a))>.001) return 27;
                 if (silhouette.containsPoint(p,Qt::OddEvenFill) && ring.hit(p)) return 28;
             }
@@ -222,6 +222,23 @@ int main(int argc,char** argv)
     QApplication::sendEvent(&cube,&enter);
     if (cube.renderOverlay(1)==hidden) return 25;
     cube.options.compassHoverOnly=false;
+    if (argc>3) {
+        cube.resize(240,301);
+        cube.english=false;
+        cube.whiteBackground=false;
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(&cube,&leave);
+        QImage pair(1200,602,QImage::Format_ARGB32_Premultiplied);
+        pair.fill(QColor("#222830"));
+        QPainter outPair(&pair);
+        for (int i=0;i<2;++i) {
+            cube.sync(i?ZKRender::Nav::standard({-1,1,-1}):start);
+            outPair.drawImage(QRect(60+i*600,0,480,602),cube.renderOverlay(2));
+        }
+        outPair.end();
+        if (!pair.save(argv[3])) return 32;
+    }
+    cube.resize(180,238);
     QImage views(1080,952,QImage::Format_ARGB32_Premultiplied);
     QPainter out(&views);
     const QQuaternion examples[]={start,{},ZKRender::Nav::standard({0,-1,0}),

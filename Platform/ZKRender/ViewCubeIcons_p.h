@@ -16,13 +16,33 @@ inline void draw(QPainter& p,int id,QRectF box,bool light,qreal hover,bool down,
                  const QString& name={},bool enabled=true)
 {
     p.save();
+    if (id==Frame) {
+        p.setPen(QPen(QColor("#858993"),1.));
+        p.setBrush(QColor(down?"#8795a7":hover>0?"#c8d4df":"#abafb8"));
+        p.drawRoundedRect(box.adjusted(1,1,-1,-1),5,5);
+        p.setPen(QColor("#4a4d54"));
+        QFont font=p.font();
+        font.setWeight(QFont::Normal);
+        font.setPixelSize(14);
+        p.setFont(font);
+        p.drawText(box.adjusted(3,0,enabled?-19:-3,0),Qt::AlignCenter,
+                   p.fontMetrics().elidedText(name,Qt::ElideRight,enabled?52:68));
+        if (enabled) {
+            p.translate(box.right()-14,box.center().y());
+            p.setPen(QPen(QColor("#858993"),.7));
+            p.setBrush(QColor("#c4c8cf"));
+            p.drawPolygon(QPolygonF{{-6,-3},{6,-3},{0,3}});
+        }
+        p.restore();
+        return;
+    }
     const QColor normal(light?"#48647e":"#c5d7e8");
     const QColor active(light?"#087adb":"#65c4ff");
     const QColor ink=down ? QColor(Qt::white) : hover>0 ? active : normal;
     p.setPen(Qt::NoPen);
-    if (down || hover>0 || id==Frame) {
+    if (down || hover>0) {
         QColor bg(down ? (light?"#176bb5":"#167ac6") : (light?"#dceeff":"#294b67"));
-        bg.setAlphaF(down ? 1. : qMax(id==Frame?.80:0.,hover));
+        bg.setAlphaF(down ? 1. : hover);
         p.setBrush(bg);
         p.drawRoundedRect(box.adjusted(1,1,-1,-1),5,5);
     }
@@ -34,19 +54,6 @@ inline void draw(QPainter& p,int id,QRectF box,bool light,qreal hover,bool down,
         p.drawPolygon(QPolygonF{{-7,-1},{0,-7},{7,-1},{7,8},{2,8},{2,2},{-2,2},{-2,8},{-7,8}});
         p.setBrush(ink);
         p.drawPolygon(QPolygonF{{-10,-1},{0,-10},{10,-1},{8,1},{0,-6},{-8,1}});
-    } else if (id==Frame) {
-        QFont font=p.font();
-        font.setPixelSize(11);
-        p.setFont(font);
-        p.drawText(QRectF(-14,-11,enabled?36:48,22),Qt::AlignCenter,
-                   p.fontMetrics().elidedText(name,Qt::ElideRight,enabled?36:48));
-        p.setPen(Qt::NoPen);
-        p.setBrush(ink);
-        if (enabled) p.drawPolygon(QPolygonF{{24,-2},{32,-2},{28,3}});
-        p.translate(-24,2);
-        p.setPen(QPen(QColor("#e14b44"),2)); p.drawLine(0,0,7,3);
-        p.setPen(QPen(QColor("#31a66a"),2)); p.drawLine(0,0,-6,4);
-        p.setPen(QPen(QColor("#428bf1"),2)); p.drawLine(0,0,0,-9);
     } else {
         if (id==Right) p.scale(-1,1);
         p.setPen(QPen(ink,2.2,Qt::SolidLine,Qt::RoundCap));

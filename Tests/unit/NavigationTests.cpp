@@ -160,7 +160,7 @@ int main(int argc,char** argv)
         bool found=false;
         for (const auto& start:rotations) {
             if (Nav::nearest(start.rotatedVector({0,0,1}))==dir) continue;
-            const auto tiles=Nav::tiles(start,{w*.5,w*.525},w*.201);
+            const auto tiles=Nav::tiles(start,{w*.5,w*.525},w*ViewCubeCompass::half);
             for (const auto& tile:tiles) {
                 if (tile.direction!=dir) continue;
                 const auto point=tile.polygon.boundingRect().center().toPoint();
