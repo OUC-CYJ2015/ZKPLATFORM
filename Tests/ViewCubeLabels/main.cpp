@@ -21,7 +21,7 @@ int main(int argc,char** argv)
             cube.english=en;
             for (double dpi:{1.,1.25,1.5,1.75,2.}) {
                 QImage reference;
-                for (int angle:{0,45,90,180,270}) {
+                for (int angle:{0,45,90,180,238}) {
                     cube.sync(pose*QQuaternion::fromAxisAndAngle(0,0,1,angle));
                     cube.options.showLabels=false;
                     const auto blank=cube.renderOverlay(dpi);
@@ -45,7 +45,7 @@ int main(int argc,char** argv)
         preview.drawImage(QRect(face*336,672,336,336),cube.renderOverlay(2));
     }
     preview.end();
-    cube.resize(180,270);
+    cube.resize(180,238);
     cube.options.compass=true;
     cube.options.animate=false;
     cube.sync(ZKRender::Nav::standard({1,-1,1}));
@@ -75,15 +75,20 @@ int main(int argc,char** argv)
     click({133,15});
     if (qAbs(QQuaternion::dotProduct(actual,start))<.9999) return 6;
     cube.sync({});
-    click({90,93});
+    click({90,119});
     if (actual.rotatedVector({0,0,1}).z()<.999) return 10;
-    click({90,226});
+    click({90,191});
     if (actual.rotatedVector({0,0,1}).y()>-.999) return 7;
     cube.sync(start);
-    send(QEvent::MouseButtonPress,{90,226});
-    send(QEvent::MouseMove,{166,201});
-    send(QEvent::MouseButtonRelease,{166,201});
-    if (qAbs(actual.rotatedVector({0,0,1}).z()-1./std::sqrt(3.))>.001) return 8;
+    const QPointF bodyOffset(0,24.6);
+    const ZKRender::ViewCubeCompass iso(start,180);
+    const auto from=bodyOffset+iso.at(qDegreesToRadians(135.));
+    const auto to=bodyOffset+iso.at(qDegreesToRadians(165.));
+    send(QEvent::MouseButtonPress,from);
+    send(QEvent::MouseMove,to);
+    send(QEvent::MouseButtonRelease,to);
+    const auto expected=QQuaternion::fromAxisAndAngle(0,0,1,30)*start;
+    if (qAbs(QQuaternion::dotProduct(actual,expected))<.9999) return 8;
     // Exercise real input dispatch for every direction.
     int tested=0;
     for (int x=-1;x<=1;++x) for (int y=-1;y<=1;++y) for (int z=-1;z<=1;++z) {
@@ -94,7 +99,7 @@ int main(int argc,char** argv)
         for (const auto& tile:cells) if (tile.direction==d) {
             cube.sync(pose);
             actual={0,0,0,0};
-            click((tile.polygon[0]+tile.polygon[2])*.5);
+            click(bodyOffset+(tile.polygon[0]+tile.polygon[2])*.5);
             if (qAbs(QQuaternion::dotProduct(actual,pose))<.9999) return 11;
             ++tested;
             break;
@@ -119,7 +124,7 @@ int main(int argc,char** argv)
     QQuaternion defined;
     cube.options.defineFrame=[&](QQuaternion q){defined=q;};
     cube.sync(start);
-    click({90,257});
+    click({90,225});
     auto* menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
     if (!menu || menu->objectName()!="zk.cube.frames" || menu->actions().size()!=4) return 14;
     menu->actions().at(1)->trigger();
@@ -128,7 +133,7 @@ int main(int argc,char** argv)
     if (chosen!="UCS" || qAbs(QQuaternion::dotProduct(defined,start))<.9999) return 15;
     cube.options.frameRotation=start;
     cube.sync(start);
-    click({166,201});
+    click({162,119});
     if (QVector3D::dotProduct(actual.rotatedVector({0,0,1}),start.rotatedVector({1,0,0}))<.9999) return 16;
     cube.options.frameRotation={};
     for (auto type:{QEvent::MouseButtonPress,QEvent::MouseButtonRelease}) {
@@ -148,15 +153,49 @@ int main(int argc,char** argv)
     menu->close();
     cube.options.compass=true;
     qInfo()<<"Frame popup, local UCS, context actions and event isolation passed";
-    QImage views(1440,540,QImage::Format_ARGB32_Premultiplied);
+    using ZKRender::ViewCubeCompass;
+    int poses=0;
+    for (int yaw=0;yaw<360;yaw+=5) for (int pitch=0;pitch<=180;pitch+=5)
+        for (int roll:{0,45,90,180}) {
+            const auto q=QQuaternion::fromAxisAndAngle(0,0,1,yaw)*
+                         QQuaternion::fromAxisAndAngle(1,0,0,pitch)*
+                         QQuaternion::fromAxisAndAngle(0,0,1,roll);
+            const ViewCubeCompass ring(q,180);
+            if (ring.length(ring.center-ring.cube+ring.up*41.22)>.001) return 20;
+            for (int i=0;i<4;++i) {
+                const auto a=qDegreesToRadians(90.*i);
+                const auto anchor=ring.at(a);
+                if (ring.length((anchor+ring.at(a+qDegreesToRadians(180.)))*.5-ring.center)>.001) return 21;
+                if ((pitch==0 || pitch==180) &&
+                    (ring.length(ring.center-ring.cube)>.001 ||
+                     qAbs(ring.length(anchor-ring.cube)-58.5)>.001)) return 22;
+                if (ring.opacity(i)>0 && (ring.clearance(ring.marker(i))<ring.badge ||
+                    !QRectF(9,9,162,169).contains(ring.marker(i)))) { qInfo()<<yaw<<pitch<<roll<<ring.marker(i)<<ring.clearance(ring.marker(i)); return 23; }
+                if (qAbs(ring.det)>=.12 &&
+                    ring.length(ring.dragVector(anchor)-QPointF(std::sin(a),-std::cos(a)))>.001) return 24;
+            }
+            ++poses;
+        }
+    qInfo()<<poses<<"compass poses passed";
+    cube.options.compassHoverOnly=true;
+    cube.sync({});
+    const auto hidden=cube.renderOverlay(1);
+    QEnterEvent enter({90,119},{90,119},{90,119});
+    QApplication::sendEvent(&cube,&enter);
+    if (cube.renderOverlay(1)==hidden) return 25;
+    cube.options.compassHoverOnly=false;
+    QImage views(1080,952,QImage::Format_ARGB32_Premultiplied);
     QPainter out(&views);
-    for (int i=0;i<4;++i) {
-        cube.whiteBackground=i<2;
+    const QQuaternion examples[]={start,{},ZKRender::Nav::standard({0,-1,0}),
+        ZKRender::Nav::standard({0,0,-1}),ZKRender::Nav::standard({-1,1,-1}),
+        start*QQuaternion::fromAxisAndAngle(0,0,1,45)};
+    for (int i=0;i<6;++i) {
+        cube.whiteBackground=i<3;
         cube.english=i%2;
-        cube.sync(i%2?QQuaternion():start);
-        const QRect region(i*360,0,360,540);
-        out.fillRect(region,i<2?QColor("#f3f6fa"):QColor("#1a2534"));
-        send(QEvent::MouseMove,i%2?QPointF(165,15):QPointF(15,15));
+        cube.sync(examples[i]);
+        const QRect region(i%3*360,i/3*476,360,476);
+        out.fillRect(region,i<3?QColor("#f3f6fa"):QColor("#1a2534"));
+        send(QEvent::MouseMove,{90,15});
         out.drawImage(region,cube.renderOverlay(2));
     }
     out.end();

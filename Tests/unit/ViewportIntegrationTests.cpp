@@ -814,7 +814,7 @@ int main(int argc, char** argv)
         const auto initial=a->viewState();
         auto choose=[&](bool frames,const QString& label) {
             const auto pos=frames ? QPointF(cube->width()*.5,cube->height()-13.)
-                                  : QPointF(cube->width()*.5,cube->width()*.525+5.);
+                                  : QPointF(cube->width()*.5,cube->width()*.525+qMax(0.,30.-.03*cube->width()));
             const auto button=frames ? Qt::LeftButton : Qt::RightButton;
             sendMouse(cube,QEvent::MouseButtonPress,pos,button);
             sendMouse(cube,QEvent::MouseButtonRelease,pos,button);

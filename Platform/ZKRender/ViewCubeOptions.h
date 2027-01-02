@@ -14,6 +14,7 @@ struct ViewCubeOptions {
     bool fit = true;
     bool upright = true;
     bool compass = true;
+    bool compassHoverOnly = false;
     bool animate = true;
     int durationMs = 400;
     bool showFrame = true;

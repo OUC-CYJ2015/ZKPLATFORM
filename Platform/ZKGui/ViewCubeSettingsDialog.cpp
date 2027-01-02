@@ -79,9 +79,12 @@ ViewCubeSettingsDialog::ViewCubeSettingsDialog(QWidget* parent)
     rootLayout->addWidget(clickGroup);
 
     m_checkKeepSceneUpright = new QCheckBox(tr("拖动立方体时保持场景正立"), this);
-    m_checkShowCompassBelow = new QCheckBox(tr("在 ViewCube 下方显示指南针"), this);
+    m_checkShowCompassBelow = new QCheckBox(tr("显示贴底罗盘"), this);
     rootLayout->addWidget(m_checkKeepSceneUpright);
     rootLayout->addWidget(m_checkShowCompassBelow);
+    m_compassHoverOnly = new QCheckBox(tr("仅在鼠标悬停时显示罗盘"), this);
+    rootLayout->addWidget(m_compassHoverOnly);
+    connect(m_checkShowCompassBelow, &QCheckBox::toggled, m_compassHoverOnly, &QWidget::setEnabled);
 
     QDialogButtonBox* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     QPushButton* btnRestore = new QPushButton(tr("恢复默认设置"), this);
@@ -124,6 +127,8 @@ void ViewCubeSettingsDialog::setSettings(const ViewCubeSettingsData& settings)
     m_checkClickAlignUcs->setChecked(settings.clickAlignUcs);
     m_checkKeepSceneUpright->setChecked(settings.keepSceneUpright);
     m_checkShowCompassBelow->setChecked(settings.showCompassBelow);
+    m_compassHoverOnly->setChecked(settings.compassHoverOnly);
+    m_compassHoverOnly->setEnabled(settings.showCompassBelow);
     updateUiState();
 }
 
@@ -140,6 +145,7 @@ ViewCubeSettingsData ViewCubeSettingsDialog::settings() const
     out.clickUseViewportContext = m_checkClickUseViewportContext->isChecked();
     out.clickAlignUcs = m_checkClickAlignUcs->isChecked();
     out.keepSceneUpright = m_checkKeepSceneUpright->isChecked();
+    out.compassHoverOnly = m_compassHoverOnly->isChecked();
     out.showCompassBelow = m_checkShowCompassBelow->isChecked();
     return out;
 }

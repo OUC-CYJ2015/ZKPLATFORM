@@ -1603,6 +1603,7 @@ void ZKMainWindow::applyViewCubeSettingsToRenderView(RenderViewWidget* view)
     options.fit=settings.clickZoomToFit;
     options.upright=settings.keepSceneUpright;
     options.compass=settings.showCompassBelow;
+    options.compassHoverOnly=settings.compassHoverOnly;
     options.showFrame=settings.showUcsMenu;
 
     auto store=viewCubeSettingsStore();
@@ -1699,6 +1700,7 @@ ViewCubeSettingsData ZKMainWindow::loadViewCubeSettings() const
 	settings.clickUseViewportContext = settingsStore.value(QStringLiteral("viewcube/clickUseViewportContext"), settings.clickUseViewportContext).toBool();
 	settings.clickAlignUcs = settingsStore.value(QStringLiteral("viewcube/clickAlignUcs"), settings.clickAlignUcs).toBool();
 	settings.keepSceneUpright = settingsStore.value(QStringLiteral("viewcube/keepSceneUpright"), settings.keepSceneUpright).toBool();
+	settings.compassHoverOnly = settingsStore.value("viewcube/compassHoverOnly",false).toBool();
 	settings.showCompassBelow = settingsStore.value(QStringLiteral("viewcube/showCompassBelow"), settings.showCompassBelow).toBool();
     settings.locale = settingsStore.value(QStringLiteral("viewcube/locale"), settings.locale).toString();
     settings.renderMode = settingsStore.value(QStringLiteral("viewcube/renderMode"), settings.renderMode).toString();
@@ -1718,6 +1720,7 @@ void ZKMainWindow::saveViewCubeSettings(const ViewCubeSettingsData& settings) co
 	settingsStore.setValue(QStringLiteral("viewcube/clickUseViewportContext"), settings.clickUseViewportContext);
 	settingsStore.setValue(QStringLiteral("viewcube/clickAlignUcs"), settings.clickAlignUcs);
 	settingsStore.setValue(QStringLiteral("viewcube/keepSceneUpright"), settings.keepSceneUpright);
+	settingsStore.setValue("viewcube/compassHoverOnly",settings.compassHoverOnly);
 	settingsStore.setValue(QStringLiteral("viewcube/showCompassBelow"), settings.showCompassBelow);
     settingsStore.setValue(QStringLiteral("viewcube/locale"), settings.locale);
     settingsStore.setValue(QStringLiteral("viewcube/renderMode"), settings.renderMode);

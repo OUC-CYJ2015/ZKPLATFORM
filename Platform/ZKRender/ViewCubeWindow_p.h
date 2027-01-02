@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Navigation_p.h"
+#include "ViewCubeCompass_p.h"
+#include <QTimer>
 #include "ViewCubeIcons_p.h"
 #include <QToolTip>
 #include <QHelpEvent>
@@ -46,6 +48,14 @@ public:
         // QWindow and mouse positions are already logical pixels. Never
         // multiply the interaction coordinates by the monitor scale.
         connect(host,&QWindow::screenChanged,this,[this](QScreen*){ place(); });
+        leaveDelay.setSingleShot(true);
+        leaveDelay.setInterval(280);
+        connect(&leaveDelay,&QTimer::timeout,this,[this]{ revealCompass(false); });
+        compassFade.setDuration(140);
+        connect(&compassFade,&QVariantAnimation::valueChanged,this,[this](const QVariant& v){
+            reveal=v.toReal();
+            update();
+        });
         fade.setDuration(120);
         connect(&fade,&QVariantAnimation::valueChanged,this,[this]{ update(); });
         animation.setStartValue(0.);
@@ -81,13 +91,16 @@ public:
 
     void place()
     {
+        leaveDelay.stop();
+        compassFade.stop();
+        reveal=active?1.:0.;
         const int extent=qMin(parent()->width(),parent()->height());
         const int side=options.sizePercent ? 88+qBound(5,options.sizePercent,100) :
                        qBound(112,extent/5,168);
         const int extra=options.showFrame?26:0;
         int w=qMin(side,qMax(1,parent()->width()-16));
         auto heightFor=[&](int width) {
-            return qCeil((options.compass ? 1.35 : .88)*width+top(width))+extra;
+            return qCeil((options.compass ? 1.04 : .88)*width+top(width))+extra;
         };
         while (w>1 && heightFor(w)>parent()->height()-16) --w;
         const int h=heightFor(w);
@@ -126,7 +139,7 @@ public:
     }
 
 private:
-    static qreal top(int w) { return qMax(0.,30.-.17*w); }
+    qreal top(int w) const { return qMax(0.,30.-(options.compass?.03:.17)*w); }
     QQuaternion basis() const {
         return options.frameRotation.isNull()?QQuaternion():options.frameRotation.normalized();
     }
@@ -135,38 +148,29 @@ private:
         return Nav::tiles(local(),{width()*.5,width()*.525},width()*.201);
     }
     QPointF body(QPointF pos) const { return pos-QPointF(0,top(width())); }
-    double azimuth() const {
-        const auto right=local().rotatedVector({1,0,0});
-        return qAtan2(right.y(),right.x());
+    qreal compassAlpha() const {
+        return !options.compass ? 0. : options.compassHoverOnly ? reveal : 1.;
     }
-    // Same logical ellipse for paint, hit testing and drag. The cube ends
-    // at y <= .525 + sqrt(3)*.201; reserve a separate band below it.
-    QRectF compassRect() const {
-        const qreal w=width();
-        return {.075*w,.975*w,.85*w,.28*w};
-    }
-    QPointF ring(double angle,double radius=1.) const {
-        const auto r=compassRect();
-        return r.center()+QPointF(r.width()*.5*std::sin(angle),
-                                 -r.height()*.5*std::cos(angle))*radius;
-    }
-    QPointF marker(int i) const { return ring(azimuth()+qDegreesToRadians(i*90.)); }
-    QPointF radial(QPointF pos) const {
-        const auto r=compassRect();
-        const auto p=body(pos)-r.center();
-        return {2*p.x()/r.width(),2*p.y()/r.height()};
+    void revealCompass(bool show) {
+        leaveDelay.stop();
+        if (!options.compass || !options.compassHoverOnly) return;
+        compassFade.stop();
+        compassFade.setStartValue(reveal);
+        compassFade.setEndValue(show?1.:0.);
+        compassFade.setDuration(options.animate?140:0);
+        compassFade.start();
     }
     int control(QPointF pos) const {
         using namespace Icons;
         for (int i=Home;i<=Frame;++i)
             if ((i!=Frame || options.showFrame) && rectFor(i).contains(pos)) return i;
         const auto point=body(pos);
-        if (options.compass)
-            for (int i=0;i<4;++i)
-                if (QLineF(point,marker(i)).length()<=width()*.06) return North+i;
         if (!Nav::hit(cells(),point).isNull()) return Cube;
-        const auto r=radial(pos);
-        return options.compass && qAbs(std::hypot(r.x(),r.y())-1.)<.13 ? Ring : None;
+        if (compassAlpha()<=.05) return None;
+        const ViewCubeCompass ring(local(),width());
+        for (int i=0;i<4;++i)
+            if (ring.opacity(i)>.25 && QLineF(point,ring.marker(i)).length()<=width()*.05) return North+i;
+        return ring.hit(point) ? Ring : None;
     }
     QRectF rectFor(int i) const { return Icons::rect(i,width(),height()); }
     bool canSwitch() const { return options.requestFrame && !options.frameNames.isEmpty(); }
@@ -252,14 +256,14 @@ private:
             if (i>=0 && i<tips.size()) QToolTip::showText(help->globalPos(),tips[i]);
             return true;
         }
-        case QEvent::Enter: active=true; update(); break;
-        case QEvent::Leave: active=false; hover={}; hot=-1; fade.stop(); update(); break;
+        case QEvent::Enter: active=true; revealCompass(true); update(); break;
+        case QEvent::Leave: active=false; if (!pressed && options.compass && options.compassHoverOnly) leaveDelay.start(); hover={}; hot=-1; fade.stop(); update(); break;
         case QEvent::UngrabMouse:
         case QEvent::FocusOut:
             if (pressed || rightPress) { cancel(); update(); }
             break;
         case QEvent::Wheel: cancel(); break;
-        case QEvent::Hide: if (popup) popup->close(); fade.stop(); cancel(); break;
+        case QEvent::Hide: active=false; reveal=0.; leaveDelay.stop(); compassFade.stop(); if (popup) popup->close(); fade.stop(); cancel(); break;
         default: break;
         }
         return QRasterWindow::event(e);
@@ -277,7 +281,7 @@ private:
         parent()->requestActivate();
         pressed=true;
         start=local();
-        lastRadius=radial(origin);
+        lastRadius=ViewCubeCompass(start,width()).dragVector(body(origin));
         turn=0.;
         initialHit=Nav::hit(cells(),body(origin));
         update();
@@ -298,8 +302,12 @@ private:
             if (down==Icons::Cube)
                 apply(basis()*Nav::orbit(start,delta*(150./width()),options.upright));
             else if (down>=Icons::Ring) {
-                const auto r=radial(pos);
-                if (QPointF::dotProduct(r,r)>.04 && !lastRadius.isNull()) {
+                const ViewCubeCompass ring(start,width());
+                const auto r=ring.dragVector(body(pos));
+                if (qAbs(ring.det)<.12) {
+                    turn=ring.edgeDrag(delta);
+                    apply(basis()*QQuaternion::fromAxisAndAngle(0,0,1,turn)*start);
+                } else if (QPointF::dotProduct(r,r)>.04 && !lastRadius.isNull()) {
                     turn+=qRadiansToDegrees(qAtan2(lastRadius.x()*r.y()-lastRadius.y()*r.x(),
                                                    QPointF::dotProduct(lastRadius,r)));
                     apply(basis()*QQuaternion::fromAxisAndAngle(0,0,1,turn)*start);
@@ -325,6 +333,7 @@ private:
         }
         if (!pressed || e->button()!=Qt::LeftButton) return;
         pressed=false;
+        if (!active && options.compass && options.compassHoverOnly) leaveDelay.start();
         hot=control(e->position());
         update();
         setCursor(Qt::ArrowCursor);
@@ -429,20 +438,24 @@ public:
                         pressed && !dragging && down==i && hot==i,options.frameName,canSwitch());
         }
         p.translate(0,top(w));
-        const double angle=azimuth();
-        if (options.compass) {
-            const auto rim=compassRect();
+        const qreal alpha=compassAlpha();
+        const ViewCubeCompass ring(local(),w);
+        if (alpha>0.) {
+            p.save();
+            p.setOpacity(alpha);
+            const auto rim=ring.outline();
             p.setBrush(Qt::NoBrush);
-            p.setPen(QPen(QColor("#486279"),w*.043));
-            p.drawEllipse(rim);
-            p.setPen(QPen(QColor(hot==Icons::Ring?"#76c5ff":"#d9e6ef"),w*.033));
-            p.drawEllipse(rim);
+            p.setPen(QPen(QColor("#486279"),w*.034,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            p.drawPolyline(rim);
+            p.setPen(QPen(QColor(hot==Icons::Ring?"#76c5ff":"#d9e6ef"),w*.023,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            p.drawPolyline(rim);
             p.setPen(QPen(QColor("#526d82"),1.));
-            p.drawEllipse(rim.adjusted(w*.027,w*.014,-w*.027,-w*.014));
             for (int k=0;k<36;++k) {
-                double a=angle+qDegreesToRadians(k*10.);
-                p.drawLine(ring(a,k%9==0 ? .89 : k%3 ? .978 : .947),ring(a,1.023));
+                if (qAbs(ring.det)<.18 && k%3) continue;
+                const auto a=qDegreesToRadians(k*10.);
+                p.drawLine(ring.at(a,k%3 ? .995 : .975),ring.at(a,k%9 ? 1.035 : 1.058));
             }
+            p.restore();
         }
 
         const auto grid=cells();
@@ -505,34 +518,28 @@ public:
             }
         }
 
-        if (options.compass) {
+        if (alpha>0.) {
             const auto names=QString::fromUtf8(english?"NESW":"北东南西");
             for (int i=0;i<4;++i) {
-                const double a=angle+qDegreesToRadians(i*90.);
-
-                const auto pos=marker(i);
-                if (i==0) {
-                    p.save();
-                    p.translate(pos);
-                    p.rotate(qRadiansToDegrees(a));
-                    p.setBrush(QColor("#cf4641"));
-                    p.setPen(Qt::NoPen);
-                    p.drawPolygon(QPolygonF{{-w*.04,0},{0,-w*.08},{w*.04,0}});
-                    p.restore();
-                }
+                const auto opacity=ring.opacity(i);
+                if (opacity<=0) continue;
+                const auto pos=ring.marker(i);
+                p.save();
+                p.setOpacity(alpha*opacity);
                 p.setPen(Qt::NoPen);
-                p.setBrush(QColor(hot==Icons::North+i ? "#087adb" : i==0 ? "#b63c33" : "#435f76"));
-                p.drawEllipse(pos,w*.057,w*.057);
+                p.setBrush(QColor(hot==Icons::North+i ? "#087adb" : i==0 ? "#bd3935" : "#435f76"));
+                p.drawEllipse(pos,w*ring.badge,w*ring.badge);
                 QFont small=f;
-                small.setPixelSize(qMax(8,qRound(w*.077)));
+                small.setPixelSize(qMax(7,qRound(w*.061)));
                 p.setFont(small);
                 p.setPen(Qt::white);
                 p.drawText(QRectF(pos.x()-w*.06,pos.y()-w*.06,w*.12,w*.12),Qt::AlignCenter,names.mid(i,1));
+                p.restore();
             }
         }
         if (dragging && down>=Icons::Ring && down<=Icons::West) {
-            p.setPen(QColor("#163453"));
-            p.drawText(compassRect(),Qt::AlignCenter,QString::number(turn,'f',1)+"°");
+            p.setPen(whiteBackground?QColor("#163453"):QColor("#bcd6ed"));
+            p.drawText(QRectF(0,-top(w),w,26),Qt::AlignCenter,QString::number(turn,'f',0)+"°");
         }
         p.end();
         return image;
@@ -540,7 +547,9 @@ public:
 
 private:
     mutable ViewCubeLabels labels;
-    QVariantAnimation animation,fade;
+    QVariantAnimation animation,fade,compassFade;
+    QTimer leaveDelay;
+    qreal reveal=0.;
     bool rightPress=false;
     int down=-1;
     QPointF lastRadius;

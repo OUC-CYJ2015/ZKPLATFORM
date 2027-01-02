@@ -85,15 +85,16 @@ int main(int argc,char** argv)
 #endif
     const auto overlay=cube.renderOverlay(2.);
     const int side=overlay.width();
-    CHECK(qAlpha(overlay.pixel(0,0))==0 && qAlpha(overlay.pixel(side/2,side/2))==255);
-    CHECK(!cube.mask().contains({0,0}) && cube.mask().contains({cube.width()/2,qRound(cube.width()*.525+qMax(0.,30.-.17*cube.width()))}));
+    const auto centerY=qRound(side*.525+2*qMax(0.,30.-.03*cube.width()));
+    CHECK(qAlpha(overlay.pixel(0,0))==0 && qAlpha(overlay.pixel(side/2,centerY))==255);
+    CHECK(!cube.mask().contains({0,0}) && cube.mask().contains({cube.width()/2,qRound(cube.width()*.525+qMax(0.,30.-.03*cube.width()))}));
     QImage coverage(4,1,QImage::Format_ARGB32_Premultiplied);
     coverage.fill(Qt::transparent);
     coverage.setPixel(1,0,qRgba(0,0,0,64));
     coverage.setPixel(2,0,qRgba(0,0,0,255));
     CHECK(ViewCubeWindow::footprint(coverage,true)==QRegion(1,0,2,1));
     CHECK(ViewCubeWindow::footprint(coverage,false)==QRegion(2,0,1,1));
-    const auto offset=[](double width){return qMax(0.,30.-.17*width);};
+    const auto offset=[&](double width){return qMax(0.,30.-(cube.options.compass?.03:.17)*width);};
     const int seamY=qRound(side*.39+2*offset(cube.width()));
     // Check for seams across the former vertical hit-zone boundary.
     for (int x=int(side*.58);x<int(side*.64);++x) {
