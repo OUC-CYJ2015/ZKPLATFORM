@@ -200,6 +200,17 @@ public:
         quick->setToolButtonStyle(Qt::ToolButtonIconOnly);
         for (auto id:{"new_project","open_project","save_project","undo","redo"})
             if (auto* a=registry.get(id)) quick->addAction(a);
+        auto* more=new QToolButton;
+        more->setObjectName("zk.project.more");
+        more->setArrowType(Qt::DownArrow);
+        more->setToolTip(tr("更多工程命令"));
+        more->setAccessibleName(more->toolTip());
+        more->setPopupMode(QToolButton::InstantPopup);
+        auto* menu=new QMenu(more);
+        for (auto id:{"save_as","close_project","exit"})
+            if (auto* action=registry.get(id)) menu->addAction(action);
+        more->setMenu(menu);
+        quick->addWidget(more);
         command=new QLineEdit;
         command->setObjectName("zk.classic.command");
         command->setPlaceholderText(tr("›  输入命令或关键词"));

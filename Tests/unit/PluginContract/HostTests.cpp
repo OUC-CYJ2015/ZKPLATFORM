@@ -344,7 +344,7 @@ static int testBrowser(ZKHost::FramePlugins& runtime, const QString& id)
     auto& manager = runtime.manager;
     QWidget window;
     ZKRibbonBar bar(&window);
-    bar.addCategoryPage("File")->setObjectName("zk.ribbon.file");
+    bar.addCategoryPage("View")->setObjectName("zk.ribbon.view");
     ZKHost::PluginBrowserEntry entry(bar,window,runtime);
     auto* action = bar.findChild<QAction*>("zk.action.plugin_manager");
     CHECK(action);

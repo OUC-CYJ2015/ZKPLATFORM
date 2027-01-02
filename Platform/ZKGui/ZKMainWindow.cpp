@@ -165,25 +165,15 @@ void ZKMainWindow::setupRibbonUi()
 {
 	setContentsMargins(1, 0, 1, 0);
 	ribbonBar()->setContentsMargins(4, 0, 4, 0);
-	setupRibbonFilePage();
+	ribbonBar()->setApplicationButton(nullptr);
+	setupProjectActions();
 	setupRibbonViewPage();
 }
 
-void ZKMainWindow::setupRibbonFilePage()
+void ZKMainWindow::setupProjectActions()
 {
-	ZKRibbonCategory* pageFile = ribbonBar()->addCategoryPage(tr("文件"));
-	pageFile->setObjectName(QStringLiteral("zk.ribbon.file"));
-
-	ZKRibbonPanel* panelProject = pageFile->addPanel(tr("工程"));
-	auto* history=pageFile->addPanel(tr("编辑历史"));
-    history->setObjectName("zk.file.history");
-    auto* session=pageFile->addPanel(tr("关闭"));
-    session->setObjectName("zk.file.session");
-	panelProject->setObjectName(QStringLiteral("zk.file.project"));
-
 	m_actionNew = new QAction(tr("新建工程"), this);
 	m_actionNew->setObjectName(QStringLiteral("zk.action.new_project"));
-	panelProject->addLargeAction(m_actionNew);
 	auto action = [this](QString title, QString key, QKeySequence shortcut) {
 		auto* a = new QAction(title,this);
 		a->setObjectName("zk.action." + key);
@@ -196,9 +186,6 @@ void ZKMainWindow::setupRibbonFilePage()
 	m_saveAs = action(tr("另存为"),"save_as",QKeySequence::SaveAs);
 	m_undo = action(tr("撤销"),"undo",QKeySequence::Undo);
 	m_redo = action(tr("恢复"),"redo",QKeySequence::Redo);
-	for (auto* fileAction:{open,m_save,m_saveAs}) panelProject->addLargeAction(fileAction);
-    history->addSmallAction(m_undo);
-    history->addSmallAction(m_redo);
     connect(open,&QAction::triggered,this,[this] {
 		const auto path = QFileDialog::getOpenFileName(this,tr("打开工程"),{},tr("工程文件 (*.zkproj)"));
 		if (path.isEmpty() || !confirmProjectChange()) return;
@@ -212,16 +199,16 @@ void ZKMainWindow::setupRibbonFilePage()
 
 	m_actionClose = new QAction(tr("关闭工程"), this);
 	m_actionClose->setObjectName(QStringLiteral("zk.action.close_project"));
-	session->addSmallAction(m_actionClose);
 
 	m_actionExit = new QAction(tr("退出"), this);
 	m_actionExit->setObjectName(QStringLiteral("zk.action.exit"));
-	session->addSmallAction(m_actionExit);
 }
 
 void ZKMainWindow::setupRibbonViewPage()
 {
-	ZKRibbonCategory* pageView = ribbonBar()->addCategoryPage(tr("视图"));
+	auto* cad=ribbonBar()->addCategoryPage(tr("绘图"));
+    cad->setObjectName("zk.ribbon.cad");
+    ZKRibbonCategory* pageView = ribbonBar()->addCategoryPage(tr("视图"));
 	pageView->setObjectName(QStringLiteral("zk.ribbon.view"));
 
 	ZKRibbonPanel* panelViewport = pageView->addPanel(tr("视口"));
@@ -308,8 +295,6 @@ void ZKMainWindow::setupRibbonViewPage()
     m_preview=new QAction(tr("两点预览"),this);
     m_preview->setObjectName("zk.action.cad_preview");
     m_preview->setCheckable(true);
-    auto* cad=ribbonBar()->addCategoryPage(tr("绘图"));
-    cad->setObjectName("zk.ribbon.cad");
     auto* drawing=cad->addPanel(tr("基本绘图"));
     auto* edit=cad->addPanel(tr("修改"));
     edit->setObjectName("zk.cad.modify");
@@ -607,12 +592,6 @@ void ZKMainWindow::retranslateUi()
 	setWindowTitle(tr("zCloud Plateform"));
 	setProjectName(m_cachedProjectName);
 
-	if (auto* pageFile = findChild<ZKRibbonCategory*>(QStringLiteral("zk.ribbon.file"))) {
-		pageFile->setCategoryName(tr("文件"));
-	}
-	if (auto* panelProject = findChild<ZKRibbonPanel*>(QStringLiteral("zk.file.project"))) {
-		panelProject->setPanelName(tr("工程"));
-	}
 	if (auto* pageView = findChild<ZKRibbonCategory*>(QStringLiteral("zk.ribbon.view"))) {
 		pageView->setCategoryName(tr("视图"));
 	}
@@ -629,8 +608,6 @@ void ZKMainWindow::retranslateUi()
 		panelSky->setPanelName(tr("显示与质量"));
 	}
 
-	if (auto* panel=findChild<ZKRibbonPanel*>("zk.file.history")) panel->setPanelName(tr("编辑历史"));
-    if (auto* panel=findChild<ZKRibbonPanel*>("zk.file.session")) panel->setPanelName(tr("关闭"));
     if (auto* panel=findChild<ZKRibbonPanel*>("zk.cad.modify")) panel->setPanelName(tr("修改"));
     if (auto* panel=findChild<ZKRibbonPanel*>("zk.cad.locate")) panel->setPanelName(tr("视图定位"));
     if (auto* menu=findChild<QMenu*>("zk.menu.backgrounds")) menu->setTitle(tr("视口背景"));

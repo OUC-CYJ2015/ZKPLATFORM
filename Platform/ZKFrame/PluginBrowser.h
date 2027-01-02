@@ -323,7 +323,7 @@ class PluginBrowserEntry final : public QObject
 public:
     PluginBrowserEntry(ZKRibbonBar& bar, QWidget& window, FramePlugins& runtime)
     {
-        auto* page = bar.findChild<ZKRibbonCategory*>("zk.ribbon.file");
+        auto* page = bar.findChild<ZKRibbonCategory*>("zk.ribbon.view");
         if (!page) return;
         auto* panel = page->addPanel(tr("扩展"));
         auto* action = new QAction(window.style()->standardIcon(QStyle::SP_FileDialogDetailedView),

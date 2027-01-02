@@ -56,7 +56,7 @@ public:
 
 private:
 	void setupRibbonUi();
-	void setupRibbonFilePage();
+	void setupProjectActions();
 	void setupRibbonViewPage();
 	void setupWindowMenu();
 	void setupLanguageMenu(QMenu* viewMenu);
