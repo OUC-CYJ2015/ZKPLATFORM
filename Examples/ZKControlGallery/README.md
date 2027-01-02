@@ -11,7 +11,7 @@ cmake --build build/ui --config Release
 cmake --install build/ui --config Release --prefix "$PWD/stage/ui"
 ```
 
-运行 build/ui/Examples/ZKControlGallery/ZKControlGallery，多配置生成器在 Release 子目录中查找。切换主按钮的启用状态，确认禁用时计数不变，重置后回到 0。输入页提供原生 Qt 基准，检查四角选项与 5–100% 滑块。
+运行 build/ui/Examples/ZKControlGallery/ZKControlGallery，多配置生成器在 Release 子目录中查找。切换主按钮的启用状态，确认禁用时计数不变，重置后回到 0。输入页使用控件工厂，检查四角选项与 5–100% 滑块。
 
 ## Fluent-Qt
 
@@ -38,4 +38,10 @@ find_package(ZKUIControls CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE ZK::ZKUIControls)
 ```
 
-在 QApplication 之前调用 ZKControlFactory::prepareApplication()，创建后在 GUI 线程检查 initialize()。button() 创建的按钮由传入的父控件管理。展示程序的两个按钮使用工厂，其他控件用于对照。未修改主窗主题或业务窗口。
+在 QApplication 之前调用 ZKControlFactory::prepareApplication()，创建后在 GUI 线程检查 initialize()。button() 创建的按钮由传入的父控件管理。按钮、文本框、复选框、下拉框、滑块由工厂创建。弹窗与图标页可演示表单校验和三选一确认，操作不写工程数据。未修改主窗主题或业务窗口。
+
+## 第二阶段
+
+公共接口见 ZKWidgets.h。主窗口在宿主主题切换成功后调用 ZKThemeManager::apply(window, dark)，Fluent 主题为进程级，Qt 调色板作用于传入窗口。通过 ZKIconManager::bind 绑定动作，默认用 objectName 匹配打开、保存与撤销，也可指定语义键。ZKDialog 使用原生窗口框架、可滚动表单和固定按钮区。ZKMessageBox::ask 默认取消，结果枚举由业务方显式映射。
+
+[Windows 验证记录与复测命令](Windows-validation.md)

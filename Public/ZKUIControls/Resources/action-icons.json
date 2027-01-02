@@ -1,0 +1,5 @@
+{
+  "zk.action.open_project": "file.open",
+  "zk.action.save_project": "file.save",
+  "zk.action.undo": "edit.undo"
+}

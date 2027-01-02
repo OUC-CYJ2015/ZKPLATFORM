@@ -1,0 +1,6 @@
+<RCC>
+  <qresource prefix="/zk/controls">
+    <file>icons.json</file>
+    <file>action-icons.json</file>
+  </qresource>
+</RCC>
