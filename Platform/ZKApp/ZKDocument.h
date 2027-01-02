@@ -30,6 +30,7 @@ namespace ZKApp
 		void setHistoryBudget(qint64 bytes);
 		void clearHistory();
 		bool updateObject(const ProjectObject& object);
+        bool canModifyObject(const QString& id) const;
 		const SceneChange& lastChange() const { return m_change; }
 		bool canUndo() const { return m_cursor > 0 && permits(m_history.at(m_cursor-1)); }
 		bool canRedo() const { return m_cursor < m_history.size() && permits(m_history.at(m_cursor)); }

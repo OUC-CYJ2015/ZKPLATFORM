@@ -1,5 +1,6 @@
 #include "ZKMainWindow.h"
 #include <QCheckBox>
+#include <QInputDialog>
 #include <algorithm>
 #include "ProjectFixture.h"
 #include "SceneModel.h"
@@ -387,7 +388,29 @@ int main(int argc, char** argv)
                     } else if (tool->objectName().endsWith("rectangle")) submit("@2,3");
                     else submit("2.5");
                     CHECK(!tool->isChecked() && doc->scene().objects.size()==initial.size()+1);
-                    CHECK(waitFor(synced) && doc->undo() && doc->scene().objects==initial && waitFor(synced));
+                    const auto id=frame.renderScene()->selectedId();
+                    const auto object=doc->scene().objects.value(id);
+                    const auto fieldKey=object.type=="cad.rectangle"?"width":"radius";
+                    auto rowFor=[&]() {
+                        if (!table->item(4,1) || table->item(4,1)->text()!=id) return -1;
+                        for (int row=8;row<table->rowCount();++row)
+                            if (table->item(row,1) && table->item(row,1)->data(Qt::UserRole).toString()==fieldKey) return row;
+                        return -1;
+                    };
+                    CHECK(waitFor([&]{return synced() && rowFor()>=0;}));
+                    table->cellDoubleClicked(rowFor(),1);
+                    auto* editor=qobject_cast<QInputDialog*>(QApplication::activeModalWidget());
+                    CHECK(editor && editor->objectName()=="zk.cad.propertyEdit");
+                    editor->setTextValue("3.75");
+                    const auto fa=a->completedFrames(), fb=b->completedFrames();
+                    QElapsedTimer propertyTimer;
+                    propertyTimer.start();
+                    editor->accept();
+                    CHECK(waitFor([&]{return synced() && a->completedFrames()>fa && b->completedFrames()>fb &&
+                        rowFor()>=0 && table->item(rowFor(),1)->text()=="3.75";}));
+                    std::printf("cad property tool=%s dualViewMs=%.3f\n",name,propertyTimer.nsecsElapsed()/1e6);
+                    CHECK(doc->undo() && doc->scene().objects.value(id)==object && waitFor(synced));
+                    CHECK(doc->undo() && doc->scene().objects==initial && waitFor(synced));
                     key(Qt::Key_Return);
                     CHECK(tool->isChecked());
                     cancelAction->trigger();
