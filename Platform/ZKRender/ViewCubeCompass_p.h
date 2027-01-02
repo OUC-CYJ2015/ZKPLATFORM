@@ -1,5 +1,8 @@
 #pragma once
 
+#include "Navigation_p.h"
+#include <array>
+#include <algorithm>
 #include <QQuaternion>
 #include <QPolygonF>
 #include <QLineF>
@@ -12,26 +15,49 @@ namespace ZKRender {
 struct ViewCubeCompass
 {
     static constexpr double half=.201;
-    static constexpr double radius=.325; // sqrt(2)*half + 10% of an edge
+    static constexpr double radius=(1.4142135623730951+.20)*half;
+    static constexpr double drop=half+.028;
+    static constexpr double gap=.014;
+    QQuaternion pose;
     static constexpr double badge=.045;
     double w,det,depthE,depthN;
     QPointF cube,center,east,north,up;
 
-    ViewCubeCompass(QQuaternion local,double width) : w(width),cube(.5*w,.525*w)
+    ViewCubeCompass(QQuaternion local,double width) : pose(local.normalized()),w(width),cube(.5*w,.525*w)
     {
-        const auto inv=local.normalized().conjugated();
+        const auto inv=pose.conjugated();
         auto project=[&](QVector3D v) {
             const auto p=inv.rotatedVector(v);
             return QPointF(p.x(),-p.y());
         };
-        const auto back=local.normalized().rotatedVector({0,0,1});
+        const auto back=pose.rotatedVector({0,0,1});
         depthE=back.x();
         depthN=back.y();
         east=project({1,0,0});
         north=project({0,1,0});
         up=project({0,0,1});
-        center=cube-up*(w*(half+.028));
+        center=cube-up*(w*drop);
         det=cross(east,north);
+    }
+    QList<Nav::Tile> tiles() const { return Nav::tiles(pose,cube,w*half); }
+
+    // Projected box = sum of the three projected axis segments. Walking
+    // its six edges in angular order also covers edge-on and polar views.
+    QPolygonF silhouette() const {
+        std::array<QPointF,3> axes{east,north,up};
+        for (auto& v:axes)
+            if (v.y()<0 || (v.y()==0 && v.x()<0)) v=-v;
+        std::sort(axes.begin(),axes.end(),[](auto a,auto b){
+            return std::atan2(a.y(),a.x())<std::atan2(b.y(),b.x());
+        });
+        QPointF p=cube-(axes[0]+axes[1]+axes[2])*(w*half);
+        QPolygonF result;
+        result<<p;
+        for (double sign:{1.,-1.}) for (auto v:axes) {
+            p+=v*(sign*2*w*half);
+            result<<p;
+        }
+        return result;
     }
     static double cross(QPointF a,QPointF b) { return a.x()*b.y()-a.y()*b.x(); }
     static double length(QPointF v) { return std::hypot(v.x(),v.y()); }
@@ -96,6 +122,7 @@ struct ViewCubeCompass
         return alpha;
     }
     bool hit(QPointF point) const {
+        if (clearance(point)<gap) return false;
         const auto poly=outline();
         for (int i=1;i<poly.size();++i) {
             const auto d=poly[i]-poly[i-1],a=point-poly[i-1];

@@ -161,14 +161,52 @@ int main(int argc,char** argv)
                          QQuaternion::fromAxisAndAngle(1,0,0,pitch)*
                          QQuaternion::fromAxisAndAngle(0,0,1,roll);
             const ViewCubeCompass ring(q,180);
-            if (ring.length(ring.center-ring.cube+ring.up*41.22)>.001) return 20;
+            // Independently project the physical bottom corners and derive
+            // the ring anchors from the base, without using the compass axes.
+            const auto inv=q.conjugated();
+            auto project=[&](QVector3D v) {
+                auto point=inv.rotatedVector(v);
+                return QPointF(90.+point.x(),94.5-point.y());
+            };
+            const double halfSide=180*.201;
+            const auto bottom=(project({-36.18f,-36.18f,-36.18f})+
+                               project({36.18f,36.18f,-36.18f}))*.5;
+            const auto down=project({0,0,-5.04f})-QPointF(90.,94.5);
+            if (ring.length(bottom+down-ring.center)>.001) return 26;
+            const auto silhouette=ring.silhouette();
+            for (int k=0;k<24;++k) {
+                const auto a=qDegreesToRadians(15.*k);
+                const auto radius=std::sqrt(2.)*halfSide+.10*2*halfSide;
+                const auto p=project({float(radius*std::sin(a)),float(radius*std::cos(a)),-41.22f});
+                if (ring.length(p-ring.at(a))>.001) return 27;
+                if (silhouette.containsPoint(p,Qt::OddEvenFill) && ring.hit(p)) return 28;
+            }
+            for (const auto& tile:ring.tiles()) {
+                if (!tile.label) continue;
+                const auto& poly=tile.polygon;
+                const auto u=poly[1]-poly[0],v=poly[3]-poly[0];
+                const double side=1.2*halfSide;
+                const double visibility=qAbs(ring.cross(u,v))/(side*side);
+                if (visibility<=.16) continue;
+                const auto axes=ZKRender::ViewCubeLabels::faceAxes(u,v,side,visibility);
+                const auto x=axes.map(QPointF(1,0)),y=axes.map(QPointF(0,1));
+                if (ring.cross(x,y)<=0 || x.x()<0) return 29;
+                if (visibility>.99999) {
+                    if (ring.length(x-QPointF(side,0))>.001 || ring.length(y-QPointF(0,side))>.001) return 30;
+                } else {
+                    auto matches=[&](QPointF a,QPointF b){
+                        return qMin(ring.length(a-b),ring.length(a+b))<.001;
+                    };
+                    if (!((matches(x,u)&&matches(y,v))||(matches(x,v)&&matches(y,u)))) return 31;
+                }
+            }
             for (int i=0;i<4;++i) {
                 const auto a=qDegreesToRadians(90.*i);
                 const auto anchor=ring.at(a);
                 if (ring.length((anchor+ring.at(a+qDegreesToRadians(180.)))*.5-ring.center)>.001) return 21;
                 if ((pitch==0 || pitch==180) &&
                     (ring.length(ring.center-ring.cube)>.001 ||
-                     qAbs(ring.length(anchor-ring.cube)-58.5)>.001)) return 22;
+                     qAbs(ring.length(anchor-ring.cube)-180*ring.radius)>.001)) return 22;
                 if (ring.opacity(i)>0 && (ring.clearance(ring.marker(i))<ring.badge ||
                     !QRectF(9,9,162,169).contains(ring.marker(i)))) { qInfo()<<yaw<<pitch<<roll<<ring.marker(i)<<ring.clearance(ring.marker(i)); return 23; }
                 if (qAbs(ring.det)>=.12 &&

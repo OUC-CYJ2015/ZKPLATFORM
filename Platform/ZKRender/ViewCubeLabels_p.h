@@ -60,6 +60,18 @@ public:
         return QString::fromUtf8(english?en[face]:zh[face]);
     }
 
+    // The projected quad already contains all foreshortening. Only rotate
+    // its UVs by whole quarter turns so both glyph axes follow real edges.
+    static QTransform faceAxes(QPointF u,QPointF v,double side,double visibility)
+    {
+        if (visibility>.99999) return QTransform::fromScale(side,side);
+        const double a=std::hypot(u.x(),u.y()), b=std::hypot(v.x(),v.y());
+        if (qAbs(u.y())*b>qAbs(v.y())*a+1.e-6*side*side) std::swap(u,v);
+        if (u.x()<0) u=-u;
+        if (u.x()*v.y()-u.y()*v.x()<0) v=-v;
+        return QTransform(u.x(),u.y(),v.x(),v.y(),0.,0.);
+    }
+
     void draw(QPainter& painter,int face,const QPolygonF& cell,qreal side,
               const QString& text,QColor ink)
     {
@@ -69,13 +81,7 @@ public:
         const qreal visibility=qAbs(det)/(side*side);
         if (visibility<=.16) return;
 
-        // Rotate in the face plane until the projected baseline is horizontal.
-        // Choose a positive screen determinant even on negative-axis faces.
-        const qreal length=std::hypot(u.y(),v.y());
-        if (length<=0) return;
-        const qreal a=v.y()/length, b=-u.y()/length;
-        const QPointF x=(u*a+v*b)*(det<0?-1.:1.);
-        const QPointF y=v*a-u*b;
+        const auto axes=faceAxes(u,v,side,visibility);
         const QPointF center=(cell[0]+cell[2])*.5;
         const qreal pixels=side*painter.device()->devicePixelRatioF();
         const auto& image=entries[face].texture(text,painter.font(),ink,pixels);
@@ -84,13 +90,15 @@ public:
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
         // Text stays inside the face hotspot, including during arbitrary rolls.
         painter.translate(center);
-        // A face-on label is always screen upright, independently of roll.
-        if (visibility>.99999) painter.scale(side,side);
-        else painter.setWorldTransform(QTransform(x.x(),x.y(),y.x(),y.y(),0,0),true);
+        painter.setWorldTransform(axes,true);
         const QSizeF extent=entries[face].extent;
-        const qreal span=qMax(qAbs(a)*extent.width()+qAbs(b)*extent.height(),
-                              qAbs(b)*extent.width()+qAbs(a)*extent.height());
-        const qreal half=.48/qMax(.8,visibility>.99999 ? qMax(extent.width(),extent.height()) : span);
+        double span=qMax(extent.width(),extent.height());
+        if (visibility>.99999) {
+            // Bound upright text in the rotated square, including 45° roll.
+            const double a=qAbs(u.x())/side, b=qAbs(u.y())/side;
+            span=qMax(a*extent.width()+b*extent.height(),b*extent.width()+a*extent.height());
+        }
+        const qreal half=.48/qMax(.8,span);
         painter.drawImage(QRectF(-half,-half,2*half,2*half),image);
         painter.restore();
     }

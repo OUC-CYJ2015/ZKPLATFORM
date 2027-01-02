@@ -145,7 +145,7 @@ private:
     }
     QQuaternion local() const { return basis().conjugated()*current; }
     QList<Nav::Tile> cells() const {
-        return Nav::tiles(local(),{width()*.5,width()*.525},width()*.201);
+        return ViewCubeCompass(local(),width()).tiles();
     }
     QPointF body(QPointF pos) const { return pos-QPointF(0,top(width())); }
     qreal compassAlpha() const {
@@ -455,10 +455,17 @@ public:
                 const auto a=qDegreesToRadians(k*10.);
                 p.drawLine(ring.at(a,k%3 ? .995 : .975),ring.at(a,k%9 ? 1.035 : 1.058));
             }
+            // Clear the invisible rim and ticks, with an antialiased
+            // separation around the actual silhouette at every roll angle.
+            p.setOpacity(1.);
+            p.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+            p.setBrush(Qt::black);
+            p.setPen(QPen(Qt::black,2*w*ring.gap,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            p.drawPolygon(ring.silhouette());
             p.restore();
         }
 
-        const auto grid=cells();
+        const auto grid=ring.tiles();
         // Nine hit regions per face, but only ONE quad is painted. No borders
         // between hit regions, even at non-integral scale factors.
         p.setPen(Qt::NoPen);
@@ -514,7 +521,7 @@ public:
                 const auto value=options.faceLabels.value(t.face,ViewCubeLabels::label(t.face,english));
                 const QColor ink(t.direction==hover ? "#00213a" :
                                  whiteBackground ? "#10273b" : "#182f44");
-                labels.draw(p,t.face,t.polygon,w*.201*1.2,value,ink);
+                labels.draw(p,t.face,t.polygon,w*ViewCubeCompass::half*1.2,value,ink);
             }
         }
 
