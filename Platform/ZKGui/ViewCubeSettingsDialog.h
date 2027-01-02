@@ -20,6 +20,7 @@ struct ViewCubeSettingsData
     bool clickAlignUcs = true;
     bool keepSceneUpright = true;
     bool showCompassBelow = true;
+    bool compassHoverOnly = false;
     QString locale = QStringLiteral("zh-CN");
     QString renderMode = QStringLiteral("text");
 };
@@ -52,5 +53,5 @@ private:
     QCheckBox* m_checkClickAlignUcs = nullptr;
     QCheckBox* m_checkKeepSceneUpright = nullptr;
     QCheckBox* m_checkShowCompassBelow = nullptr;
+    QCheckBox* m_compassHoverOnly = nullptr;
 };
-

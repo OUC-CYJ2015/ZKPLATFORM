@@ -698,7 +698,58 @@ int main(int argc, char** argv)
         }
 #endif
         CHECK(a->setBackgroundColor(QColor("#1a1a1a")) && a->setQuality(originalQuality));
-        const QPointF reset(cube->width()*.5,6);
+        // Exercise the native input mask and actual camera, including up.
+        // A roll can leave both eye and center unchanged even when it succeeds.
+        const auto topCamera=a->cameraDiagnostics();
+        const QPoint cw(cube->width()-15,15), ccw(cube->width()-47,15);
+        for (const auto point:{cw,ccw}) {
+            sendMouse(input,QEvent::MouseMove,cube->position()+point,Qt::NoButton);
+            CHECK(waitFor([&]{return cube->mask().contains(point);}));
+            sendMouse(cube,QEvent::MouseButtonPress,point);
+            sendMouse(cube,QEvent::MouseButtonRelease,point);
+            CHECK(waitFor([&]{
+                const auto up=a->cameraDiagnostics().value("up").toArray();
+                return up.size()==3 && qAbs(up[0].toDouble()-(point==cw?-1.:0.))<1.e-5 &&
+                       qAbs(up[1].toDouble()-(point==cw?0.:1.))<1.e-5 &&
+                       qAbs(up[2].toDouble())<1.e-5;
+            }));
+            const auto rolled=a->cameraDiagnostics();
+            for (const auto key:{"eye","center"}) {
+                const auto before=topCamera.value(key).toArray(), after=rolled.value(key).toArray();
+                CHECK(before.size()==3 && after.size()==3);
+                for (int axis=0;axis<3;++axis)
+                    CHECK(qAbs(before[axis].toDouble()-after[axis].toDouble())<1.e-5);
+            }
+            CHECK(qAbs(rolled.value("distance").toDouble()-topCamera.value("distance").toDouble())<1.e-6);
+            CHECK(b->cameraDiagnostics()==home && a->sceneRevision()==revision);
+        }
+        // Clockwise drag on the top-view band, then reverse. Check the
+        // actual camera independently of the overlay's internal pose.
+        const double side=cube->width();
+        const auto onBand=[&](double degrees) {
+            const double rad=degrees*std::acos(-1.)/180.;
+            return QPointF(side*(.5+.412*std::sin(rad)),
+                           side*(.525-.412*std::cos(rad))+qMax(0.,30.-.03*side));
+        };
+        for (int sign:{1,-1}) {
+            const auto from=onBand(sign>0?35.:65.);
+            const auto to=onBand(sign>0?65.:35.);
+            CHECK(waitFor([&]{return cube->mask().contains(from.toPoint());}));
+            sendMouse(cube,QEvent::MouseButtonPress,from);
+            sendMouse(cube,QEvent::MouseMove,onBand(50.));
+            sendMouse(cube,QEvent::MouseButtonRelease,to);
+            CHECK(waitFor([&]{
+                const auto camera=a->cameraDiagnostics();
+                const auto up=camera.value("up").toArray();
+                return up.size()==3 && qAbs(up[0].toDouble()-(sign>0?-.5:0.))<1.e-4 &&
+                    qAbs(up[1].toDouble()-(sign>0?std::sqrt(.75):1.))<1.e-4 &&
+                    qAbs(camera.value("distance").toDouble()-topCamera.value("distance").toDouble())<1.e-5;
+            }));
+            CHECK(a->sceneRevision()==revision && b->cameraDiagnostics()==home);
+        }
+        const QPoint reset(15,15);
+        sendMouse(input,QEvent::MouseMove,cube->position()+reset,Qt::NoButton);
+        CHECK(waitFor([&]{return cube->mask().contains(reset);}));
         sendMouse(cube,QEvent::MouseButtonPress,reset);
         sendMouse(cube,QEvent::MouseButtonRelease,reset);
         CHECK(area->currentSubWindow()==first && a->cameraDiagnostics()==home);
@@ -807,6 +858,39 @@ int main(int argc, char** argv)
         sendMouse(input,QEvent::MouseButtonDblClick,p,Qt::MiddleButton);
         sendMouse(input,QEvent::MouseButtonRelease,p,Qt::MiddleButton);
         CHECK(a->cameraDiagnostics()!=rotated && a->sceneRevision()==selected);
+        // Drive the actual menu bindings with the isolated project settings.
+        const auto untouched=b->viewState();
+        const auto initial=a->viewState();
+        auto choose=[&](bool frames,const QString& label) {
+            const auto pos=frames ? QPointF(cube->width()*.5,cube->height()-13.)
+                                  : QPointF(cube->width()*.5,cube->width()*.525+qMax(0.,30.-.03*cube->width()));
+            const auto button=frames ? Qt::LeftButton : Qt::RightButton;
+            sendMouse(cube,QEvent::MouseButtonPress,pos,button);
+            sendMouse(cube,QEvent::MouseButtonRelease,pos,button);
+            auto* menu=qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            if (!menu || menu->objectName()!=(frames?"zk.cube.frames":"zk.cube.context")) return false;
+            for (auto* action:menu->actions()) {
+                if (!action->isEnabled() || action->text()!=label) continue;
+                action->trigger();
+                menu->close();
+                pump();
+                return true;
+            }
+            menu->close();
+            return false;
+        };
+        CHECK(choose(false,"设置当前视图为主视图"));
+        CHECK(choose(false,a->isOrthographic()?"透视投影":"平行投影"));
+        CHECK(a->isOrthographic()!=initial.value("orthographic").toBool());
+        CHECK(choose(false,"转到主视图"));
+        CHECK(a->isOrthographic()==initial.value("orthographic").toBool());
+        CHECK(choose(true,"按当前视图定义 UCS"));
+        CHECK(choose(true,"WCS") && choose(true,"UCS") && choose(true,"WCS"));
+        CHECK(choose(false,"重置主视图"));
+        CHECK(choose(false,"显示罗盘"));
+        const int compactHeight=cube->height();
+        CHECK(choose(false,"显示罗盘"));
+        CHECK(cube->height()>compactHeight && b->viewState()==untouched);
         auto* section=frame.findChild<QAction*>("zk.action.new_section_viewport");
         CHECK(section);
         auto cubeCount=[] {
