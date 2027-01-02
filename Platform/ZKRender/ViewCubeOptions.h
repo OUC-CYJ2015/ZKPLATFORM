@@ -1,5 +1,8 @@
 #pragma once
 #include <QString>
+#include <QStringList>
+#include <QQuaternion>
+#include <functional>
 
 namespace ZKRender {
 struct ViewCubeOptions {
@@ -10,5 +13,14 @@ struct ViewCubeOptions {
     bool fit = true;
     bool upright = true;
     bool compass = true;
+    bool animate = true;
+    int durationMs = 400;
+    bool showFrame = true;
+    QString frameName = QStringLiteral("WCS");
+    QQuaternion frameRotation;
+    QStringList frameNames;
+    std::function<void(QString)> requestFrame;
+    bool showLabels = true;
+    QStringList faceLabels; // Optional overrides: left, right, front, back, bottom, top.
 };
 }

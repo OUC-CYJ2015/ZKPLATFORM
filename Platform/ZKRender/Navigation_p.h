@@ -93,8 +93,19 @@ inline QList<Tile> tiles(QQuaternion pose, QPointF center, double radius)
 
 inline QVector3D hit(const QList<Tile>& cells,QPointF point)
 {
-    for (const auto& cell:cells)
-        if (cell.polygon.containsPoint(point,Qt::OddEvenFill)) return cell.direction;
-    return {};
+    QVector3D best;
+    for (const auto& cell:cells) {
+        if (cell.direction.lengthSquared()<=best.lengthSquared()) continue;
+        bool contains=cell.polygon.containsPoint(point,Qt::OddEvenFill);
+        for (int i=0;!contains && i<cell.polygon.size();++i) {
+            const auto a=cell.polygon[i], edge=cell.polygon[(i+1)%cell.polygon.size()]-a;
+            const auto len=QPointF::dotProduct(edge,edge);
+            if (len<1.e-8) continue;
+            const auto delta=point-a-edge*qBound(0.,QPointF::dotProduct(point-a,edge)/len,1.);
+            contains=QPointF::dotProduct(delta,delta)<=.25;
+        }
+        if (contains) best=cell.direction;
+    }
+    return best;
 }
 }
