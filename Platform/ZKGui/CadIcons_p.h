@@ -1,9 +1,10 @@
 #pragma once
 #include <QIcon>
 #include <QPainter>
+#include <QPainterPath>
 
 namespace CadIcons {
-enum Shape { Line, Polyline, Snap, Settings, Ortho, Finish, Back, Cancel, Measure, RectangleShape, Circle, ThreePoint, ArcThrough, ArcCenter };
+enum Shape { Line, Polyline, Snap, Settings, Ortho, Finish, Back, Cancel, Measure, RectangleShape, Circle, ThreePoint, ArcThrough, ArcCenter, NewFile, Folder, Save, Undo, Redo };
 inline QIcon make(Shape shape,bool dark)
 {
     QIcon icon;
@@ -18,6 +19,24 @@ inline QIcon make(Shape shape,bool dark)
         p.setPen(QPen(ink,2.4,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
         auto node=[&](int x,int y){p.fillRect(x-3,y-3,6,6,accent);};
         switch (shape) {
+        case NewFile:
+            p.drawPolyline(QPolygonF{{6,28},{6,4},{19,4},{26,11},{26,28},{6,28}});
+            p.drawPolyline(QPolygonF{{19,4},{19,11},{26,11}});
+            p.drawLine(11,18,21,18); p.drawLine(16,13,16,23); break;
+        case Folder:
+            p.drawPolyline(QPolygonF{{3,25},{3,6},{12,6},{15,10},{26,10},{26,14}});
+            p.drawPolygon(QPolygonF{{3,25},{7,14},{29,14},{25,25}}); break;
+        case Save:
+            p.drawPolygon(QPolygonF{{5,4},{22,4},{27,9},{27,28},{5,28}});
+            p.drawRect(10,4,10,8); p.drawRect(10,18,12,10); break;
+        case Undo:
+        case Redo: {
+            if (shape==Redo) { p.translate(32,0); p.scale(-1,1); }
+            QPainterPath path;
+            path.moveTo(5,12); path.cubicTo(20,11,27,12,27,24);
+            p.drawPath(path);
+            p.drawPolyline(QPolygonF{{12,5},{5,12},{12,19}}); break;
+        }
         case RectangleShape:
             p.drawRect(5,8,22,16); node(5,8); node(27,24); break;
         case Circle:

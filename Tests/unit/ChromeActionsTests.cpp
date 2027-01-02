@@ -1,5 +1,9 @@
 #include <QTimer>
 #include "ChromeActions_p.h"
+#include "ClassicChrome_p.h"
+#include "CadIcons_p.h"
+#include <QTabBar>
+#include <QTableWidget>
 #include <QTemporaryDir>
 
 int main(int argc,char** argv)
@@ -12,6 +16,20 @@ int main(int argc,char** argv)
     if (chromeOverride("uiStyle",{"Classic","ModernIntent"},settings)!="ModernIntent") return 2;
     settings.setValue("policy/themeMode","Light");
     if (chromeOverride("themeMode",{"Dark","Light"},settings)!="Light") return 3;
+    for (bool dark:{true,false}) {
+        const auto colors=ClassicChrome::palette(dark);
+        QTabBar tabs;
+        tabs.addTab("Drawing 1");
+        tabs.setStyleSheet(colors.tabs());
+        QTableWidget table(2,2);
+        table.setStyleSheet(colors.dock());
+        const auto sheet=colors.ribbon()+colors.dock()+colors.tabs();
+        if (sheet.contains('%') || !QColor(colors.frame).isValid()) return 8;
+        for (auto shape:{CadIcons::NewFile,CadIcons::Folder,CadIcons::Save,CadIcons::Undo,CadIcons::Redo}) {
+            const auto icon=CadIcons::make(shape,dark);
+            if (icon.pixmap(18,18).isNull()) return 9;
+        }
+    }
     QMainWindow window;
     auto* action=new QAction("Fit selection",&window);
     action->setObjectName("zk.action.fit_selection");

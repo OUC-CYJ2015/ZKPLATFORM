@@ -132,6 +132,7 @@ ZKMainWindow::ZKMainWindow(QWidget* parent)
     setTheme((forced.isEmpty()?prefs.value("chrome/themeMode","Dark").toString():forced)!="Light");
     if (!prefs.contains("mainWindow/state")) {
         m_sideDock->hide();
+        if (m_chrome->isClassic()) addDockWidget(Qt::LeftDockWidgetArea,m_documentDock);
         resizeDocks({m_documentDock},{280},Qt::Horizontal);
     }
     refreshCommandState();
@@ -157,6 +158,7 @@ ZKMainWindow::~ZKMainWindow()
 void ZKMainWindow::setProjectName(const QString& projectName)
 {
 	m_cachedProjectName = projectName;
+    setWindowTitle(tr("zCloud Plateform") + "    " + projectName);
 	m_projectLabel->setText(tr("工程: %1").arg(projectName));
 }
 
@@ -328,7 +330,7 @@ void ZKMainWindow::setupRibbonViewPage()
     m_cadCancel->setObjectName("zk.action.cad_cancel");
     for (auto* control:{m_cadFinish,m_cadBack,m_cadCancel}) {
         control->setEnabled(false);
-        controls->addLargeAction(control);
+        controls->addSmallAction(control);
     }
     m_ortho=new QAction(tr("正交 (F8)"),this);
     m_ortho->setObjectName("zk.action.cad_ortho");
@@ -353,7 +355,8 @@ void ZKMainWindow::setupRibbonViewPage()
     m_polyline->setObjectName("zk.action.cad_polyline");
     for (auto* action:{m_line,m_polyline,m_rectangle,m_circle,m_threePoint,m_arcThrough,m_arcCenter}) {
         action->setCheckable(true);
-        drawing->addLargeAction(action);
+        if (action==m_threePoint || action==m_arcCenter) drawing->addSmallAction(action);
+        else drawing->addLargeAction(action);
     }
 
     m_resetCamera = new QAction(tr("视图复位"), this);
@@ -2075,6 +2078,7 @@ void ZKMainWindow::setTheme(bool dark)
     }
     setRibbonTheme(dark?ZKRibbonTheme::RibbonThemeDark2:ZKRibbonTheme::RibbonThemeOffice2021Blue);
     applyFrameTheme(dark);
+    m_chrome->applyTheme(dark);
     if (forced.isEmpty()) QSettings("AiRoad","zCloud_V2026").setValue("chrome/themeMode",dark?"Dark":"Light");
 }
 

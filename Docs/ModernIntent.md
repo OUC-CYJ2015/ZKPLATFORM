@@ -1,6 +1,6 @@
 # 双风格主窗口验证说明
 
-基于 develop 的 e2c72e1。使用 ZKRibbonBar 自带的紧凑双行布局和最小化弹窗，保留已有标题栏、窗口按钮和 MDI。标题行配置 40 个逻辑像素，展开区配置 80 个逻辑像素。主题、字形和缩放可能影响实际高度。
+基于 develop 的 e2c72e1。使用 ZKRibbonBar 自带的紧凑双行布局和最小化弹窗，保留已有标题栏、窗口按钮和 MDI。智能模式标题行配置 40 个逻辑像素，展开区配置 80 个逻辑像素。经典模式采用独立标题行、页签行与分组命令区，配置高度分别为 30、26、74 个逻辑像素。主题、字形和缩放可能影响实际高度。
 
 ## 启动和配置
 
@@ -9,6 +9,10 @@
 - 支持参数 `--uiStyle=Classic`、`--uiStyle=ModernIntent`、`--themeMode=Dark`、`--themeMode=Light`、`--ribbonPinned=true` 或 `--ribbonPinned=false`。
 - QSettings 使用 AiRoad / zCloud_V2026。启动参数优先于 policy/ 同名键，之后读取 chrome/ 用户设置。policy/ 是本地策略入口，尚无租户下发服务。mainWindow/state 用于识别升级。工作区保存主窗口 Dock 状态。
 - 左侧列表读取构件属性 aiResult、clause、limit、batch。点击匹配项选中并调用现有适配选区命令。数据由工程提供。
+
+## 经典界面验收
+
+用 `--uiStyle=Classic --themeMode=Dark` 启动，检查标题左侧的新建、打开、保存、撤销和恢复图标。启动时应选中绘图页。检查分组标题、图纸页签、属性表行高与底部正交和捕捉开关。已有窗口布局优先，首次无布局启动经典模式时文档面板位于左侧。按 F8 验证底部和绘图页的正交状态同步。切换至智能模式时底部绘图工具应隐藏。用浅色主题重复验证。
 
 ## 变更验收
 

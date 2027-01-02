@@ -1,5 +1,13 @@
 #pragma once
 #include "ChromeActions_p.h"
+#include "ClassicChrome_p.h"
+#include "CadIcons_p.h"
+#include <ZKRibbonQuickAccessBar.h>
+#include <QMdiArea>
+#include <QTabBar>
+#include <QTableWidget>
+#include <QHeaderView>
+#include <optional>
 #include <QDockWidget>
 #include <QSplitter>
 #include <QTreeWidget>
@@ -18,7 +26,7 @@ class TopChromeHost final : public QObject {
     bool pinned=false;
     UiStyle mode=UiStyle::ModernIntent;
     QToolButton *classic,*modern,*pin;
-    QToolBar* compact;
+    QToolBar *compact,*drafting;
     QAction *compactAction,*pinAction;
     QPointer<QWidget> viewport;
     QPointer<QToolBar> micro;
@@ -26,6 +34,34 @@ class TopChromeHost final : public QObject {
     SelectionKind kind=SelectionKind::None;
     QRect anchor;
     int workspace=0;
+    bool dark=true;
+    std::optional<bool> appliedSmart;
+    void polishChrome() {
+        const bool classicMode=mode==UiStyle::Classic;
+        const auto t=ClassicChrome::palette(dark);
+        ribbon->setStyleSheet(classicMode?t.ribbon():QString());
+        for (auto* dock:window->findChildren<QDockWidget*>(QString(),Qt::FindDirectChildrenOnly))
+            if (dock->objectName()=="zk.document.dock" || dock->objectName()=="zk.side.dock")
+                dock->setStyleSheet(classicMode?t.dock():QString());
+        if (auto* area=window->findChild<QMdiArea*>("zk_workspace"))
+            if (auto* tabs=area->findChild<QTabBar*>(QString(),Qt::FindDirectChildrenOnly))
+                tabs->setStyleSheet(classicMode?t.tabs():QString());
+        if (auto* table=window->findChild<QTableWidget*>("zk.document.property_table")) {
+            auto* rows=table->verticalHeader();
+            if (classicMode) rows->setDefaultSectionSize(qMax(22,table->fontMetrics().height()+5));
+            else rows->resetDefaultSectionSize();
+        }
+        window->statusBar()->setStyleSheet(classicMode?
+            QStringLiteral("QStatusBar {background:%1;color:%2;border-top:1px solid %3;}QStatusBar::item {border:0;}"
+                           "QStatusBar QToolBar {background:%1;border:0;spacing:1px;}"
+                           "QStatusBar QToolButton {border:1px solid %3;padding:2px 4px;}"
+                           "QStatusBar QToolButton:hover {background:%4;}"
+                           "QStatusBar QToolButton:checked {background:%5;border-color:%6;}")
+                .arg(t.frame,t.text,t.edge,t.hover,t.field,t.accent):QString());
+        const auto base=ChromeTokens::forMode(dark);
+        ribbon->setWindowTitleBackgroundBrush(QBrush(QColor(classicMode?t.frame:base.bar)));
+        ribbon->setWindowTitleTextColor(QColor(classicMode?t.text:base.text));
+    }
 
     void positionBar() {
         if (!micro || !viewport || kind==SelectionKind::None || mode==UiStyle::Classic) return;
@@ -54,11 +90,24 @@ class TopChromeHost final : public QObject {
     void apply() {
         QPointer<QWidget> focus=QApplication::focusWidget();
         const bool smart=mode==UiStyle::ModernIntent;
+        if (!appliedSmart || *appliedSmart!=smart) {
+            ribbon->setRibbonStyle(smart?ZKRibbonBar::RibbonStyleCompactTwoRow:ZKRibbonBar::RibbonStyleLooseTwoRow);
+            ribbon->setTitleBarHeight(smart?40:30,false);
+            ribbon->setTabBarHeight(smart?32:26,false);
+            ribbon->setEnableShowPanelTitle(!smart);
+            ribbon->setPanelTitleHeight(16);
+            ribbon->setCategoryHeight(smart?80:74);
+            if (!appliedSmart && !smart)
+                if (auto* page=ribbon->categoryByObjectName("zk.ribbon.cad")) ribbon->raiseCategory(page);
+            appliedSmart=smart;
+            polishChrome();
+        }
         classic->setChecked(!smart);
         modern->setChecked(smart);
         pinAction->setVisible(smart);
         pin->setChecked(pinned);
         compactAction->setVisible(smart);
+        drafting->setVisible(!smart);
         if (ribbon->isMinimumMode()!=(smart && !pinned)) ribbon->setMinimumMode(smart && !pinned);
         if (micro) micro->hide();
         if (smart) positionBar();
@@ -70,9 +119,6 @@ public:
         mode=(forced.isEmpty()?prefs.value("chrome/uiStyle",upgrade?"Classic":"ModernIntent").toString():forced)
              =="Classic"?UiStyle::Classic:UiStyle::ModernIntent;
         pinned=fixedPin.isEmpty()?prefs.value("chrome/ribbonPinned",false).toBool():fixedPin=="true";
-        r->setRibbonStyle(ZKRibbonBar::RibbonStyleCompactTwoRow);
-        r->setTitleBarHeight(40);
-        r->setCategoryHeight(80);
         r->setTabDoubleClickToMinimumMode(false);
         auto* group=r->activeRightButtonGroup();
         auto* spaces=new QComboBox;
@@ -104,12 +150,18 @@ public:
             group->addWidget(b);
             return b;
         };
-        for (auto id:{"save_project","undo","redo"})
-            if (auto* a=registry.get(id)) {
-                auto* qat=button(a->text());
-                qat->setDefaultAction(a);
-                qat->setToolButtonStyle(Qt::ToolButtonTextOnly);
-            }
+        auto* quick=r->activeQuickAccessBar();
+        quick->setIconSize({18,18});
+        quick->setToolButtonStyle(Qt::ToolButtonIconOnly);
+        for (auto id:{"new_project","open_project","save_project","undo","redo"})
+            if (auto* a=registry.get(id)) quick->addAction(a);
+        drafting=new QToolBar;
+        drafting->setObjectName("zk.classic.drafting");
+        drafting->setIconSize({16,16});
+        drafting->setMovable(false);
+        for (auto id:{"cad_ortho","snap_toggle","snap_settings","cad_preview"})
+            if (auto* a=registry.get(id)) drafting->addAction(a);
+        w->statusBar()->addPermanentWidget(drafting);
         compact=new QToolBar;
         compact->setObjectName("CompactTopBar");
         compact->setIconSize({18,18});
@@ -146,6 +198,19 @@ public:
             prefs.setValue("chrome/uiStyle","Classic");
             if (forced.isEmpty()) w->statusBar()->showMessage("Ctrl+Alt+M 切换智能风格，释放 80px 视口",10000);
         }
+    }
+    bool isClassic() const { return mode==UiStyle::Classic; }
+    void applyTheme(bool darkMode) {
+        dark=darkMode;
+        auto icon=[this](const QString& id,CadIcons::Shape shape) {
+            if (auto* a=registry.get(id)) a->setIcon(CadIcons::make(shape,dark));
+        };
+        icon("new_project",CadIcons::NewFile);
+        icon("open_project",CadIcons::Folder);
+        icon("save_project",CadIcons::Save);
+        icon("undo",CadIcons::Undo);
+        icon("redo",CadIcons::Redo);
+        polishChrome();
     }
     void saveLayout() {
         prefs.setValue("chrome/layout/"+QString::number(workspace),window->saveState());
