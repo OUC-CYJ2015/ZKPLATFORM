@@ -84,11 +84,13 @@ public:
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
         // Text stays inside the face hotspot, including during arbitrary rolls.
         painter.translate(center);
-        painter.setWorldTransform(QTransform(x.x(),x.y(),y.x(),y.y(),0,0),true);
+        // A face-on label is always screen upright, independently of roll.
+        if (visibility>.99999) painter.scale(side,side);
+        else painter.setWorldTransform(QTransform(x.x(),x.y(),y.x(),y.y(),0,0),true);
         const QSizeF extent=entries[face].extent;
         const qreal span=qMax(qAbs(a)*extent.width()+qAbs(b)*extent.height(),
                               qAbs(b)*extent.width()+qAbs(a)*extent.height());
-        const qreal half=.48/qMax(.8,span);
+        const qreal half=.48/qMax(.8,visibility>.99999 ? qMax(extent.width(),extent.height()) : span);
         painter.drawImage(QRectF(-half,-half,2*half,2*half),image);
         painter.restore();
     }

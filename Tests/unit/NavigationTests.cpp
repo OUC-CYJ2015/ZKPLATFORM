@@ -93,10 +93,12 @@ int main(int argc,char** argv)
     coverage.setPixel(2,0,qRgba(0,0,0,255));
     CHECK(ViewCubeWindow::footprint(coverage,true)==QRegion(1,0,2,1));
     CHECK(ViewCubeWindow::footprint(coverage,false)==QRegion(2,0,1,1));
+    const auto offset=[](double width){return qMax(0.,30.-.17*width);};
+    const int seamY=qRound(side*.39+2*offset(cube.width()));
     // Check for seams across the former vertical hit-zone boundary.
     for (int x=int(side*.58);x<int(side*.64);++x) {
-        const auto color=overlay.pixel(x,int(side*.39));
-        CHECK(qAlpha(color)==255 && qAbs(qRed(color)-qRed(overlay.pixel(x+1,int(side*.39))))<4);
+        const auto color=overlay.pixel(x,seamY);
+        CHECK(qAlpha(color)==255 && qAbs(qRed(color)-qRed(overlay.pixel(x+1,seamY)))<4);
     }
     CHECK(qAbs(cube.x()+cube.width()-host.width()+8)<=1);
     for (auto corner:{"top-left","top-right","bottom-left","bottom-right"}) {
@@ -105,7 +107,7 @@ int main(int argc,char** argv)
         cube.place();
         CHECK(cube.width()==163);
         CHECK(qAbs(cube.x()-(cube.options.corner.endsWith("right")?host.width()-171:8))<=1);
-        CHECK(qAbs(cube.y()-(cube.options.corner.startsWith("bottom")?host.height()-171:8))<=1);
+        CHECK(qAbs(cube.y()-(cube.options.corner.startsWith("bottom")?host.height()-cube.height()-8:8))<=1);
     }
     cube.options.sizePercent=0;
     cube.options.corner="bottom-left";
@@ -113,15 +115,15 @@ int main(int argc,char** argv)
     cube.place();
     CHECK(qAbs(cube.x()-8)<=1 && qAbs(cube.y()+cube.height()-host.height()+8)<=1);
     const double w=cube.width();
-    const QPointF edge(w*.5,w*.36),center(w*.5,w*.525);
+    const QPointF edge(w*.5,w*.36+offset(w)),center(w*.5,w*.525+offset(w));
     mouse(cube,QEvent::MouseButtonPress,edge);
     mouse(cube,QEvent::MouseButtonRelease,edge);
-    pump(330);
+    pump(520);
     CHECK(fits==1 && changes>0 && Nav::nearest(pose.rotatedVector({0,0,1}))==QVector3D(0,-1,1));
     mouse(cube,QEvent::MouseButtonPress,center);
     mouse(cube,QEvent::MouseMove,center+QPointF(w*.42,0));
     mouse(cube,QEvent::MouseButtonRelease,center+QPointF(w*.42,0));
-    pump(330);
+    pump(520);
     CHECK(fits==1 && Nav::nearest(pose.rotatedVector({0,0,1}))!=QVector3D(0,-1,1));
     cube.change(rotations.first(),true);
     pump(45);
@@ -129,13 +131,27 @@ int main(int argc,char** argv)
     const int stopped=changes;
     pump(270);
     CHECK(changes==stopped && fits==1);
-    mouse(cube,QEvent::MouseButtonPress,{w*.5,5});
-    mouse(cube,QEvent::MouseButtonRelease,{w*.5,5});
+    mouse(cube,QEvent::MouseButtonPress,{15,15});
+    mouse(cube,QEvent::MouseButtonRelease,{15,15});
     CHECK(homes==1 && starts==3);
     cube.options.compass=true;
     cube.whiteBackground=true;
     cube.place();
     pump(30);
+    // Native mask must accept the hollow arrow centres before any hover.
+    const QPoint cw(int(w)-15,15), ccw(int(w)-47,15);
+    CHECK(cube.mask().contains(cw) && cube.mask().contains(ccw));
+    pose=Nav::standard({0,0,1});
+    cube.sync(pose);
+    for (auto point:{cw,ccw}) {
+        mouse(cube,QEvent::MouseButtonPress,point);
+        mouse(cube,QEvent::MouseButtonRelease,point);
+        pump(520);
+        const auto expected=point==cw ? QVector3D(-1,0,0) : QVector3D(0,1,0);
+        CHECK((pose.rotatedVector({0,1,0})-expected).length()<1.e-5);
+        CHECK((pose.rotatedVector({0,0,1})-QVector3D(0,0,1)).length()<1.e-5);
+        CHECK(fits==1);
+    }
     // Click each target from a different orientation via the child window.
     int clicked=0;
     for (const auto& target:rotations) {
@@ -148,12 +164,13 @@ int main(int argc,char** argv)
                 if (tile.direction!=dir) continue;
                 const auto point=tile.polygon.boundingRect().center().toPoint();
                 if (Nav::hit(tiles,point)!=dir) continue;
+                const auto nativePoint=point+QPoint(0,qRound(offset(w)));
                 cube.sync(start);
                 pump(25);
-                CHECK(cube.mask().contains(point));
+                CHECK(cube.mask().contains(nativePoint));
                 const int previous=fits;
-                mouse(cube,QEvent::MouseButtonPress,point);
-                mouse(cube,QEvent::MouseButtonRelease,point);
+                mouse(cube,QEvent::MouseButtonPress,nativePoint);
+                mouse(cube,QEvent::MouseButtonRelease,nativePoint);
                 QElapsedTimer elapsed;
                 elapsed.start();
                 while (fits==previous && elapsed.elapsed()<700) pump(5);

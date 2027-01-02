@@ -257,7 +257,11 @@ private:
             return;
         }
         if (hot!=down) return;
-        if (down==Home) { if (home) home(); return; }
+        if (down==Home) {
+            if (started) started();
+            if (home) home();
+            return;
+        }
         if (down==Frame) {
             if (!canSwitch()) return;
             QMenu menu;
@@ -301,9 +305,10 @@ private:
         // Clip to painted pixels there as well, leaving unused space to the view.
         auto logical=frame.scaled(size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
         auto shape=footprint(logical,smoothWhite);
-#ifndef Q_OS_WIN
-        for (int i=0;i<=(options.showFrame?3:2);++i) shape+=rectFor(i).toAlignedRect();
-#endif
+        // A native window mask also controls mouse routing. Include the hollow
+        // centre of each arrow even before hover, on RGB and alpha backends.
+        for (int i=0;i<=(options.showFrame?3:2);++i)
+            shape+=rectFor(i).adjusted(1,1,-1,-1).toAlignedRect();
         if (!shape.isEmpty() && mask()!=shape) setMask(shape);
         QPainter painter(this);
 #ifdef Q_OS_WIN
@@ -340,6 +345,11 @@ public:
         p.setRenderHint(QPainter::TextAntialiasing);
         for (int i=0;i<=(options.showFrame?3:2);++i) {
             const qreal level=fade.state()==QAbstractAnimation::Running ? fade.currentValue().toReal() : 1.;
+#ifdef Q_OS_WIN
+            // The opaque child must paint all newly exposed hit pixels.
+            p.fillRect(rectFor(i).adjusted(1,1,-1,-1),
+                       whiteBackground ? QColor("#f2f6fb") : QColor("#293f54"));
+#endif
             Icons::draw(p,i,rectFor(i),whiteBackground,hot==i ? level : 0.,
                         pressed && !dragging && down==i && hot==i,options.frameName,canSwitch());
         }

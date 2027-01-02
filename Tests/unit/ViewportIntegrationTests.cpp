@@ -675,7 +675,32 @@ int main(int argc, char** argv)
         }
 #endif
         CHECK(a->setBackgroundColor(QColor("#1a1a1a")) && a->setQuality(originalQuality));
-        const QPointF reset(cube->width()*.5,6);
+        // Exercise the native input mask and actual camera, including up.
+        // A roll can leave both eye and center unchanged even when it succeeds.
+        const auto topCamera=a->cameraDiagnostics();
+        const QPoint cw(cube->width()-15,15), ccw(cube->width()-47,15);
+        for (const auto point:{cw,ccw}) {
+            CHECK(waitFor([&]{return cube->mask().contains(point);}));
+            sendMouse(cube,QEvent::MouseButtonPress,point);
+            sendMouse(cube,QEvent::MouseButtonRelease,point);
+            CHECK(waitFor([&]{
+                const auto up=a->cameraDiagnostics().value("up").toArray();
+                return up.size()==3 && qAbs(up[0].toDouble()-(point==cw?-1.:0.))<1.e-5 &&
+                       qAbs(up[1].toDouble()-(point==cw?0.:1.))<1.e-5 &&
+                       qAbs(up[2].toDouble())<1.e-5;
+            }));
+            const auto rolled=a->cameraDiagnostics();
+            for (const auto key:{"eye","center"}) {
+                const auto before=topCamera.value(key).toArray(), after=rolled.value(key).toArray();
+                CHECK(before.size()==3 && after.size()==3);
+                for (int axis=0;axis<3;++axis)
+                    CHECK(qAbs(before[axis].toDouble()-after[axis].toDouble())<1.e-5);
+            }
+            CHECK(qAbs(rolled.value("distance").toDouble()-topCamera.value("distance").toDouble())<1.e-6);
+            CHECK(b->cameraDiagnostics()==home && a->sceneRevision()==revision);
+        }
+        const QPoint reset(15,15);
+        CHECK(cube->mask().contains(reset));
         sendMouse(cube,QEvent::MouseButtonPress,reset);
         sendMouse(cube,QEvent::MouseButtonRelease,reset);
         CHECK(area->currentSubWindow()==first && a->cameraDiagnostics()==home);
